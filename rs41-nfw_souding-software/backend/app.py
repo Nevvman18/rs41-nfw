@@ -1,9 +1,9 @@
-import os, re, json, uuid, shutil, threading, queue, subprocess, zipfile, base64, secrets, time, random, sys, logging
+import os, re, json, uuid, hashlib, functools, shutil, threading, queue, subprocess, zipfile, base64, secrets, time, random, sys, logging
 import requests   # used directly in api_sonde_cal's except clause; also (re-)used by rs41_subframe
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from io import BytesIO
-from flask import Flask, request, jsonify, send_file, send_from_directory
+from flask import Flask, g, request, jsonify, send_file, send_from_directory
 
 logging.basicConfig(
     format='%(asctime)s %(levelname)-8s %(message)s',
@@ -15,8 +15,11 @@ logging.basicConfig(
 
 app = Flask(__name__, static_folder='static', static_url_path='')
 
-# Cap upload size so nobody can fill the disk with a giant POST (firmware zips are small).
-app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024   # 50 MB
+# Cap request bodies so nobody can fill the disk or memory with a giant POST. Only the zip
+# upload needs more than a small JSON document.
+MAX_UPLOAD_BYTES = 50 * 1024 * 1024   # 50 MB
+MAX_JSON_BYTES   = 256 * 1024
+app.config['MAX_CONTENT_LENGTH'] = MAX_JSON_BYTES
 
 # Do not let the browser hold on to the page or the flasher modules. flasher.js is an ES
 # module that imports vendor/webstlink/*.js, and every one of those is cached independently,
@@ -30,10 +33,22 @@ app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 0
 def _too_large(e):
     # Flask aborts the request before our route runs, so without this the client
     # gets an HTML page and the upload looks like it silently did nothing.
+    if request.path != '/api/firmware/upload':
+        return jsonify(ok=False, error='Request is too large'), 413
     return jsonify(ok=False, error='Zip is larger than the 50 MB upload limit. '
                                    'Zip only the firmware folder, without .git or build output.'), 413
 
 MAX_QUEUE = 10   # refuse new builds past this, so the queue can't be flooded
+MAX_QUEUE_PER_SESSION = 3   # and one visitor can't take the whole queue
+MAX_CONFIG_KEYS = 500   # CONFIG.h has ~180; each key costs time in the build worker
+MAX_JOBS  = 200  # finished builds kept in memory (status, download, rating); oldest go first
+
+# Delete build folders in LOGS_DIR older than this many days. 0 (default) keeps everything.
+try:
+    LOG_RETENTION_DAYS = max(0, int(os.environ.get('LOG_RETENTION_DAYS', '').strip() or 0))
+except ValueError:
+    LOG_RETENTION_DAYS = 0
+    logging.warning('LOG_RETENTION_DAYS is not a whole number, keeping all logs')
 
 # Set ALLOW_ZIP_UPLOAD=0 in docker-compose before publishing to leave only GitHub fetch.
 ALLOW_ZIP_UPLOAD = os.environ.get('ALLOW_ZIP_UPLOAD', '1').strip().lower() in ('1', 'true', 'yes', 'on')
@@ -42,6 +57,38 @@ ALLOW_ZIP_UPLOAD = os.environ.get('ALLOW_ZIP_UPLOAD', '1').strip().lower() in ('
 # <script> tag) and it is injected into the page <head>. Empty = nothing injected.
 ANALYTICS_HEAD = os.environ.get('ANALYTICS_HEAD', '').strip()
 
+# SondeHub downloads can take long, so only a few may hold server threads at a time.
+_sondehub_slots = threading.BoundedSemaphore(3)
+
+# ─── Content-Security-Policy ─────────────────────────────────────────────────────
+# Scripts run only from this server or with the nonce of the current response. Cloudflare
+# reads the nonce from the header and adds it to the scripts it injects. WebUSB and Web
+# Serial are not subject to CSP. Styles stay 'unsafe-inline': the page and Leaflet need it.
+_ORIGIN_RE = re.compile(r'https?://[A-Za-z0-9*.-]+(?::\d+)?')
+
+# Hosts named in the analytics snippet are allowed automatically. If the tracker reports to
+# yet another host, list it in CSP_CONNECT_EXTRA (space separated origins).
+_ANALYTICS_ORIGINS = sorted(set(_ORIGIN_RE.findall(ANALYTICS_HEAD)))
+_CONNECT_EXTRA     = [o for o in os.environ.get('CSP_CONNECT_EXTRA', '').split() if _ORIGIN_RE.fullmatch(o)]
+
+
+def _build_csp(nonce=None):
+    own = ["'self'"]
+    return '; '.join(' '.join(d) for d in (
+        ['default-src'] + own,
+        ['script-src'] + own + ([f"'nonce-{nonce}'"] if nonce else [])
+            + ['https://static.cloudflareinsights.com'] + _ANALYTICS_ORIGINS,
+        ['script-src-attr', "'none'"],
+        ['style-src'] + own + ["'unsafe-inline'", 'https://fonts.googleapis.com'],
+        ['font-src'] + own + ['https://fonts.gstatic.com'],
+        ['img-src'] + own + ['data:', 'https://*.tile.openstreetmap.org'] + _ANALYTICS_ORIGINS,
+        ['connect-src'] + own + ['https://cloudflareinsights.com'] + _ANALYTICS_ORIGINS + _CONNECT_EXTRA,
+        ['object-src', "'none'"],
+        ['base-uri', "'none'"],
+        ['form-action'] + own,
+        ['frame-ancestors', "'none'"],
+    ))
+
 # ─── lightweight anti-bot gate ───────────────────────────────────────────────────
 # A retype-the-code challenge. The answer never leaves the server, only the image
 # does. Solving it issues a short-lived token that the expensive endpoints require.
@@ -49,6 +96,8 @@ ANALYTICS_HEAD = os.environ.get('ANALYTICS_HEAD', '').strip()
 CAPTCHA_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'   # no ambiguous 0/O/1/I/L
 CAPTCHA_TTL   = 300            # seconds a challenge stays solvable
 AUTH_TTL      = 6 * 60 * 60    # seconds an unlocked session stays valid (one solve = a 6-hour window)
+MAX_CAPTCHAS  = 10000         # caps on what is held in memory. The oldest entry makes room
+MAX_AUTH      = 10000         # for a new one, so a flood never locks new visitors out
 _captchas     = {}            # token -> {'a': answer, 'e': expiry}
 _auth_tokens  = {}            # token -> expiry
 _captcha_lock = threading.Lock()
@@ -63,46 +112,43 @@ def _purge_tokens():
             _auth_tokens.pop(k, None)
 
 
+def _put_bounded(store, limit, key, value):
+    """Insert into a dict, dropping the oldest entries past the limit. Call with the lock held."""
+    while len(store) >= limit:
+        store.pop(next(iter(store)))
+    store[key] = value
+
+
 def _render_captcha(text):
-    """Return a data: URL for the challenge image. A real raster PNG via Pillow when
-    available (genuinely non-copyable, no text in the DOM); an SVG fallback otherwise."""
+    """Return a data: URL with the challenge as a raster PNG. There is deliberately no text
+    based fallback (such as SVG): it would hand the answer to any script."""
+    from PIL import Image, ImageDraw, ImageFont, ImageFilter
+    W, H = 210, 70
+    img = Image.new('RGB', (W, H), (15, 23, 42))
+    d = ImageDraw.Draw(img)
+    for _ in range(6):
+        d.line([(random.randint(0, W), random.randint(0, H)),
+                (random.randint(0, W), random.randint(0, H))],
+               fill=(random.randint(40, 90),) * 3, width=1)
     try:
-        from PIL import Image, ImageDraw, ImageFont, ImageFilter
-        W, H = 210, 70
-        img = Image.new('RGB', (W, H), (15, 23, 42))
-        d = ImageDraw.Draw(img)
-        for _ in range(6):
-            d.line([(random.randint(0, W), random.randint(0, H)),
-                    (random.randint(0, W), random.randint(0, H))],
-                   fill=(random.randint(40, 90),) * 3, width=1)
-        try:
-            font = ImageFont.load_default(size=40)
-        except TypeError:
-            font = ImageFont.load_default()
-        x = 16
-        for ch in text:
-            g = Image.new('RGBA', (42, 58), (0, 0, 0, 0))
-            ImageDraw.Draw(g).text(
-                (6, 4), ch, font=font,
-                fill=(random.randint(120, 200), random.randint(160, 220), random.randint(200, 255)))
-            g = g.rotate(random.uniform(-28, 28), expand=1, resample=Image.BICUBIC)
-            img.paste(g, (x, random.randint(0, 12)), g)
-            x += 31
-        for _ in range(200):
-            img.putpixel((random.randint(0, W - 1), random.randint(0, H - 1)),
-                         (random.randint(60, 120),) * 3)
-        img = img.filter(ImageFilter.SMOOTH)
-        buf = BytesIO(); img.save(buf, 'PNG')
-        return 'data:image/png;base64,' + base64.b64encode(buf.getvalue()).decode()
-    except Exception:
-        parts = []
-        for i, ch in enumerate(text):
-            cx = 20 + i * 30
-            parts.append(f'<text x="{cx}" y="48" fill="#bcd6f5" font-size="40" '
-                         f'font-family="monospace" transform="rotate({random.uniform(-22,22):.0f} {cx} 40)">{ch}</text>')
-        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="210" height="70">'
-               '<rect width="210" height="70" fill="#0f172a"/>' + ''.join(parts) + '</svg>')
-        return 'data:image/svg+xml;base64,' + base64.b64encode(svg.encode()).decode()
+        font = ImageFont.load_default(size=40)
+    except TypeError:
+        font = ImageFont.load_default()
+    x = 16
+    for ch in text:
+        g = Image.new('RGBA', (42, 58), (0, 0, 0, 0))
+        ImageDraw.Draw(g).text(
+            (6, 4), ch, font=font,
+            fill=(random.randint(120, 200), random.randint(160, 220), random.randint(200, 255)))
+        g = g.rotate(random.uniform(-28, 28), expand=1, resample=Image.BICUBIC)
+        img.paste(g, (x, random.randint(0, 12)), g)
+        x += 31
+    for _ in range(200):
+        img.putpixel((random.randint(0, W - 1), random.randint(0, H - 1)),
+                     (random.randint(60, 120),) * 3)
+    img = img.filter(ImageFilter.SMOOTH)
+    buf = BytesIO(); img.save(buf, 'PNG')
+    return 'data:image/png;base64,' + base64.b64encode(buf.getvalue()).decode()
 
 
 def _is_verified():
@@ -117,6 +163,7 @@ def _security_headers(resp):
     resp.headers['X-Content-Type-Options'] = 'nosniff'
     resp.headers['X-Frame-Options'] = 'DENY'
     resp.headers['Referrer-Policy'] = 'no-referrer'
+    resp.headers['Content-Security-Policy'] = _build_csp(g.get('csp_nonce'))
     # Never cache the page or the scripts. Said explicitly (not just via
     # SEND_FILE_MAX_AGE_DEFAULT) because this has to reach any CDN in front of the site
     # as well: a cached .js there survives a full container rebuild and serves the old
@@ -192,6 +239,27 @@ def _load_state():
 compile_queue = queue.Queue()
 queue_lock    = threading.Lock()
 queue_order   = []   # job ids still queued or running, oldest first
+
+# Held while anything reads or replaces the firmware sources and the STM32 core files: the
+# worker takes it for a whole build, a fetch or upload for its whole duration.
+firmware_lock = threading.Lock()
+
+
+def _exclusive_firmware(view):
+    """Run a firmware-changing route only when no build or other fetch is in progress.
+    It refuses instead of waiting, so requests cannot pile up and use all server threads."""
+    @functools.wraps(view)
+    def wrapper(*args, **kwargs):
+        if not _is_verified():
+            return jsonify(ok=False, error='Human verification required', need_captcha=True), 401
+        if not firmware_lock.acquire(blocking=False):
+            return jsonify(ok=False, error='A build or another firmware update is in progress, '
+                                           'please try again in a moment'), 409
+        try:
+            return view(*args, **kwargs)
+        finally:
+            firmware_lock.release()
+    return wrapper
 
 
 # ─── helpers ───────────────────────────────────────────────────────────────────
@@ -652,10 +720,13 @@ def extract_version(ino: str) -> str:
 def _save_subframe(serial: str, sub_bytes: bytes, result: dict):
     """Archive a factory-calibration subframe fetched from SondeHub. We keep the raw
     binary exactly as received plus the parsed coefficients, one timestamped pair per
-    fetch, so the calibration a build was made against can always be traced back. Purely
+    change, so the calibration a build was made against can always be traced back. Fetching
+    the same data again adds nothing, so repeated requests cannot fill the disk. Purely
     best-effort - a failure here must never break the calibration response."""
     try:
         SUBFRAMES_DIR.mkdir(parents=True, exist_ok=True)
+        if any(p.read_bytes() == sub_bytes for p in SUBFRAMES_DIR.glob(f'{serial}_*.bin')):
+            return
         stamp = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
         base  = SUBFRAMES_DIR / f'{serial}_{stamp}'
         base.with_suffix('.bin').write_bytes(sub_bytes)
@@ -666,40 +737,58 @@ def _save_subframe(serial: str, sub_bytes: bytes, result: dict):
 
 # ─── compile worker ─────────────────────────────────────────────────────────────
 
+def _source_signature(fw_path: Path) -> str:
+    """Fingerprint of a firmware tree (path, size and mtime of every file), so a fetch
+    that changes any source is noticed, not only one that touches the .ino."""
+    lines = [str(fw_path)]
+    for f in sorted(p for p in fw_path.rglob('*') if p.is_file()):
+        st = f.stat()
+        lines.append(f'{f.relative_to(fw_path)}|{st.st_size}|{st.st_mtime_ns}')
+    return hashlib.sha256('\n'.join(lines).encode()).hexdigest()
+
+
+def _write_if_changed(path: Path, text: str):
+    """Leave the file (and its mtime) alone when nothing changed, to keep the cache warm."""
+    if not path.exists() or path.read_text(encoding='utf-8') != text:
+        path.write_text(text, encoding='utf-8')
+
+
 def _stage_sketch(fw_path: Path, platform: str, patched_ino: str, user_cfg: dict):
     """Put the sketch into a fixed folder per board and only rewrite the two files
     that carry config (the .ino and CONFIG.h). We copy the whole firmware tree only
     when the source actually changes, so arduino-cli can reuse its cache and skip
     rebuilding the STM32 core and the other untouched sources every time.
 
+    Both config files are always generated from the pristine copies in fw_path, never
+    from the staged ones: those still hold the previous user's settings, and any field
+    missing from this request would inherit them.
+
     Returns (sketch_root, fresh) where fresh is True when we just re-copied."""
     plat_dir    = SKETCH_DIR / platform
     sketch_root = plat_dir / 'rs41-nfw_sonde-firmware'
     marker      = plat_dir / '.staged_from'
 
-    # fingerprint the source by path + the .ino mtime so we notice a new fetch/upload
-    ino_file = fw_path / 'rs41-nfw_sonde-firmware.ino'
-    sig = f'{fw_path}|{ino_file.stat().st_mtime_ns}'
+    sig = _source_signature(fw_path)
     fresh = (not marker.exists()) or marker.read_text() != sig or not sketch_root.exists()
 
     if fresh:
+        marker.unlink(missing_ok=True)   # an interrupted copy must not look complete
         if sketch_root.exists():
             shutil.rmtree(sketch_root)
         shutil.copytree(fw_path, sketch_root)
-        plat_dir.mkdir(parents=True, exist_ok=True)
-        marker.write_text(sig)
         # new source means the old cache is stale, throw it away
         bp = BUILD_DIR / platform
         if bp.exists():
             shutil.rmtree(bp)
+        marker.write_text(sig)
 
     # On v66+ the live config sits in CONFIG.h. We patch the .ino too because older
     # firmware kept everything inline there.
-    (sketch_root / 'rs41-nfw_sonde-firmware.ino').write_text(patched_ino, encoding='utf-8')
-    config_h = sketch_root / 'CONFIG.h'
-    if config_h.exists():
-        patched_cfg = apply_config(config_h.read_text(encoding='utf-8'), user_cfg, platform)
-        config_h.write_text(patched_cfg, encoding='utf-8')
+    _write_if_changed(sketch_root / 'rs41-nfw_sonde-firmware.ino', patched_ino)
+    clean_cfg = fw_path / 'CONFIG.h'
+    if clean_cfg.exists():
+        _write_if_changed(sketch_root / 'CONFIG.h',
+                          apply_config(clean_cfg.read_text(encoding='utf-8'), user_cfg, platform))
 
     return sketch_root, fresh
 
@@ -715,7 +804,7 @@ def do_compile(job):
         print(msg, flush=True)
 
     ts = lambda: datetime.now().strftime('%H:%M:%S')
-    out_tmp = TMP_DIR / job_id
+    out_tmp = TMP_DIR / uuid.uuid4().hex   # not the job id: this path ends up in the log
 
     try:
         job['status'] = 'running'
@@ -816,51 +905,92 @@ def compile_worker():
     while True:
         job = compile_queue.get()
         try:
-            do_compile(job)
+            with firmware_lock:
+                do_compile(job)
         except Exception as e:
             print('Worker error:', e, flush=True)
         finally:
             compile_queue.task_done()
 
 
+_LOG_DIR_RE = re.compile(r'(\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d)(_FAILED)?')
+
+
+def prune_logs():
+    """Delete build folders past LOG_RETENTION_DAYS. Only folders named like the ones this
+    app creates are touched, so subframes/ and anything put there by hand always stay."""
+    if not LOG_RETENTION_DAYS:
+        return
+    cutoff = datetime.now() - timedelta(days=LOG_RETENTION_DAYS)
+    removed = 0
+    for d in LOGS_DIR.iterdir():
+        m = _LOG_DIR_RE.fullmatch(d.name)
+        if not m or d.is_symlink() or not d.is_dir():
+            continue
+        try:
+            built = datetime.strptime(m.group(1), '%Y-%m-%d_%H-%M-%S')
+        except ValueError:
+            continue
+        if built < cutoff:
+            shutil.rmtree(d, ignore_errors=True)
+            removed += 1
+    if removed:
+        logging.info('log retention: removed %d build folders older than %d days', removed, LOG_RETENTION_DAYS)
+
+
+def _retention_worker():
+    while True:
+        try:
+            prune_logs()
+        except Exception:
+            logging.exception('log retention failed')
+        time.sleep(6 * 60 * 60)
+
+
 # ─── routes ────────────────────────────────────────────────────────────────────
 
 @app.route('/')
+@app.route('/index.html')   # otherwise the static route would serve it without a nonce
 def serve_index():
-    # Inject the optional analytics snippet into <head> when configured; otherwise
-    # serve the static file untouched.
+    # Fill in the CSP nonce and the optional analytics snippet, whose scripts need it too.
+    g.csp_nonce = secrets.token_urlsafe(16)
+    html = (Path(app.static_folder) / 'index.html').read_text(encoding='utf-8')
     if ANALYTICS_HEAD:
-        try:
-            html = (Path(app.static_folder) / 'index.html').read_text(encoding='utf-8')
-            html = html.replace('</head>', ANALYTICS_HEAD + '\n</head>', 1)
-            return app.response_class(html, mimetype='text/html')
-        except Exception:
-            pass
-    return send_from_directory('static', 'index.html')
+        snippet = re.sub(r'<script\b(?![^>]*\bnonce=)', '<script nonce="__CSP_NONCE__"',
+                         ANALYTICS_HEAD, flags=re.IGNORECASE)
+        html = html.replace('</head>', snippet + '\n</head>', 1)
+    return app.response_class(html.replace('__CSP_NONCE__', g.csp_nonce), mimetype='text/html')
 
 
 @app.route('/api/captcha')
 def api_captcha():
     _purge_tokens()
     text  = ''.join(secrets.choice(CAPTCHA_CHARS) for _ in range(6))
+    try:
+        image = _render_captcha(text)
+    except Exception:
+        logging.exception('captcha rendering failed (is Pillow installed?)')
+        return jsonify(ok=False, error='Human verification is temporarily unavailable'), 503
     token = secrets.token_hex(16)
     with _captcha_lock:
-        _captchas[token] = {'a': text, 'e': time.time() + CAPTCHA_TTL}
-    return jsonify(ok=True, token=token, image=_render_captcha(text))
+        _put_bounded(_captchas, MAX_CAPTCHAS, token, {'a': text, 'e': time.time() + CAPTCHA_TTL})
+    return jsonify(ok=True, token=token, image=image)
 
 
 @app.route('/api/verify', methods=['POST'])
 def api_verify():
     body   = request.get_json(silent=True) or {}
-    token  = body.get('token', '')
-    answer = (body.get('answer', '') or '').strip().upper()
+    if not isinstance(body, dict):
+        body = {}
+    token  = str(body.get('token') or '')
+    answer = str(body.get('answer') or '').strip().upper()
     with _captcha_lock:
         rec = _captchas.pop(token, None)
     if not rec or rec['e'] < time.time() or rec['a'] != answer:
         return jsonify(ok=False, error='Incorrect code, please try again'), 400
     auth = secrets.token_hex(16)
     with _captcha_lock:
-        _auth_tokens[auth] = time.time() + AUTH_TTL
+        _put_bounded(_auth_tokens, MAX_AUTH, auth, time.time() + AUTH_TTL)
     return jsonify(ok=True, auth=auth, expires_in=AUTH_TTL)
 
 
@@ -882,9 +1012,8 @@ def api_status():
 
 
 @app.route('/api/firmware/fetch', methods=['POST'])
+@_exclusive_firmware
 def api_fetch():
-    if not _is_verified():
-        return jsonify(ok=False, error='Human verification required', need_captcha=True), 401
     repo_dir = REPOS_DIR / 'rs41-nfw'
     try:
         if repo_dir.exists():
@@ -918,11 +1047,11 @@ def api_fetch():
 
 
 @app.route('/api/firmware/upload', methods=['POST'])
+@_exclusive_firmware
 def api_upload():
-    if not _is_verified():
-        return jsonify(ok=False, error='Human verification required', need_captcha=True), 401
     if not ALLOW_ZIP_UPLOAD:
         return jsonify(ok=False, error='ZIP upload is disabled on this server'), 403
+    request.max_content_length = MAX_UPLOAD_BYTES
     if 'file' not in request.files:
         return jsonify(ok=False, error='No file'), 400
     f = request.files['file']
@@ -980,6 +1109,66 @@ def api_config():
 
 _SERIAL_RE = re.compile(r'^[A-Za-z][A-Za-z0-9]{3,11}$')
 
+# SondeHub accepts uploads from anyone, so nothing it returns is trusted. The same goes for
+# cal.json files cached by older releases, which stored these fields unchecked.
+_CAL_TEXT_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9 ._+/-]{0,23}')
+_CAL_TIME_RE = re.compile(r'[0-9T:.+Z-]{10,40}')
+_CAL_KEY_RE  = re.compile(r'factory[A-Za-z0-9]{1,40}|cpuTempSensorVoltageAt25degC')
+
+
+def _cal_text(v, pattern=_CAL_TEXT_RE):
+    """v if it is a short plain string, otherwise None."""
+    v = v.strip() if isinstance(v, str) else ''
+    return v if pattern.fullmatch(v) else None
+
+
+def _is_number(v, lo=-1e38, hi=1e38):
+    # Also rejects NaN, infinity and anything beyond the firmware's 32-bit floats.
+    return (isinstance(v, (int, float)) and not isinstance(v, bool)
+            and abs(v) < 1e38 and lo <= v <= hi)
+
+
+def _clean_sonde_cal(rec, serial):
+    """Rebuild a calibration record from known, checked fields only. Descriptive fields
+    that look wrong are dropped. A wrong coefficient rejects the whole record (None),
+    because a build must never silently mix factory and default calibration."""
+    if not isinstance(rec, dict) or not isinstance(rec.get('cal'), dict) or not rec['cal']:
+        return None
+    for k, v in rec['cal'].items():
+        if not _CAL_KEY_RE.fullmatch(k):
+            return None
+        if k == 'factoryMatrixU':
+            if not (isinstance(v, list) and len(v) == 42 and all(_is_number(x) for x in v)):
+                return None
+        elif not _is_number(v):
+            return None
+
+    telem = rec.get('telemetry') if isinstance(rec.get('telemetry'), dict) else {}
+    snapshot = {
+        'temp':           telem.get('temp') if _is_number(telem.get('temp'), -150, 150) else None,
+        'humidity':       telem.get('humidity') if _is_number(telem.get('humidity'), -50, 200) else None,
+        'datetime':       _cal_text(telem.get('datetime'), _CAL_TIME_RE),
+        'subtype':        _cal_text(telem.get('subtype')),
+        'rs41_mainboard': _cal_text(telem.get('rs41_mainboard')),
+    }
+    return {
+        'serial':    _cal_text(rec.get('serial'), _SERIAL_RE) or serial,
+        'cal':       rec['cal'],
+        'mainboard': _cal_text(rec.get('mainboard')),
+        'variant':   _cal_text(rec.get('variant')),
+        'telemetry': {k: v for k, v in snapshot.items() if v is not None},
+        'fetched':   _cal_text(rec.get('fetched'), _CAL_TIME_RE),
+    }
+
+
+def _read_cal_cache(path, serial):
+    """The cached calibration for a serial, or None if missing, damaged or invalid."""
+    try:
+        return _clean_sonde_cal(json.loads(path.read_text(encoding='utf-8')), serial)
+    except (OSError, ValueError):
+        return None
+
+
 @app.route('/api/sonde_cal/<serial>')
 def api_sonde_cal(serial):
     """Fetch a sonde's factory PTU calibration from SondeHub by serial number,
@@ -1002,24 +1191,27 @@ def api_sonde_cal(serial):
 
     cache = SONDES_DIR / serial / 'cal.json'
 
+    if not _sondehub_slots.acquire(blocking=False):
+        return jsonify(ok=False, error='Other calibrations are being downloaded, '
+                                       'please try again in a moment'), 503
     try:
         sub_bytes, telem = download_subframe_data(serial)
     except requests.exceptions.RequestException as e:
         # Network/SondeHub problem - fall back to a cached copy if we have one.
-        if cache.exists():
-            cached = json.loads(cache.read_text(encoding='utf-8'))
-            cached['cached'] = True
-            return jsonify(ok=True, **cached)
+        cached = _read_cal_cache(cache, serial)
+        if cached:
+            return jsonify(ok=True, cached=True, **cached)
         return jsonify(ok=False, error=f'Could not reach SondeHub: {e}'), 502
     except Exception:
         logging.exception('subframe download failed')
         return jsonify(ok=False, error='Unexpected error contacting SondeHub.'), 502
+    finally:
+        _sondehub_slots.release()
 
     if not sub_bytes:
-        if cache.exists():
-            cached = json.loads(cache.read_text(encoding='utf-8'))
-            cached['cached'] = True
-            return jsonify(ok=True, **cached)
+        cached = _read_cal_cache(cache, serial)
+        if cached:
+            return jsonify(ok=True, cached=True, **cached)
         return jsonify(ok=False, error='No calibration subframe found on SondeHub for '
                                        f'serial {serial}. The sonde may never have been '
                                        'received, or it is not an RS41.'), 404
@@ -1035,19 +1227,16 @@ def api_sonde_cal(serial):
 
     fw_cal = extract_firmware_cal(sub.data)
 
-    # A small sanity snapshot from the telemetry frame the subframe rode on.
-    telem = telem or {}
-    snapshot = {k: telem.get(k) for k in
-                ('temp', 'humidity', 'datetime', 'subtype', 'rs41_mainboard') if telem.get(k) is not None}
-
-    result = {
-        'serial': sub.data.get('serial') or serial,
+    result = _clean_sonde_cal({
+        'serial': sub.data.get('serial'),
         'cal': fw_cal,
         'mainboard': sub.data.get('mainboard_version'),
         'variant': sub.data.get('variant'),
-        'telemetry': snapshot,
+        'telemetry': telem,   # a small sanity snapshot is kept from this frame
         'fetched': datetime.now().isoformat(timespec='seconds'),
-    }
+    }, serial)
+    if not result:
+        return jsonify(ok=False, error='Calibration looks invalid: corrupt coefficients.'), 422
 
     # Persist into the per-serial library (best effort - never fail the request on IO).
     try:
@@ -1070,28 +1259,42 @@ def api_compile():
     if not fw_path or not Path(fw_path).exists():
         return jsonify(ok=False, error='No firmware loaded'), 400
 
-    body = request.get_json() or {}
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify(ok=False, error='Invalid request'), 400
     platform = body.get('platform', 'RSM4x4')
-    if platform not in FQBN:
-        return jsonify(ok=False, error=f'Unknown platform: {platform}'), 400
+    if not isinstance(platform, str) or platform not in FQBN:
+        return jsonify(ok=False, error='Unknown platform'), 400
+    config = body.get('config', {})
+    if isinstance(config, dict) and len(config) > MAX_CONFIG_KEYS:
+        return jsonify(ok=False, error='Too many settings'), 400
 
     # Optional sonde serial, tagged onto the output filename so a build made for a
     # specific sonde is identifiable at a glance. Kept loose (may be blank) and always
     # filtered to plain filename-safe characters.
     serial = re.sub(r'[^A-Za-z0-9]', '', str(body.get('serial', '') or ''))[:12].upper()
 
-    job_id = str(uuid.uuid4())[:8]
+    # Whoever knows the id can download the binary and its config, so it must be unguessable.
+    job_id = secrets.token_urlsafe(16)
     job = {
         'id': job_id, 'status': 'queued', 'platform': platform,
-        'fw_path': fw_path, 'config': sanitize_config(body.get('config', {})),
+        'fw_path': fw_path, 'config': sanitize_config(config),
         'serial': serial,
         'logs': [], 'bin_path': None, 'bin_name': None, 'error': None,
         'log_dir': None, 'created': datetime.now().isoformat(),
+        'session': request.headers.get('X-NFW-Auth'),
     }
 
     with queue_lock:
         if len(queue_order) >= MAX_QUEUE:
             return jsonify(ok=False, error='Build queue is full, please try again shortly'), 429
+        if sum(jobs[j]['session'] == job['session'] for j in queue_order) >= MAX_QUEUE_PER_SESSION:
+            return jsonify(ok=False, error='You already have several builds in the queue, '
+                                           'please wait for them to finish'), 429
+        # Make room by forgetting the oldest finished builds; queued and running ones stay.
+        finished = [k for k, j in jobs.items() if j['status'] in ('done', 'error')]
+        for k in finished[:max(0, len(jobs) + 1 - MAX_JOBS)]:
+            del jobs[k]
         jobs[job_id] = job
         queue_order.append(job_id)
         position = len(queue_order) - 1   # 0 = will run next / now
@@ -1124,7 +1327,8 @@ def api_job(job_id):
     if not job:
         return jsonify(ok=False, error='Not found'), 404
     order, _, waiting = _queue_counts()
-    out = {k: v for k, v in job.items() if k not in ('config', 'fw_path')}
+    # Explicit list, so server paths and other internals never leak by accident.
+    out = {k: job[k] for k in ('id', 'status', 'platform', 'serial', 'logs', 'bin_name', 'error', 'created')}
     out['queue_position'] = order.index(job_id) if job_id in order else -1
     out['queue_waiting']  = waiting
     return jsonify(ok=True, **out)
@@ -1163,7 +1367,7 @@ def api_job_config(job_id):
 @app.route('/api/job/<job_id>/rate', methods=['POST'])
 def api_job_rate(job_id):
     """Append the user's 1-5 star rating of the firmware to this build's compile.log.
-    One line only; a repeat submission just adds another line."""
+    One rating per build, so the log cannot be grown by repeated requests."""
     job = jobs.get(job_id)
     if not job or not job.get('log_dir'):
         return jsonify(ok=False, error='Build not found'), 404
@@ -1174,6 +1378,10 @@ def api_job_rate(job_id):
         return jsonify(ok=False, error='Rating must be a number 1-5'), 400
     if not (1 <= rating <= 5):
         return jsonify(ok=False, error='Rating must be between 1 and 5'), 400
+    with queue_lock:
+        if job.get('rated'):
+            return jsonify(ok=False, error='This build has already been rated'), 409
+        job['rated'] = True
     log_file = Path(job['log_dir']) / 'compile.log'
     # Lead with a newline: compile.log is written without a trailing newline, so appending
     # directly would glue the rating onto the last log line.
@@ -1181,8 +1389,10 @@ def api_job_rate(job_id):
     try:
         with open(log_file, 'a', encoding='utf-8') as f:
             f.write(line)
-    except OSError as e:
-        return jsonify(ok=False, error=f'Could not save rating: {e}'), 500
+    except OSError:
+        logging.exception('could not save rating')
+        job['rated'] = False   # nothing was written, let the user try again
+        return jsonify(ok=False, error='Could not save the rating'), 500
     return jsonify(ok=True, rating=rating)
 
 
@@ -1199,6 +1409,8 @@ def _bootstrap():
                 try: child.unlink()
                 except OSError: pass
     threading.Thread(target=compile_worker, daemon=True).start()
+    if LOG_RETENTION_DAYS:
+        threading.Thread(target=_retention_worker, daemon=True).start()
 
 
 _bootstrap()
@@ -1211,6 +1423,8 @@ if __name__ == '__main__':
     # missing, e.g. when running locally without installing it.
     try:
         from waitress import serve
-        serve(app, host='0.0.0.0', port=5000, threads=8)
+        # waitress spools the whole body to disk before Flask sees it (its own limit is 1 GB)
+        serve(app, host='0.0.0.0', port=5000, threads=8,
+              max_request_body_size=MAX_UPLOAD_BYTES if ALLOW_ZIP_UPLOAD else MAX_JSON_BYTES)
     except ImportError:
         app.run(host='0.0.0.0', port=5000, threaded=True)

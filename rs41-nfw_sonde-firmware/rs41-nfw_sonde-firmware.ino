@@ -67,7 +67,7 @@ UbxGnss gps;
 // hard-faulting the sonde after the first transmission - without needing RAM the F100 lacks.
 union NfwTxScratch {
   char           nfwFrame[1280];   // $NFW telemetry frame (interfaceHandler). Headroom over 1 KB for the
-                                   // v68 GPS-diagnostics fields; NW_S writes without a bounds check.
+                                   // v68 GPS-diagnostics fields; interfaceHandler truncates a longer one.
   char           aprsOthers[256];  // APRS HAB comment (aprsTx, mode 1)
   char           aprsWx[256];      // APRS WX report  (aprsTx, mode 2)
   char           dbgHex[256];      // Horus debug hex dump (written only after the packet is encoded)
@@ -320,7 +320,7 @@ int referenceHeaterStatus = 0;
 // APRS - misc.
 bool aprsTone = 0;
 char statusMessage[320];  // Status message
-char aprsLocationMsg[32];
+char aprsLocationMsg[40];
 char* const aprsOthersMsg = g_txScratch.aprsOthers;   // shares g_txScratch (not live during Horus TX)
 char* const aprsWxMsg     = g_txScratch.aprsWx;
 char aprsBitStuffingCounter = 0;  // Bit stuffing counter
@@ -918,7 +918,7 @@ String createRttyMorsePayload() {
   String payload, payloada;
 
   // Convert gpsTime (long unsigned int) to String and format as HH:MM:SS
-  char formattedTime[8];
+  char formattedTime[12];   // up to "255:255:255" + terminator, the fields are uint8_t
   String formattedTimeStr = "";
   int timelen = sprintf(formattedTime, "%02d:%02d:%02d", gpsHours, gpsMinutes, gpsSeconds);
   for (int i = 0; i < timelen; i++) formattedTimeStr += formattedTime[i];
@@ -934,7 +934,7 @@ String createRttyMorsePayload() {
     rttyTemperature = static_cast<int>(mainTemperatureValue);
   }
 
-  char formattedTemp[8];
+  char formattedTemp[12];   // any int + terminator
   int lentemp = sprintf(formattedTemp, "%d", rttyTemperature);
   String formattedTempStr;
   for (int i = 0; i < lentemp; i++) {
@@ -3455,10 +3455,10 @@ void convert_degrees_to_dmh(long x, int16_t* degrees, uint8_t* minutes, uint8_t*
 }
 
 void aprsLocationFormat(float latitude, float longitude, char* aprsMessage) {
-  // Latitude buffer (8 characters: DDMM.ssN/S)
-  char latBuffer[9];
-  // Longitude buffer (9 characters: DDDMM.ssE/W)
-  char lonBuffer[10];
+  // Latitude buffer (8 characters: DDMM.ssN/S, more if a value is out of range)
+  char latBuffer[16];
+  // Longitude buffer (9 characters: DDDMM.ssE/W, more if a value is out of range)
+  char lonBuffer[16];
 
   // Convert Latitude to DMH format
   int16_t latDegrees;
@@ -3511,10 +3511,10 @@ void aprsHabFormat(char* aprsMessage) {
 }
 
 void aprsWxFormat(float latitude, float longitude, char* aprsMessage) {
-  // Latitude buffer (8 characters: DDMM.ssN/S)
-  char latBuffer[9];
-  // Longitude buffer (9 characters: DDDMM.ssE/W)
-  char lonBuffer[10];
+  // Latitude buffer (8 characters: DDMM.ssN/S, more if a value is out of range)
+  char latBuffer[16];
+  // Longitude buffer (9 characters: DDDMM.ssE/W, more if a value is out of range)
+  char lonBuffer[16];
 
   // Convert Latitude to DMH format using convert_degrees_to_dmh
   int16_t latDegrees;
@@ -5778,10 +5778,16 @@ void interfaceHandler() {
   uint16_t pos = 0;
   uint8_t  chk = 0;
 
-  #define NW_S(s)   do { const char *_p=(s); while(*_p){buf[pos++]=*_p;chk^=(uint8_t)*_p++;} } while(0)
-  #define NW_D()    do { buf[pos++]='|'; chk^='|'; } while(0)
-  #define NW_I(v)   do { char _t[16]; snprintf(_t,sizeof(_t),"%ld",(long)(v)); NW_S(_t); } while(0)
-  #define NW_F(v,d) do { char _t[16]; dtostrf((float)(v),1,(d),_t); NW_S(_t); } while(0)
+  // The one place that writes frame content, so the frame can never outgrow its buffer
+  // (long callsigns and comments add up). 5 bytes stay free for "*XX\r\n". A lambda and not
+  // a macro body: the check is compiled once instead of ~300 times, which saves flash.
+  auto put = [&](const char* p) __attribute__((noinline)) {
+    while (*p && pos < sizeof(g_txScratch.nfwFrame) - 5) { buf[pos++] = *p; chk ^= (uint8_t)*p++; }
+  };
+  #define NW_S(s)   put(s)
+  #define NW_D()    put("|")
+  #define NW_I(v)   do { char _t[16]; snprintf(_t,sizeof(_t),"%ld",(long)(v)); put(_t); } while(0)
+  #define NW_F(v,d) do { char _t[24]; dtostrf((float)(v),1,(d),_t); put(_t); } while(0)
 
   buf[pos++] = '$';
   NW_S("NFW");

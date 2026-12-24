@@ -6,9 +6,9 @@
 <title>RS41-NFW - Versatile Radiosonde Firmware</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%88%3C/text%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%88%3C/text%3E%3C/svg%3E">
-<script src="https://cdn.tailwindcss.com"></script>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<!-- Leaflet 1.9.4, served locally. __CSP_NONCE__ is filled in by the backend per request. -->
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css"/>
+<script nonce="__CSP_NONCE__" src="vendor/leaflet/leaflet.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;600;700;800;900&family=Archivo:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -702,7 +702,10 @@ html[data-theme="light"] .sw-active{ color:#fff !important; }
 html[data-theme="light"] .theme-toggle{ border-color:rgba(15,23,42,.12); background:rgba(15,23,42,.03); color:#334155; }
 html[data-theme="light"] .theme-toggle:hover{ background:rgba(15,23,42,.09); color:#0f172a; }
 </style>
-<script>
+<!-- Tailwind 3.4.17, prebuilt by tools/build-css.sh. Must stay after the <style> above: the
+     CDN version added its rules at the end of <head> and the page relies on that order. -->
+<link rel="stylesheet" href="vendor/tailwind/tailwind.css"/>
+<script nonce="__CSP_NONCE__">
 // Apply the saved theme before first paint (no flash). Light is the default.
 (function(){
   try{
@@ -730,11 +733,11 @@ document.addEventListener('DOMContentLoaded', function(){
 <div id="app-switcher">
   <span class="sw-brand"><span class="dot"></span>RS41-NFW</span>
   <nav class="sw-nav">
-    <button id="sw-btn-home" class="sw-btn sw-active" onclick="switchApp('home')">Home</button>
-    <button id="sw-btn-fw"  class="sw-btn"            onclick="switchApp('fw')">Firmware Builder</button>
-    <button id="sw-btn-gcs" class="sw-btn"            onclick="switchApp('gcs')">Ground Control</button>
+    <button id="sw-btn-home" class="sw-btn sw-active" data-on-click="switchApp('home')">Home</button>
+    <button id="sw-btn-fw"  class="sw-btn"            data-on-click="switchApp('fw')">Firmware Builder</button>
+    <button id="sw-btn-gcs" class="sw-btn"            data-on-click="switchApp('gcs')">Ground Control</button>
   </nav>
-  <button id="theme-toggle" class="theme-toggle" onclick="toggleTheme()" title="Switch light / dark theme">☾ Dark</button>
+  <button id="theme-toggle" class="theme-toggle" data-on-click="toggleTheme()" title="Switch light / dark theme">☾ Dark</button>
 </div>
 
 <!-- ===================== HOME / LANDING ===================== -->
@@ -752,8 +755,8 @@ document.addEventListener('DOMContentLoaded', function(){
           compiles a ready-to-flash binary for you. No toolchain to install, no source editing required.
         </p>
         <div class="lp-cta-row">
-          <button type="button" class="lp-btn lp-btn-main" onclick="switchApp('fw')">Build my firmware &rarr;</button>
-          <button type="button" class="lp-btn lp-btn-ghost" onclick="switchApp('gcs')">Open Ground Control</button>
+          <button type="button" class="lp-btn lp-btn-main" data-on-click="switchApp('fw')">Build my firmware &rarr;</button>
+          <button type="button" class="lp-btn lp-btn-ghost" data-on-click="switchApp('gcs')">Open Ground Control</button>
           <a class="lp-btn lp-btn-git" href="https://github.com/Nevvman18/rs41-nfw" target="_blank" rel="noopener">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
             GitHub
@@ -922,7 +925,7 @@ document.addEventListener('DOMContentLoaded', function(){
         <h2>Ready to build?</h2>
         <p>Pick your board, set your callsign, click compile. You'll have a flashable firmware binary in seconds.</p>
         <div class="lp-cta-row" style="justify-content:center">
-          <button type="button" class="lp-btn lp-btn-main" onclick="switchApp('fw')">Open the Firmware Builder &rarr;</button>
+          <button type="button" class="lp-btn lp-btn-main" data-on-click="switchApp('fw')">Open the Firmware Builder &rarr;</button>
           <a class="lp-btn lp-btn-git" href="https://github.com/Nevvman18/rs41-nfw" target="_blank" rel="noopener">View the project on GitHub</a>
         </div>
       </div>
@@ -963,9 +966,9 @@ document.addEventListener('DOMContentLoaded', function(){
       </div>
     </div>
     <span id="status-badge" class="px-2 py-0.5 rounded-full text-[10px] font-black tracking-widest bg-slate-200 text-slate-400">OFFLINE</span>
-    <button onclick="showSerialHelp()" title="How to connect the serial adapter" aria-label="How to connect the serial adapter"
+    <button data-on-click="showSerialHelp()" title="How to connect the serial adapter" aria-label="How to connect the serial adapter"
       class="w-7 h-7 flex items-center justify-center bg-slate-100 hover:bg-slate-200 text-slate-500 text-sm font-bold rounded-lg transition-colors">?</button>
-    <button id="connect-btn" onclick="toggleConnect()"
+    <button id="connect-btn" data-on-click="toggleConnect()"
       class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition-colors">
       Connect
     </button>
@@ -975,16 +978,16 @@ document.addEventListener('DOMContentLoaded', function(){
 <!-- TAB BAR -->
 <nav class="bg-white border-b border-slate-200 sticky z-10 overflow-x-auto" style="top:92px">
   <div class="max-w-screen-2xl mx-auto px-4 flex">
-    <button class="tab-btn tab-active   px-4 py-2.5 text-xs font-semibold whitespace-nowrap" data-tab="gc"       onclick="switchTab(this)">Ground Check</button>
-    <button class="tab-btn tab-inactive px-4 py-2.5 text-xs font-semibold whitespace-nowrap" data-tab="sensors"  onclick="switchTab(this)">Sensors</button>
-    <button class="tab-btn tab-inactive px-4 py-2.5 text-xs font-semibold whitespace-nowrap" data-tab="heating"  onclick="switchTab(this)">Heating</button>
-    <button class="tab-btn tab-inactive px-4 py-2.5 text-xs font-semibold whitespace-nowrap" data-tab="gps"      onclick="switchTab(this)">GPS</button>
-    <button class="tab-btn tab-inactive px-4 py-2.5 text-xs font-semibold whitespace-nowrap" data-tab="radio"    onclick="switchTab(this)">Radio</button>
-    <button class="tab-btn tab-inactive px-4 py-2.5 text-xs font-semibold whitespace-nowrap" data-tab="power"    onclick="switchTab(this)">Power</button>
-    <button class="tab-btn tab-inactive px-4 py-2.5 text-xs font-semibold whitespace-nowrap" data-tab="log"      onclick="switchTab(this)">
+    <button class="tab-btn tab-active   px-4 py-2.5 text-xs font-semibold whitespace-nowrap" data-tab="gc"       data-on-click="switchTab(this)">Ground Check</button>
+    <button class="tab-btn tab-inactive px-4 py-2.5 text-xs font-semibold whitespace-nowrap" data-tab="sensors"  data-on-click="switchTab(this)">Sensors</button>
+    <button class="tab-btn tab-inactive px-4 py-2.5 text-xs font-semibold whitespace-nowrap" data-tab="heating"  data-on-click="switchTab(this)">Heating</button>
+    <button class="tab-btn tab-inactive px-4 py-2.5 text-xs font-semibold whitespace-nowrap" data-tab="gps"      data-on-click="switchTab(this)">GPS</button>
+    <button class="tab-btn tab-inactive px-4 py-2.5 text-xs font-semibold whitespace-nowrap" data-tab="radio"    data-on-click="switchTab(this)">Radio</button>
+    <button class="tab-btn tab-inactive px-4 py-2.5 text-xs font-semibold whitespace-nowrap" data-tab="power"    data-on-click="switchTab(this)">Power</button>
+    <button class="tab-btn tab-inactive px-4 py-2.5 text-xs font-semibold whitespace-nowrap" data-tab="log"      data-on-click="switchTab(this)">
       Log <span id="log-badge" class="ml-1 bg-blue-100 text-blue-600 rounded px-1 py-px text-[10px]">0</span>
     </button>
-    <button class="tab-btn tab-inactive px-4 py-2.5 text-xs font-semibold whitespace-nowrap" data-tab="advanced" onclick="switchTab(this)">Advanced</button>
+    <button class="tab-btn tab-inactive px-4 py-2.5 text-xs font-semibold whitespace-nowrap" data-tab="advanced" data-on-click="switchTab(this)">Advanced</button>
   </div>
 </nav>
 
@@ -1077,11 +1080,11 @@ document.addEventListener('DOMContentLoaded', function(){
           <div class="flex justify-between"><span class="text-slate-400">Hardware</span><span id="hw-str" class="font-mono text-slate-600">--</span></div>
           <div class="flex justify-between"><span class="text-slate-400">Firmware</span><span id="fwVer" class="font-mono text-slate-600">--</span></div>
         </div>
-        <button onclick="toggleConnect()" id="connect-btn2"
+        <button data-on-click="toggleConnect()" id="connect-btn2"
           class="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition-colors">
           Connect to Sonde
         </button>
-        <button onclick="showSerialHelp()" class="w-full mt-1.5 text-[11px] font-semibold text-blue-600 hover:text-blue-700 hover:underline">🔌 How to wire the serial adapter</button>
+        <button data-on-click="showSerialHelp()" class="w-full mt-1.5 text-[11px] font-semibold text-blue-600 hover:text-blue-700 hover:underline">🔌 How to wire the serial adapter</button>
         <p id="serial-warn" class="hidden text-[10px] text-red-500 text-center mt-1.5">
           Web Serial not supported - use Chrome or Edge
         </p>
@@ -1124,8 +1127,8 @@ document.addEventListener('DOMContentLoaded', function(){
           <div>
             <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1">System</p>
             <div class="flex gap-2">
-              <button onclick="sendCommandReliable('CMD:REBOOT')" class="flex-1 py-1.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-lg transition-colors">Reboot CPU</button>
-              <button onclick="confirmShutdown()" class="flex-1 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-lg transition-colors">Shutdown</button>
+              <button data-on-click="sendCommandReliable('CMD:REBOOT')" class="flex-1 py-1.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-lg transition-colors">Reboot CPU</button>
+              <button data-on-click="confirmShutdown()" class="flex-1 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-lg transition-colors">Shutdown</button>
             </div>
             <p class="text-[10px] text-slate-400 mt-1 leading-relaxed">Reboot: immediate CPU reset. Shutdown: 3 red blinks then power cut.</p>
           </div>
@@ -1133,10 +1136,10 @@ document.addEventListener('DOMContentLoaded', function(){
           <div id="cmd-nfw-cal" class="nfw-only">
             <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Calibration (NFW algorithms)</p>
             <div class="grid grid-cols-2 gap-2">
-              <button onclick="sendCommand('CMD:TEMPCAL')" class="py-1.5 bg-blue-500 hover:bg-blue-600 text-white text-xs font-bold rounded-lg transition-colors">Temperature Cal.</button>
-              <button onclick="sendCommand('CMD:RECONDITION')" class="py-1.5 bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold rounded-lg transition-colors">Reconditioning</button>
-              <button onclick="sendCommand('CMD:ZEROHUM')" class="py-1.5 bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-bold rounded-lg transition-colors">Zero Humidity Cal.</button>
-              <button onclick="sendCommand('CMD:HUMDEBUG')" class="py-1.5 bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold rounded-lg transition-colors">Humidity Range Cal.</button>
+              <button data-on-click="sendCommand('CMD:TEMPCAL')" class="py-1.5 bg-blue-500 hover:bg-blue-600 text-white text-xs font-bold rounded-lg transition-colors">Temperature Cal.</button>
+              <button data-on-click="sendCommand('CMD:RECONDITION')" class="py-1.5 bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold rounded-lg transition-colors">Reconditioning</button>
+              <button data-on-click="sendCommand('CMD:ZEROHUM')" class="py-1.5 bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-bold rounded-lg transition-colors">Zero Humidity Cal.</button>
+              <button data-on-click="sendCommand('CMD:HUMDEBUG')" class="py-1.5 bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold rounded-lg transition-colors">Humidity Range Cal.</button>
             </div>
             <p class="text-[10px] text-slate-400 mt-1 leading-relaxed">Calibration runs on the sonde - watch LED and stage for progress. Reconditioning &amp; zero-humidity heat the module to ~135 °C: keep clear of sensor boom.</p>
           </div>
@@ -1144,7 +1147,7 @@ document.addEventListener('DOMContentLoaded', function(){
           <div id="cmd-vaisala-check" class="vaisala-only" style="display:none">
             <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Sensors self-check</p>
             <div class="grid grid-cols-1 gap-2">
-              <button onclick="sendCommand('CMD:HUMCHECK')" class="py-1.5 bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold rounded-lg transition-colors">Humidity Check</button>
+              <button data-on-click="sendCommand('CMD:HUMCHECK')" class="py-1.5 bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold rounded-lg transition-colors">Humidity Check</button>
             </div>
             <p class="text-[10px] text-slate-400 mt-1 leading-relaxed">The humidity check runs a one-minute reconditioning phase (~138 °C) then verifies a dry reading. The temperature check runs once at start-up only - it cannot be repeated here, because by then the boom may be warm from the humidity check.</p>
           </div>
@@ -1152,8 +1155,8 @@ document.addEventListener('DOMContentLoaded', function(){
         <div id="cmd-confirm" class="hidden mt-3 p-3 rounded-lg border-2 border-red-400 bg-red-50">
           <div class="text-xs font-bold text-red-700 mb-2">Confirm shutdown - sonde will power off immediately (3 red blinks).</div>
           <div class="flex gap-2">
-            <button onclick="sendCommandReliable('CMD:SHUTDOWN'); document.getElementById('cmd-confirm').classList.add('hidden')" class="flex-1 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-lg transition-colors">Yes, shut down</button>
-            <button onclick="document.getElementById('cmd-confirm').classList.add('hidden')" class="flex-1 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold rounded-lg transition-colors">Cancel</button>
+            <button data-on-click="shutdownConfirmed()" class="flex-1 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-lg transition-colors">Yes, shut down</button>
+            <button data-on-click="hideModal('cmd-confirm')" class="flex-1 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold rounded-lg transition-colors">Cancel</button>
           </div>
         </div>
       </div>
@@ -1240,7 +1243,7 @@ document.addEventListener('DOMContentLoaded', function(){
       <div class="data-card bg-white rounded-xl border border-slate-200 shadow-sm p-4 flex flex-col" style="height:600px">
         <div class="flex items-center justify-between mb-2">
           <h2 class="text-[11px] font-black uppercase tracking-widest text-slate-400">Serial Log</h2>
-          <button onclick="clearLog()" class="text-[10px] text-slate-400 hover:text-red-500 transition-colors">Clear</button>
+          <button data-on-click="clearLog()" class="text-[10px] text-slate-400 hover:text-red-500 transition-colors">Clear</button>
         </div>
         <div id="log-panel" class="flex-1 overflow-y-auto bg-slate-950 rounded-lg p-2 text-[11px] space-y-px"></div>
       </div>
@@ -1685,12 +1688,12 @@ document.addEventListener('DOMContentLoaded', function(){
       </h2>
       <div class="flex items-center gap-2">
         <span id="log-live-pill" class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-green-100 text-green-700"><span class="w-1.5 h-1.5 rounded-full bg-green-500"></span>Live</span>
-        <button onclick="clearLog()" class="text-xs px-2 py-1 bg-red-50 text-red-500 hover:bg-red-100 rounded transition-colors">Clear log</button>
+        <button data-on-click="clearLog()" class="text-xs px-2 py-1 bg-red-50 text-red-500 hover:bg-red-100 rounded transition-colors">Clear log</button>
       </div>
     </div>
     <div class="relative" style="height: calc(100% - 36px)">
       <div id="log-panel-full" class="overflow-y-auto bg-slate-950 rounded-lg p-3 text-[11px] space-y-px h-full"></div>
-      <button id="log-live-btn" onclick="resumeLogLive('log-panel-full')" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 text-[11px] font-bold px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-full shadow-lg transition-colors">↓ Live logs</button>
+      <button id="log-live-btn" data-on-click="resumeLogLive('log-panel-full')" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 text-[11px] font-bold px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-full shadow-lg transition-colors">↓ Live logs</button>
     </div>
   </div>
 </div>
@@ -1733,19 +1736,19 @@ document.addEventListener('DOMContentLoaded', function(){
       <p class="text-xs text-green-300 mb-2">Stage 27 - calibration complete. Copy this value to the Firmware Builder to use it in your next build.</p>
       <div class="flex items-center gap-3">
         <span class="text-green-400 font-mono font-bold text-sm">humidityCapacitanceRangeDelta = <span id="hrd-copy-val">--</span></span>
-        <button class="btn btn-green text-xs py-1 px-3" onclick="hrdCopyToBuilder()">Copy to FW Builder</button>
+        <button class="btn btn-green text-xs py-1 px-3" data-on-click="hrdCopyToBuilder()">Copy to FW Builder</button>
       </div>
     </div>
     <div class="flex justify-end gap-2">
-      <button class="btn btn-red text-xs" onclick="hrdClose()">Stop &amp; Exit</button>
-      <button class="btn btn-slate text-xs" onclick="hrdClose()">Close</button>
+      <button class="btn btn-red text-xs" data-on-click="hrdClose()">Stop &amp; Exit</button>
+      <button class="btn btn-slate text-xs" data-on-click="hrdClose()">Close</button>
     </div>
   </div>
 </div>
 </main>
 
 <!-- Serial connection help modal (Ground Control): how to wire a USB-serial adapter to the sonde. -->
-<div id="serial-help-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onclick="if(event.target===this)hideSerialHelp()">
+<div id="serial-help-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" data-on-click="serialHelpBackdrop(event)">
   <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full p-6 max-h-[90vh] overflow-y-auto compile-modal-pop">
     <div class="flex items-start gap-3 mb-4">
       <div class="text-3xl leading-none">🔌</div>
@@ -1779,7 +1782,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
       <p class="text-xs text-slate-500">No data after connecting? The two most common causes are <strong>RX/TX swapped</strong> (the adapter's TX must go to the sonde's RX) and the <strong>wrong baud rate</strong>. Full guide: <a href="https://github.com/Nevvman18/rs41-nfw/blob/main/fw/FLASHING.md#connecting-the-serial-interface-to-the-sonde" target="_blank" rel="noopener" class="text-blue-600 underline">FLASHING.md</a>.</p>
     </div>
     <div class="flex justify-end mt-5">
-      <button onclick="hideSerialHelp()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold rounded-lg">Got it</button>
+      <button data-on-click="hideSerialHelp()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold rounded-lg">Got it</button>
     </div>
   </div>
 </div>
@@ -1819,9 +1822,9 @@ PAY ATTENTION TO THE CUT-OUT</pre>
       <p class="text-sm text-slate-300 mb-3">Retype the code below to unlock fetching and compiling.</p>
       <div class="flex flex-wrap items-center gap-3">
         <img id="captcha-img" alt="verification code" class="rounded-lg border border-slate-700 bg-slate-900" style="height:60px; user-select:none; -webkit-user-select:none; pointer-events:none;" draggable="false">
-        <button class="btn btn-slate" type="button" onclick="loadCaptcha()" title="New code"><span>🔄</span></button>
-        <input type="text" id="captcha-input" class="input-base font-mono" style="max-width:170px; letter-spacing:.35em; text-transform:uppercase;" maxlength="6" autocomplete="off" placeholder="6 chars" oninput="this.value=this.value.toUpperCase()" onkeydown="if(event.key==='Enter')submitCaptcha()">
-        <button class="btn btn-green" type="button" id="btn-verify" onclick="submitCaptcha()"><span>✓</span> Verify</button>
+        <button class="btn btn-slate" type="button" data-on-click="loadCaptcha()" title="New code"><span>🔄</span></button>
+        <input type="text" id="captcha-input" class="input-base font-mono" style="max-width:170px; letter-spacing:.35em; text-transform:uppercase;" maxlength="6" autocomplete="off" placeholder="6 chars" data-on-input="uppercaseInput(this)" data-on-keydown="captchaKeydown(event)">
+        <button class="btn btn-green" type="button" id="btn-verify" data-on-click="submitCaptcha()"><span>✓</span> Verify</button>
         <span id="verify-msg" class="text-xs text-slate-500"></span>
       </div>
       <div class="verify-warning mt-3">
@@ -1843,7 +1846,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
     <div class="flex-1 min-w-[220px]">
       <p class="text-sm text-slate-300 mb-1 font-semibold">Fetch from GitHub</p>
       <p class="text-xs text-slate-500 mb-3">Clones / updates <code class="text-blue-400">Nevvman18/rs41-nfw</code> and installs all required variants automatically.</p>
-      <button class="btn btn-blue" id="btn-fetch" onclick="fetchGithub()">
+      <button class="btn btn-blue" id="btn-fetch" data-on-click="fetchGithub()">
         <span>⬇</span> Fetch latest from GitHub
       </button>
     </div>
@@ -1853,7 +1856,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
       <p class="text-xs text-slate-500 mb-3">Upload a <code class="text-blue-400">.zip</code> of the <code>rs41-nfw_sonde-firmware</code> folder for local testing.</p>
       <label class="btn btn-slate cursor-pointer">
         <span>📂</span> Upload .zip
-        <input type="file" accept=".zip" class="hidden" onchange="uploadZip(this)">
+        <input type="file" accept=".zip" class="hidden" data-on-change="uploadZip(this)">
       </label>
     </div>
     <div id="fetch-status" class="w-full text-xs text-slate-500 hidden"></div>
@@ -1872,7 +1875,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
     <p class="field-desc mb-1">The PCB model is printed on the <strong>bottom of the PCB</strong>, near the <strong>button</strong> and the <strong>NFC coil</strong>.</p>
     <p class="field-desc mb-4">RSM4x4 / RSM4x5 are the revisions made after 2023 and start from <strong>V</strong> serials, but RSM4x2 boards still turn up with <strong>W</strong> and <strong>X</strong> serials. Always check the printed model, not the serial.</p>
     <div class="flex gap-3">
-      <button class="platform-btn active-4x4" id="plat-4x4" onclick="selectPlatform('RSM4x4')">
+      <button class="platform-btn active-4x4" id="plat-4x4" data-on-click="selectPlatform('RSM4x4')">
         <!-- LQFP64 icon - larger package -->
         <svg class="ic-pkg mx-auto mb-2" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
           <rect x="10" y="10" width="28" height="28" rx="2" fill="#312e81" stroke="#6366f1" stroke-width="1.5"/>
@@ -1904,7 +1907,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
           <li>✓ Actively developed and futureproof</li>
         </ul>
       </button>
-      <button class="platform-btn" id="plat-4x2" onclick="selectPlatform('RSM4x2')">
+      <button class="platform-btn" id="plat-4x2" data-on-click="selectPlatform('RSM4x2')">
         <!-- LQFP48 icon - smaller package -->
         <svg class="ic-pkg mx-auto mb-2" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
           <rect x="11" y="11" width="26" height="26" rx="2" fill="#1c1500" stroke="#eab308" stroke-width="1.5"/>
@@ -1952,23 +1955,23 @@ PAY ATTENTION TO THE CUT-OUT</pre>
     </ul>
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
       <div class="mode-box"><div class="mode-head"><span class="text-blue-300">🔆</span> Pip</div>
-        <label class="field-label">Interval</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-pipTimeSyncSeconds" value="15" min="0" onchange="cfgChanged()"><span class="unit-label">s</span></div>
-        <label class="field-label mt-2">Offset</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-pipTimeSyncOffsetSeconds" value="0" min="0" onchange="cfgChanged()"><span class="unit-label">s</span></div></div>
+        <label class="field-label">Interval</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-pipTimeSyncSeconds" value="15" min="0" data-on-change="cfgChanged()"><span class="unit-label">s</span></div>
+        <label class="field-label mt-2">Offset</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-pipTimeSyncOffsetSeconds" value="0" min="0" data-on-change="cfgChanged()"><span class="unit-label">s</span></div></div>
       <div class="mode-box"><div class="mode-head"><span class="text-emerald-400">🛰️</span> Horus V3</div>
-        <label class="field-label">Interval</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-horusV3TimeSyncSeconds" value="15" min="0" onchange="cfgChanged()"><span class="unit-label">s</span></div>
-        <label class="field-label mt-2">Offset</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-horusV3TimeSyncOffsetSeconds" value="0" min="0" onchange="cfgChanged()"><span class="unit-label">s</span></div></div>
+        <label class="field-label">Interval</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-horusV3TimeSyncSeconds" value="15" min="0" data-on-change="cfgChanged()"><span class="unit-label">s</span></div>
+        <label class="field-label mt-2">Offset</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-horusV3TimeSyncOffsetSeconds" value="0" min="0" data-on-change="cfgChanged()"><span class="unit-label">s</span></div></div>
       <div class="mode-box rsm4x4-only"><div class="mode-head"><span class="text-teal-400">📶</span> Horus V2</div>
-        <label class="field-label">Interval</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-horusTimeSyncSeconds" value="15" min="0" onchange="cfgChanged()"><span class="unit-label">s</span></div>
-        <label class="field-label mt-2">Offset</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-horusTimeSyncOffsetSeconds" value="0" min="0" onchange="cfgChanged()"><span class="unit-label">s</span></div></div>
+        <label class="field-label">Interval</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-horusTimeSyncSeconds" value="15" min="0" data-on-change="cfgChanged()"><span class="unit-label">s</span></div>
+        <label class="field-label mt-2">Offset</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-horusTimeSyncOffsetSeconds" value="0" min="0" data-on-change="cfgChanged()"><span class="unit-label">s</span></div></div>
       <div class="mode-box"><div class="mode-head"><span class="text-orange-400">🌐</span> APRS</div>
-        <label class="field-label">Interval</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-aprsTimeSyncSeconds" value="30" min="0" onchange="cfgChanged()"><span class="unit-label">s</span></div>
-        <label class="field-label mt-2">Offset</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-aprsTimeSyncOffsetSeconds" value="0" min="0" onchange="cfgChanged()"><span class="unit-label">s</span></div></div>
+        <label class="field-label">Interval</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-aprsTimeSyncSeconds" value="30" min="0" data-on-change="cfgChanged()"><span class="unit-label">s</span></div>
+        <label class="field-label mt-2">Offset</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-aprsTimeSyncOffsetSeconds" value="0" min="0" data-on-change="cfgChanged()"><span class="unit-label">s</span></div></div>
       <div class="mode-box rsm4x4-only"><div class="mode-head"><span class="text-rose-400">⌨️</span> RTTY</div>
-        <label class="field-label">Interval</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-rttyTimeSyncSeconds" value="15" min="0" onchange="cfgChanged()"><span class="unit-label">s</span></div>
-        <label class="field-label mt-2">Offset</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-rttyTimeSyncOffsetSeconds" value="0" min="0" onchange="cfgChanged()"><span class="unit-label">s</span></div></div>
+        <label class="field-label">Interval</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-rttyTimeSyncSeconds" value="15" min="0" data-on-change="cfgChanged()"><span class="unit-label">s</span></div>
+        <label class="field-label mt-2">Offset</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-rttyTimeSyncOffsetSeconds" value="0" min="0" data-on-change="cfgChanged()"><span class="unit-label">s</span></div></div>
       <div class="mode-box"><div class="mode-head"><span class="text-yellow-300">·-</span> Morse</div>
-        <label class="field-label">Interval</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-morseTimeSyncSeconds" value="15" min="0" onchange="cfgChanged()"><span class="unit-label">s</span></div>
-        <label class="field-label mt-2">Offset</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-morseTimeSyncOffsetSeconds" value="0" min="0" onchange="cfgChanged()"><span class="unit-label">s</span></div></div>
+        <label class="field-label">Interval</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-morseTimeSyncSeconds" value="15" min="0" data-on-change="cfgChanged()"><span class="unit-label">s</span></div>
+        <label class="field-label mt-2">Offset</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-morseTimeSyncOffsetSeconds" value="0" min="0" data-on-change="cfgChanged()"><span class="unit-label">s</span></div></div>
     </div>
     <details class="flash-details mt-4"><summary style="font-size:.78rem">Want the highest density of downlink data?</summary><div class="flash-details-body">Set a data mode's interval <strong>below 5 s</strong> (0-4) and the sonde switches to <strong>simple fast-TX</strong>: it drops GPS-clock timing and just loops - refresh GPS and sensors, transmit every enabled mode back-to-back, then wait that many seconds (<strong>0 = no wait, quickest</strong>). The real rate is still bounded by one packet's air-time plus a GPS/sensor read (about 4-5 s for a Horus V3 packet). Your chosen GPS mode is respected, and the sensor boom refreshes every cycle (or every power-saving interval, if that is enabled). Below 5 s the scheduler is oriented for <strong>density rather than clock sync</strong>; keep the interval at <strong>5 s or above to keep GPS-clock-synced slots and offsets</strong>. To turn a mode off, use its enable switch - a 0 interval means quickest here, not off.</div></details>
   </div>
@@ -1982,8 +1985,8 @@ PAY ATTENTION TO THE CUT-OUT</pre>
   </div>
   <div class="p-5">
     <div class="flex items-start gap-3">
-      <label class="toggle mt-1"><input type="checkbox" id="cfg-radioEnablePA" checked onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-      <div><span class="field-label cursor-pointer text-amber-400" onclick="toggleCheck('cfg-radioEnablePA')">⚠ Radio PA enabled (master radio enable)</span>
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-radioEnablePA" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+      <div><span class="field-label cursor-pointer text-amber-400" data-on-click="toggleCheck('cfg-radioEnablePA')">⚠ Radio PA enabled (master radio enable)</span>
       <p class="field-desc">Master enable for the radio power amplifier. <strong class="text-amber-400">Must be ON for any transmission.</strong> Disable only for bench testing without RF emission.</p></div>
     </div>
   </div>
@@ -1997,12 +2000,12 @@ PAY ATTENTION TO THE CUT-OUT</pre>
   </div>
   <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-5">
     <div class="flex items-start gap-3 md:col-span-2">
-      <label class="toggle mt-1"><input type="checkbox" id="cfg-pipEnable" onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-      <div><span class="text-white font-bold cursor-pointer" onclick="toggleCheck('cfg-pipEnable')">Enable Pip TX</span>
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-pipEnable" data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+      <div><span class="text-white font-bold cursor-pointer" data-on-click="toggleCheck('cfg-pipEnable')">Enable Pip TX</span>
       <p class="field-desc">Simple unmodulated carrier burst - used as a homing beacon.</p></div>
     </div>
-    <div><label class="field-label">Frequency</label><div class="unit-wrap"><input type="number" step="0.001" class="input-base font-mono" id="cfg-pipFrequencyMhz" value="432.7" onchange="cfgChanged()"><span class="unit-label">MHz</span></div></div>
-    <div><label class="field-label">TX power</label><select class="input-base" id="cfg-pipRadioPower" onchange="cfgChanged()">
+    <div><label class="field-label">Frequency</label><div class="unit-wrap"><input type="number" step="0.001" class="input-base font-mono" id="cfg-pipFrequencyMhz" value="432.7" data-on-change="cfgChanged()"><span class="unit-label">MHz</span></div></div>
+    <div><label class="field-label">TX power</label><select class="input-base" id="cfg-pipRadioPower" data-on-change="cfgChanged()">
             <option value="0">0 - -1 dBm (~0.8 mW)</option>
             <option value="1">1 - 2 dBm (~1.6 mW)</option>
             <option value="2">2 - 5 dBm (~3 mW)</option>
@@ -2012,8 +2015,8 @@ PAY ATTENTION TO THE CUT-OUT</pre>
             <option value="6">6 - 17 dBm (50 mW)</option>
             <option value="7" selected>7 - 20 dBm (100 mW)</option>
           </select></div>
-    <div><label class="field-label">Carrier pulse length</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-pipLengthMs" value="100" min="1" onchange="cfgChanged()"><span class="unit-label">ms</span></div></div>
-    <div><label class="field-label">Pulses per TX window</label><input type="number" class="input-base" id="cfg-pipRepeat" value="3" min="1" onchange="cfgChanged()"></div>
+    <div><label class="field-label">Carrier pulse length</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-pipLengthMs" value="100" min="1" data-on-change="cfgChanged()"><span class="unit-label">ms</span></div></div>
+    <div><label class="field-label">Pulses per TX window</label><input type="number" class="input-base" id="cfg-pipRepeat" value="3" min="1" data-on-change="cfgChanged()"></div>
   </div>
 </div>
 
@@ -2026,15 +2029,15 @@ PAY ATTENTION TO THE CUT-OUT</pre>
   </div>
   <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-5">
     <div class="flex items-start gap-3 md:col-span-2">
-      <label class="toggle mt-1"><input type="checkbox" id="cfg-horusV3Enable" checked onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-      <div><span class="text-white font-bold cursor-pointer" onclick="toggleCheck('cfg-horusV3Enable')">Enable Horus V3 TX</span>
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-horusV3Enable" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+      <div><span class="text-white font-bold cursor-pointer" data-on-click="toggleCheck('cfg-horusV3Enable')">Enable Horus V3 TX</span>
       <p class="field-desc">3rd-generation 4FSK protocol from Project Horus (encoder by Mark Jessop VK5QI). No external payload ID needed - the callsign is in the packet. See github.com/xssfox/horusbinaryv3.</p></div>
     </div>
-    <div><label class="field-label">Frequencies (MHz)</label><input type="text" class="input-base font-mono" id="cfg-horusV3FreqTable" value="437.6" onchange="cfgChanged()" placeholder="437.6, 434.714">
+    <div><label class="field-label">Frequencies (MHz)</label><input type="text" class="input-base font-mono" id="cfg-horusV3FreqTable" value="437.6" data-on-change="cfgChanged()" placeholder="437.6, 434.714">
       <p class="field-desc">One or more frequencies, comma-separated. The sonde cycles through them all, one per TX window (e.g. <span class="font-mono">437.6, 434.714</span> for Poland + most of Europe). Low-altitude fast-TX and the data recorder always use the first one.</p></div>
-    <div><label class="field-label">Payload callsign</label><input type="text" class="input-base font-mono" id="cfg-HORUS_V3_CALLSIGN" value="4FSKTEST-V3" maxlength="32" onchange="cfgChanged()">
+    <div><label class="field-label">Payload callsign</label><input type="text" class="input-base font-mono" id="cfg-HORUS_V3_CALLSIGN" value="4FSKTEST-V3" maxlength="32" data-on-change="cfgChanged()">
       <p class="field-desc">Each character adds 6 bits to the packet.</p></div>
-    <div><label class="field-label">TX power</label><select class="input-base" id="cfg-horusV3RadioPower" onchange="horusPowerChanged('cfg-horusV3RadioPower')">
+    <div><label class="field-label">TX power</label><select class="input-base" id="cfg-horusV3RadioPower" data-on-change="horusPowerChanged('cfg-horusV3RadioPower')">
             <option value="0">0 - -1 dBm (~0.8 mW)</option>
             <option value="1">1 - 2 dBm (~1.6 mW)</option>
             <option value="2">2 - 5 dBm (~3 mW)</option>
@@ -2046,16 +2049,16 @@ PAY ATTENTION TO THE CUT-OUT</pre>
           </select>
       <p class="field-desc"><strong>25 mW (level 5) is recommended</strong> - Horus V3's 4FSK is extremely sensitive and decodes reliably across a whole flight at low power, saving battery and easing the RF budget. Use 100 mW (level 7) only if you know what you are doing.</p></div>
     <div class="flex items-start gap-3 md:col-span-2">
-      <label class="toggle mt-1"><input type="checkbox" id="cfg-horusV3ExtraSensorsEnable" checked onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-      <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-horusV3ExtraSensorsEnable')">Extra sensors in packet</span>
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-horusV3ExtraSensorsEnable" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+      <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-horusV3ExtraSensorsEnable')">Extra sensors in packet</span>
       <p class="field-desc">Adds humidity-module heater temp and cut-out thermistor temp to each packet. False gives the same fields as Horus V2.</p></div>
     </div>
     <div class="md:col-span-2 mode-box">
       <div class="mode-head"><span class="text-emerald-300">🔗</span> Shared Horus V2 + V3 radio settings</div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div><label class="field-label">Baud rate</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-horusBdr" value="100" min="1" onchange="cfgChanged()"><span class="unit-label">bps</span></div>
+        <div><label class="field-label">Baud rate</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-horusBdr" value="100" min="1" data-on-change="cfgChanged()"><span class="unit-label">bps</span></div>
           <p class="field-desc">Symbol rate for both Horus V2 and V3. Default 100. Applied to both modes.</p></div>
-        <div><label class="field-label">Preamble length</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-horusPreambleLength" value="8" min="1" onchange="cfgChanged()"><span class="unit-label">bits</span></div>
+        <div><label class="field-label">Preamble length</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-horusPreambleLength" value="8" min="1" data-on-change="cfgChanged()"><span class="unit-label">bits</span></div>
           <p class="field-desc">Leading tones that let receivers lock onto the carrier before the data. Shared by V2 and V3.</p></div>
       </div>
     </div>
@@ -2072,14 +2075,14 @@ PAY ATTENTION TO THE CUT-OUT</pre>
   </div>
   <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-5">
     <div class="flex items-start gap-3 md:col-span-2">
-      <label class="toggle mt-1"><input type="checkbox" id="cfg-horusEnable" onchange="horusV2Toggle()"><span class="toggle-slider"></span></label>
-      <div><span class="text-white font-bold cursor-pointer" onclick="toggleCheck('cfg-horusEnable')">Enable Horus V2 TX</span>
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-horusEnable" data-on-change="horusV2Toggle()"><span class="toggle-slider"></span></label>
+      <div><span class="text-white font-bold cursor-pointer" data-on-click="toggleCheck('cfg-horusEnable')">Enable Horus V2 TX</span>
       <p class="field-desc"><strong class="text-amber-300">Not recommended.</strong> Horus V2 is kept only for compatibility with old receiver installs. It scales poorly (fixed field set, a globally-allocated payload ID you must request from github.com/projecthorus/horusdemodlib/issues) and receives no forward-looking support. <strong>Use Horus V3 instead</strong> - same modem, better packet, no ID needed, actively developed.</p></div>
     </div>
-    <div><label class="field-label">Frequencies (MHz)</label><input type="text" class="input-base font-mono" id="cfg-horusFreqTable" value="437.6" onchange="cfgChanged()" placeholder="437.6, 434.714">
+    <div><label class="field-label">Frequencies (MHz)</label><input type="text" class="input-base font-mono" id="cfg-horusFreqTable" value="437.6" data-on-change="cfgChanged()" placeholder="437.6, 434.714">
       <p class="field-desc">Comma-separated; the sonde cycles through every entry, one per TX window.</p></div>
-    <div><label class="field-label">Payload ID</label><input type="number" class="input-base" id="cfg-horusPayloadId" value="256" min="0" onchange="cfgChanged()"></div>
-    <div><label class="field-label">TX power</label><select class="input-base" id="cfg-horusRadioPower" onchange="horusPowerChanged('cfg-horusRadioPower')">
+    <div><label class="field-label">Payload ID</label><input type="number" class="input-base" id="cfg-horusPayloadId" value="256" min="0" data-on-change="cfgChanged()"></div>
+    <div><label class="field-label">TX power</label><select class="input-base" id="cfg-horusRadioPower" data-on-change="horusPowerChanged('cfg-horusRadioPower')">
             <option value="0">0 - -1 dBm (~0.8 mW)</option>
             <option value="1">1 - 2 dBm (~1.6 mW)</option>
             <option value="2">2 - 5 dBm (~3 mW)</option>
@@ -2100,33 +2103,33 @@ PAY ATTENTION TO THE CUT-OUT</pre>
   </div>
   <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-5">
     <div class="flex items-start gap-3 md:col-span-2">
-      <label class="toggle mt-1"><input type="checkbox" id="cfg-aprsEnable" checked onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-      <div><span class="text-white font-bold cursor-pointer" onclick="toggleCheck('cfg-aprsEnable')">Enable APRS TX</span>
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-aprsEnable" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+      <div><span class="text-white font-bold cursor-pointer" data-on-click="toggleCheck('cfg-aprsEnable')">Enable APRS TX</span>
       <p class="field-desc">AFSK 1200-baud AX.25 packet radio - the sonde transmits standard position/telemetry packets that any APRS receiver or i-gate can pick up and relay. This is one of the more robust APRS implementations available for the RS41: clean tone generation and correct AX.25 framing mean packets decode reliably on common receivers.</p></div>
     </div>
-    <div><label class="field-label">Frequencies (MHz)</label><input type="text" class="input-base font-mono" id="cfg-aprsFreqTable" value="432.5" onchange="cfgChanged()" placeholder="432.5, 144.8">
+    <div><label class="field-label">Frequencies (MHz)</label><input type="text" class="input-base font-mono" id="cfg-aprsFreqTable" value="432.5" data-on-change="cfgChanged()" placeholder="432.5, 144.8">
       <p class="field-desc">Comma-separated; the sonde cycles through every entry, one per TX window. Use the APRS frequency that is standard for your region. The data recorder and low-altitude fast-TX use the first entry only.</p></div>
-    <div><label class="field-label">Callsign</label><input type="text" class="input-base font-mono" id="cfg-aprsCall" value="N0CALL" maxlength="10" oninput="this.value=this.value.toUpperCase()" onchange="cfgChanged()"><p class="field-desc">The station callsign the packet is sent from. Shown as the tracked object on the map. Automatically forced to <strong>UPPERCASE</strong> (APRS callsigns must be uppercase).</p></div>
-    <div><label class="field-label">SSID</label><input type="number" class="input-base" id="cfg-aprsSsid" value="11" min="0" max="15" onchange="cfgChanged()"><p class="field-desc">Number appended to the callsign (CALL-11). By convention 11 means a balloon / high-altitude tracker.</p></div>
-    <div class="md:col-span-2"><label class="field-label">Comment</label><input type="text" class="input-base font-mono" id="cfg-aprsComment" value=" NFWv77" maxlength="64" onchange="cfgChanged()"><p class="field-desc">Free text added to the end of every packet (visible next to the station on the map).</p></div>
+    <div><label class="field-label">Callsign</label><input type="text" class="input-base font-mono" id="cfg-aprsCall" value="N0CALL" maxlength="10" data-on-input="uppercaseInput(this)" data-on-change="cfgChanged()"><p class="field-desc">The station callsign the packet is sent from. Shown as the tracked object on the map. Automatically forced to <strong>UPPERCASE</strong> (APRS callsigns must be uppercase).</p></div>
+    <div><label class="field-label">SSID</label><input type="number" class="input-base" id="cfg-aprsSsid" value="11" min="0" max="15" data-on-change="cfgChanged()"><p class="field-desc">Number appended to the callsign (CALL-11). By convention 11 means a balloon / high-altitude tracker.</p></div>
+    <div class="md:col-span-2"><label class="field-label">Comment</label><input type="text" class="input-base font-mono" id="cfg-aprsComment" value=" NFWv77" maxlength="64" data-on-change="cfgChanged()"><p class="field-desc">Free text added to the end of every packet (visible next to the station on the map).</p></div>
     <div><label class="field-label">Map icon</label>
-      <select class="input-base" id="aprs-symbol-preset" onchange="aprsSymbolPreset()">
+      <select class="input-base" id="aprs-symbol-preset" data-on-change="aprsSymbolPreset()">
         <option value="O">🎈 Balloon</option>
         <option value="_">🌦️ Weather station</option>
         <option value="custom">✏️ Custom character...</option>
       </select>
-      <input type="text" class="input-base font-mono mt-2 hidden" id="cfg-aprsSymbolOverlay" value="O" maxlength="1" onchange="cfgChanged()" placeholder="symbol code">
+      <input type="text" class="input-base font-mono mt-2 hidden" id="cfg-aprsSymbolOverlay" value="O" maxlength="1" data-on-change="cfgChanged()" placeholder="symbol code">
       <p class="field-desc">Icon shown for your station on APRS maps. Balloon = <span class="font-mono">O</span>, weather station = <span class="font-mono">_</span>. Custom lets you type any APRS symbol code.</p></div>
-    <div><label class="field-label">Symbol table</label><input type="text" class="input-base font-mono" id="cfg-aprsSymTable" value="a" maxlength="1" onchange="cfgChanged()"><p class="field-desc">APRS symbol table the icon is taken from. <span class="font-mono">a</span> is the primary table; leave as-is unless you know you need the alternate (<span class="font-mono">/</span>) table.</p></div>
-    <div><label class="field-label">Digipeater path</label><input type="text" class="input-base font-mono" id="cfg-aprsDigi" value="WIDE2" maxlength="6" onchange="cfgChanged()"><p class="field-desc">Relay path requested for the packet. <span class="font-mono">WIDE2</span> with SSID 1 (next field) is the usual airborne setting.</p></div>
-    <div><label class="field-label">Digipeater SSID</label><input type="number" class="input-base" id="cfg-aprsDigiSsid" value="1" min="0" max="15" onchange="cfgChanged()"><p class="field-desc">Hop count for the path above (the "n" in WIDEn-N). 1 is typical for flights.</p></div>
+    <div><label class="field-label">Symbol table</label><input type="text" class="input-base font-mono" id="cfg-aprsSymTable" value="a" maxlength="1" data-on-change="cfgChanged()"><p class="field-desc">APRS symbol table the icon is taken from. <span class="font-mono">a</span> is the primary table; leave as-is unless you know you need the alternate (<span class="font-mono">/</span>) table.</p></div>
+    <div><label class="field-label">Digipeater path</label><input type="text" class="input-base font-mono" id="cfg-aprsDigi" value="WIDE2" maxlength="6" data-on-change="cfgChanged()"><p class="field-desc">Relay path requested for the packet. <span class="font-mono">WIDE2</span> with SSID 1 (next field) is the usual airborne setting.</p></div>
+    <div><label class="field-label">Digipeater SSID</label><input type="number" class="input-base" id="cfg-aprsDigiSsid" value="1" min="0" max="15" data-on-change="cfgChanged()"><p class="field-desc">Hop count for the path above (the "n" in WIDEn-N). 1 is typical for flights.</p></div>
     <div class="md:col-span-2"><label class="field-label">Operation mode</label>
-      <select class="input-base" id="cfg-aprsOperationMode" onchange="cfgChanged()">
+      <select class="input-base" id="cfg-aprsOperationMode" data-on-change="cfgChanged()">
         <option value="1" selected>1 - NFW HAB tracker</option>
         <option value="2">2 - Weather station (APRS WX report)</option>
       </select>
       <p class="field-desc">Mode 1 (tracker) packs telemetry into the comment as: <span class="font-mono">F</span>=frame, <span class="font-mono">S</span>=sats, <span class="font-mono">V</span>=battery(V), <span class="font-mono">C</span>=ascent rate(m/s), <span class="font-mono">I</span>=int. temp, <span class="font-mono">T</span>=ext. temp, <span class="font-mono">H</span>=humidity, <span class="font-mono">P</span>=pressure(hPa), <span class="font-mono">J</span>=jamming warning, <span class="font-mono">R</span>=PCB revision. Mode 2 sends a standard APRS weather report instead.</p></div>
-    <div><label class="field-label">TX power</label><select class="input-base" id="cfg-aprsRadioPower" onchange="cfgChanged()">
+    <div><label class="field-label">TX power</label><select class="input-base" id="cfg-aprsRadioPower" data-on-change="cfgChanged()">
             <option value="0">0 - -1 dBm (~0.8 mW)</option>
             <option value="1">1 - 2 dBm (~1.6 mW)</option>
             <option value="2">2 - 5 dBm (~3 mW)</option>
@@ -2149,16 +2152,16 @@ PAY ATTENTION TO THE CUT-OUT</pre>
   </div>
   <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-5">
     <div class="flex items-start gap-3 md:col-span-2">
-      <label class="toggle mt-1"><input type="checkbox" id="cfg-rttyEnable" onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-      <div><span class="text-white font-bold cursor-pointer" onclick="toggleCheck('cfg-rttyEnable')">Enable RTTY TX</span>
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-rttyEnable" data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+      <div><span class="text-white font-bold cursor-pointer" data-on-click="toggleCheck('cfg-rttyEnable')">Enable RTTY TX</span>
       <p class="field-desc">UKHAS-compliant RTTY (improvements by OM3BC).</p></div>
     </div>
-    <div><label class="field-label">Frequency</label><div class="unit-wrap"><input type="number" step="0.001" class="input-base font-mono" id="cfg-rttyFrequencyMhz" value="434.6" onchange="cfgChanged()"><span class="unit-label">MHz</span></div></div>
-    <div><label class="field-label">Bit period</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-rttyBitDelay" value="10000" onchange="cfgChanged()"><span class="unit-label">µs</span></div>
+    <div><label class="field-label">Frequency</label><div class="unit-wrap"><input type="number" step="0.001" class="input-base font-mono" id="cfg-rttyFrequencyMhz" value="434.6" data-on-change="cfgChanged()"><span class="unit-label">MHz</span></div></div>
+    <div><label class="field-label">Bit period</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-rttyBitDelay" value="10000" data-on-change="cfgChanged()"><span class="unit-label">µs</span></div>
       <p class="field-desc">22000 ≈ 45 Bd · 13333 ≈ 75 Bd · 10000 ≈ 100 Bd.</p></div>
-    <div><label class="field-label">Callsign (RTTY &amp; Morse, shared)</label><input type="text" class="input-base font-mono" id="cfg-CALLSIGN" value="N0CALL" maxlength="16" oninput="syncSharedCallsign(this)" onchange="cfgChanged()">
+    <div><label class="field-label">Callsign (RTTY &amp; Morse, shared)</label><input type="text" class="input-base font-mono" id="cfg-CALLSIGN" value="N0CALL" maxlength="16" data-on-input="syncSharedCallsign(this)" data-on-change="cfgChanged()">
       <p class="field-desc">One setting shared with Morse - editing either field changes both.</p></div>
-    <div><label class="field-label">TX power</label><select class="input-base" id="cfg-rttyRadioPower" onchange="cfgChanged()">
+    <div><label class="field-label">TX power</label><select class="input-base" id="cfg-rttyRadioPower" data-on-change="cfgChanged()">
             <option value="0">0 - -1 dBm (~0.8 mW)</option>
             <option value="1">1 - 2 dBm (~1.6 mW)</option>
             <option value="2">2 - 5 dBm (~3 mW)</option>
@@ -2179,32 +2182,32 @@ PAY ATTENTION TO THE CUT-OUT</pre>
   </div>
   <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-5">
     <div class="flex items-start gap-3 md:col-span-2">
-      <label class="toggle mt-1"><input type="checkbox" id="cfg-morseEnable" onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-      <div><span class="text-white font-bold cursor-pointer" onclick="toggleCheck('cfg-morseEnable')">Enable Morse TX</span>
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-morseEnable" data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+      <div><span class="text-white font-bold cursor-pointer" data-on-click="toggleCheck('cfg-morseEnable')">Enable Morse TX</span>
       <p class="field-desc">CW carrier keyed in Morse code. Two modes: <strong>telemetry</strong> (live data, keyed with the callsign below) or <strong>beacon</strong> (a fixed custom text you set below).</p></div>
     </div>
     <!-- Mirror of cfg-CALLSIGN (RTTY card): RTTY and Morse share ONE firmware CALLSIGN
          variable, but the RTTY card is RSM4x4-only, which made the callsign impossible
          to set on RSM4x2. The id has no cfg- prefix so collectConfig() never picks it
          up as a second variable; syncSharedCallsign() keeps the two inputs identical. -->
-    <div><label class="field-label">Callsign (RTTY &amp; Morse, shared)</label><input type="text" class="input-base font-mono" id="morseCallsignMirror" value="N0CALL" maxlength="16" oninput="syncSharedCallsign(this)" onchange="cfgChanged()">
+    <div><label class="field-label">Callsign (RTTY &amp; Morse, shared)</label><input type="text" class="input-base font-mono" id="morseCallsignMirror" value="N0CALL" maxlength="16" data-on-input="syncSharedCallsign(this)" data-on-change="cfgChanged()">
       <p class="field-desc">One setting shared with RTTY - editing either field changes both.</p></div>
-    <div><label class="field-label">Frequency</label><div class="unit-wrap"><input type="number" step="0.001" class="input-base font-mono" id="cfg-morseFrequencyMhz" value="434.6" onchange="cfgChanged()"><span class="unit-label">MHz</span></div></div>
-    <div><label class="field-label">Unit time</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-morseUnitTime" value="40" onchange="cfgChanged()"><span class="unit-label">ms</span></div>
+    <div><label class="field-label">Frequency</label><div class="unit-wrap"><input type="number" step="0.001" class="input-base font-mono" id="cfg-morseFrequencyMhz" value="434.6" data-on-change="cfgChanged()"><span class="unit-label">MHz</span></div></div>
+    <div><label class="field-label">Unit time</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-morseUnitTime" value="40" data-on-change="cfgChanged()"><span class="unit-label">ms</span></div>
       <p class="field-desc">Dot = 1 unit, dash = 3 units. Lower = faster.</p></div>
     <div class="md:col-span-2 mode-box">
       <div class="mode-head"><span class="text-yellow-300">📣</span> Beacon mode (fixed custom text)</div>
       <div class="flex items-start gap-3 mb-3">
-        <label class="toggle mt-1"><input type="checkbox" id="cfg-morseBeaconMode" onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-        <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-morseBeaconMode')">Enable beacon mode</span>
+        <label class="toggle mt-1"><input type="checkbox" id="cfg-morseBeaconMode" data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+        <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-morseBeaconMode')">Enable beacon mode</span>
         <p class="field-desc">When on, Morse transmits the fixed text below instead of live telemetry. Timing and TX power above still apply.</p></div>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div class="sm:col-span-2"><label class="field-label">Beacon text</label><input type="text" class="input-base font-mono" id="cfg-morseBeaconText" value="N0CALL BEACON" maxlength="60" onchange="cfgChanged()"><p class="field-desc">Sent each TX window. Letters A-Z, digits and spaces are supported.</p></div>
-        <div><label class="field-label">Repeat count</label><input type="number" class="input-base" id="cfg-morseBeaconRepeat" value="1" min="1" max="20" onchange="cfgChanged()"><p class="field-desc">Times the text is repeated each window.</p></div>
+        <div class="sm:col-span-2"><label class="field-label">Beacon text</label><input type="text" class="input-base font-mono" id="cfg-morseBeaconText" value="N0CALL BEACON" maxlength="60" data-on-change="cfgChanged()"><p class="field-desc">Sent each TX window. Letters A-Z, digits and spaces are supported.</p></div>
+        <div><label class="field-label">Repeat count</label><input type="number" class="input-base" id="cfg-morseBeaconRepeat" value="1" min="1" max="20" data-on-change="cfgChanged()"><p class="field-desc">Times the text is repeated each window.</p></div>
       </div>
     </div>
-    <div><label class="field-label">TX power</label><select class="input-base" id="cfg-morseRadioPower" onchange="cfgChanged()">
+    <div><label class="field-label">TX power</label><select class="input-base" id="cfg-morseRadioPower" data-on-change="cfgChanged()">
             <option value="0">0 - -1 dBm (~0.8 mW)</option>
             <option value="1">1 - 2 dBm (~1.6 mW)</option>
             <option value="2">2 - 5 dBm (~3 mW)</option>
@@ -2223,23 +2226,23 @@ PAY ATTENTION TO THE CUT-OUT</pre>
     <span class="text-pink-400 text-lg">🦊</span>
     <span class="font-bold text-white">10 · Fox-Hunt Mode</span>
     <span class="badge bg-slate-700 text-slate-400 ml-2">Advanced</span>
-    <button class="collapse-btn ml-auto text-slate-500 hover:text-slate-300 text-sm" onclick="toggleSection('fox-body')">▼ show/hide</button>
+    <button class="collapse-btn ml-auto text-slate-500 hover:text-slate-300 text-sm" data-on-click="toggleSection('fox-body')">▼ show/hide</button>
   </div>
   <div id="fox-body" class="p-5" style="display:none"><div class="grid grid-cols-1 md:grid-cols-2 gap-5">
     <div class="flex items-start gap-3 md:col-span-2">
-      <label class="toggle mt-1"><input type="checkbox" id="cfg-foxHuntMode" onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-      <div><span class="text-white font-bold cursor-pointer" onclick="toggleCheck('cfg-foxHuntMode')">Enable fox-hunt mode</span>
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-foxHuntMode" data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+      <div><span class="text-white font-bold cursor-pointer" data-on-click="toggleCheck('cfg-foxHuntMode')">Enable fox-hunt mode</span>
       <p class="field-desc"><strong>Turns the sonde into a radio direction-finding beacon</strong> (amateur "fox hunt" / ARDF, and handy for physically recovering a landed sonde with a Yagi). When enabled the sonde does <strong>not</strong> do HAB operation at all - GPS is shut down and it just loops, transmitting an FM melody and/or a Morse (CW) marker on one fixed frequency, sleeping between bursts to save battery. Decode the CW marker on an SSB/CW receiver.</p></div>
     </div>
-    <div class="flex items-start gap-3"><label class="toggle mt-1"><input type="checkbox" id="cfg-foxHuntFmMelody" checked onchange="cfgChanged()"><span class="toggle-slider"></span></label><span class="field-label cursor-pointer mt-1" onclick="toggleCheck('cfg-foxHuntFmMelody')">Transmit FM melody</span></div>
-    <div class="flex items-start gap-3"><label class="toggle mt-1"><input type="checkbox" id="cfg-foxHuntCwTone" onchange="cfgChanged()"><span class="toggle-slider"></span></label><span class="field-label cursor-pointer mt-1" onclick="toggleCheck('cfg-foxHuntCwTone')">10 s CW tone instead of melody</span></div>
-    <div class="flex items-start gap-3"><label class="toggle mt-1"><input type="checkbox" id="cfg-foxHuntMorseMarker" checked onchange="cfgChanged()"><span class="toggle-slider"></span></label><span class="field-label cursor-pointer mt-1" onclick="toggleCheck('cfg-foxHuntMorseMarker')">Morse marker after melody (CW)</span></div>
-    <div class="flex items-start gap-3"><label class="toggle mt-1"><input type="checkbox" id="cfg-foxHuntLowVoltageAdditionalMarker" checked onchange="cfgChanged()"><span class="toggle-slider"></span></label><span class="field-label cursor-pointer mt-1" onclick="toggleCheck('cfg-foxHuntLowVoltageAdditionalMarker')">Extra marker when battery low</span></div>
-    <div class="md:col-span-2"><label class="field-label">Morse message</label><input type="text" class="input-base font-mono" id="cfg-foxMorseMsg" value="N0CALL N0CALL FOX" onchange="cfgChanged()"></div>
-    <div class="md:col-span-2"><label class="field-label">Low-voltage extra message</label><input type="text" class="input-base font-mono" id="cfg-foxMorseMsgVbat" value="N0CALL N0CALL FOX 11.123456 12.456789" onchange="cfgChanged()"><p class="field-desc">Sent when battery drops below the warning voltage (section 13).</p></div>
-    <div><label class="field-label">Frequency</label><div class="unit-wrap"><input type="number" step="0.001" class="input-base font-mono" id="cfg-foxHuntFrequency" value="434.5" onchange="cfgChanged()"><span class="unit-label">MHz</span></div></div>
-    <div><label class="field-label">Delay between TX cycles</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-foxHuntTransmissionDelay" value="0" onchange="cfgChanged()"><span class="unit-label">ms</span></div><p class="field-desc">Quiet time between beacon bursts. <span class="font-mono">0</span> = transmit back-to-back (easiest to track, highest battery drain). Increase it (e.g. 5000-30000) to stretch battery life on a long search at the cost of a longer wait between fixes.</p></div>
-    <div><label class="field-label">TX power</label><select class="input-base" id="cfg-foxHuntRadioPower" onchange="cfgChanged()">
+    <div class="flex items-start gap-3"><label class="toggle mt-1"><input type="checkbox" id="cfg-foxHuntFmMelody" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label><span class="field-label cursor-pointer mt-1" data-on-click="toggleCheck('cfg-foxHuntFmMelody')">Transmit FM melody</span></div>
+    <div class="flex items-start gap-3"><label class="toggle mt-1"><input type="checkbox" id="cfg-foxHuntCwTone" data-on-change="cfgChanged()"><span class="toggle-slider"></span></label><span class="field-label cursor-pointer mt-1" data-on-click="toggleCheck('cfg-foxHuntCwTone')">10 s CW tone instead of melody</span></div>
+    <div class="flex items-start gap-3"><label class="toggle mt-1"><input type="checkbox" id="cfg-foxHuntMorseMarker" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label><span class="field-label cursor-pointer mt-1" data-on-click="toggleCheck('cfg-foxHuntMorseMarker')">Morse marker after melody (CW)</span></div>
+    <div class="flex items-start gap-3"><label class="toggle mt-1"><input type="checkbox" id="cfg-foxHuntLowVoltageAdditionalMarker" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label><span class="field-label cursor-pointer mt-1" data-on-click="toggleCheck('cfg-foxHuntLowVoltageAdditionalMarker')">Extra marker when battery low</span></div>
+    <div class="md:col-span-2"><label class="field-label">Morse message</label><input type="text" class="input-base font-mono" id="cfg-foxMorseMsg" value="N0CALL N0CALL FOX" data-on-change="cfgChanged()"></div>
+    <div class="md:col-span-2"><label class="field-label">Low-voltage extra message</label><input type="text" class="input-base font-mono" id="cfg-foxMorseMsgVbat" value="N0CALL N0CALL FOX 11.123456 12.456789" data-on-change="cfgChanged()"><p class="field-desc">Sent when battery drops below the warning voltage (section 13).</p></div>
+    <div><label class="field-label">Frequency</label><div class="unit-wrap"><input type="number" step="0.001" class="input-base font-mono" id="cfg-foxHuntFrequency" value="434.5" data-on-change="cfgChanged()"><span class="unit-label">MHz</span></div></div>
+    <div><label class="field-label">Delay between TX cycles</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-foxHuntTransmissionDelay" value="0" data-on-change="cfgChanged()"><span class="unit-label">ms</span></div><p class="field-desc">Quiet time between beacon bursts. <span class="font-mono">0</span> = transmit back-to-back (easiest to track, highest battery drain). Increase it (e.g. 5000-30000) to stretch battery life on a long search at the cost of a longer wait between fixes.</p></div>
+    <div><label class="field-label">TX power</label><select class="input-base" id="cfg-foxHuntRadioPower" data-on-change="cfgChanged()">
             <option value="0">0 - -1 dBm (~0.8 mW)</option>
             <option value="1">1 - 2 dBm (~1.6 mW)</option>
             <option value="2">2 - 5 dBm (~3 mW)</option>
@@ -2260,11 +2263,11 @@ PAY ATTENTION TO THE CUT-OUT</pre>
   </div>
   <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-5">
     <div class="flex items-start gap-3">
-      <label class="toggle mt-1"><input type="checkbox" id="cfg-ledStatusEnable" checked onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-      <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-ledStatusEnable')">Enable status LEDs</span>
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-ledStatusEnable" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+      <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-ledStatusEnable')">Enable status LEDs</span>
       <p class="field-desc">On-board green/red LEDs that show what the sonde is doing at a glance.</p></div>
     </div>
-    <div><label class="field-label">Auto-disable altitude</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-ledAutoDisableHeight" value="1000" onchange="cfgChanged()"><span class="unit-label">m</span></div>
+    <div><label class="field-label">Auto-disable altitude</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-ledAutoDisableHeight" value="1000" data-on-change="cfgChanged()"><span class="unit-label">m</span></div>
       <p class="field-desc">LEDs switch off above this altitude to save power (and avoid drawing attention to a landed sonde). Set 0 to keep them on the whole flight.</p></div>
 
     <div class="md:col-span-2 mode-box">
@@ -2296,7 +2299,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
   </div>
   <div class="p-5">
     <label class="field-label">XDATA port mode</label>
-    <select class="input-base md:w-2/3" id="cfg-xdataPortMode" onchange="cfgChanged()">
+    <select class="input-base md:w-2/3" id="cfg-xdataPortMode" data-on-change="cfgChanged()">
       <option value="0">0 - Disabled</option>
       <option value="1" selected>1 - Log + telemetry (recommended, used by Ground Control)</option>
       <option value="3">3 - OIF411 ozone sonde (9600 bps, Ground Control compatible)</option>
@@ -2328,7 +2331,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
     <div>
       <label class="field-label">Pump time t₁₀₀ <span class="text-slate-400 font-normal">(time to pump 100 ml)</span></label>
       <div class="unit-wrap">
-        <input type="number" step="0.1" class="input-base" id="cfg-ozonePumpTime" value="28.5" min="1" max="120" onchange="cfgChanged()">
+        <input type="number" step="0.1" class="input-base" id="cfg-ozonePumpTime" value="28.5" min="1" max="120" data-on-change="cfgChanged()">
         <span class="unit-label">s</span>
       </div>
       <p class="field-desc">Time for the OIF411's internal pump to push 100 ml of air through the cathode cell. Measure with a stopwatch and a calibrated flow meter (no ozone-destruction filter needed here). Default 28.5 s is typical for a well-maintained OIF411.</p>
@@ -2336,7 +2339,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
     <div>
       <label class="field-label">Background current I₀ <span class="text-slate-400 font-normal">(with O₃ destruction filter)</span></label>
       <div class="unit-wrap">
-        <input type="number" step="0.001" class="input-base" id="cfg-ozoneBackgroundCurrent" value="0.015" min="0" max="1" onchange="cfgChanged()">
+        <input type="number" step="0.001" class="input-base" id="cfg-ozoneBackgroundCurrent" value="0.015" min="0" max="1" data-on-change="cfgChanged()">
         <span class="unit-label">μA</span>
       </div>
       <p class="field-desc">Zero-air background current measured at ground level with an ozone-destruction filter in place. Used to compute Ibg(P) = I₀ × (A₀+A₁P+A₂P²)/(A₀+A₁P₀+A₂P₀²). Default 0.015 μA.</p>
@@ -2351,13 +2354,13 @@ PAY ATTENTION TO THE CUT-OUT</pre>
     <span class="font-bold text-white">13 · Power Management</span>
   </div>
   <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-5">
-    <div><label class="field-label">Battery warning voltage</label><div class="unit-wrap"><input type="number" step="0.01" class="input-base" id="cfg-vBatWarnValue" value="0" min="0" onchange="cfgChanged()"><span class="unit-label">V</span></div>
+    <div><label class="field-label">Battery warning voltage</label><div class="unit-wrap"><input type="number" step="0.01" class="input-base" id="cfg-vBatWarnValue" value="0" min="0" data-on-change="cfgChanged()"><span class="unit-label">V</span></div>
       <p class="field-desc">0 = disabled.</p></div>
-    <div><label class="field-label">Battery cut-off voltage</label><div class="unit-wrap"><input type="number" step="0.01" class="input-base" id="cfg-batteryCutOffVoltage" value="0" min="0" onchange="cfgChanged()"><span class="unit-label">V</span></div>
+    <div><label class="field-label">Battery cut-off voltage</label><div class="unit-wrap"><input type="number" step="0.01" class="input-base" id="cfg-batteryCutOffVoltage" value="0" min="0" data-on-change="cfgChanged()"><span class="unit-label">V</span></div>
       <p class="field-desc">Auto power-off below this voltage. Useful for NiMH (damage below 0.8 V/cell). 0 = disabled / max runtime.</p></div>
     <div class="flex items-start gap-3 md:col-span-2 rsm4x4-only">
-      <label class="toggle mt-1"><input type="checkbox" id="cfg-ultraPowerSaveAfterLanding" onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-      <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-ultraPowerSaveAfterLanding')">🔋 Ultra power save after landing</span>
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-ultraPowerSaveAfterLanding" data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+      <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-ultraPowerSaveAfterLanding')">🔋 Ultra power save after landing</span>
         <span class="badge bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 ml-1 align-middle">RSM4x4 only</span>
         <span class="badge bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 ml-1 align-middle">Recommended for recovery</span>
       <p class="field-desc">20 minutes after landing the sonde powers down the GPS and sensors and transmits only its last known position (Horus + APRS) every 3 minutes. This <strong class="text-emerald-300">lowers power consumption significantly</strong>, so the sonde keeps beaconing far longer on its remaining battery - giving you the best chance to find and recover it.</p></div>
@@ -2395,7 +2398,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
     <span class="font-bold text-white">14 · GNSS configuration</span>
     <div class="ml-auto flex items-center gap-2">
       <label class="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">Pre-defined settings</label>
-      <select id="gnss-preset" class="input-base text-xs py-1 w-auto" onchange="applyGnssPreset(this.value)">
+      <select id="gnss-preset" class="input-base text-xs py-1 w-auto" data-on-change="applyGnssPreset(this.value)">
         <option value="">Custom</option>
         <option value="accurate" selected>Accurate tracking</option>
         <option value="efficient">Energy-efficient tracking</option>
@@ -2405,7 +2408,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
   <div class="px-5 pt-5">
     <div class="mode-box p-4">
       <label class="field-label">uBlox GNSS receiver operation mode</label>
-      <select class="input-base md:w-2/3 mt-1" id="cfg-gpsOperationMode" onchange="gpsModeChanged()">
+      <select class="input-base md:w-2/3 mt-1" id="cfg-gpsOperationMode" data-on-change="gpsModeChanged()">
         <option value="0">0 - GNSS fully disabled (stationary location)</option>
         <option value="1">1 - Always on / max performance</option>
         <option value="2" id="gpsmode-opt-2" selected>2 - NFW Intelligent GNSS Algorithms (recommended)</option>
@@ -2414,17 +2417,17 @@ PAY ATTENTION TO THE CUT-OUT</pre>
     </div>
   </div>
   <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-5">
-    <div><label class="field-label">Receiver timeout watchdog</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-gpsTimeoutWatchdog" value="900000" onchange="cfgChanged()"><span class="unit-label">ms</span></div>
+    <div><label class="field-label">Receiver timeout watchdog</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-gpsTimeoutWatchdog" value="900000" data-on-change="cfgChanged()"><span class="unit-label">ms</span></div>
       <p class="field-desc">Resets the receiver only if it stays unhealthy (no fix) for this long without interruption - a brief drop to a few satellites does not count. 0 = disabled. Recommended 900000 (15 min).</p></div>
     <div><label class="field-label">GNSS update rate</label>
-      <select class="input-base" id="cfg-gpsUpdateRateHz" onchange="cfgChanged()">
+      <select class="input-base" id="cfg-gpsUpdateRateHz" data-on-change="cfgChanged()">
         <option value="1">1 Hz - lowest power</option>
         <option value="2" selected>2 Hz - recommended</option>
         <option value="4">4 Hz - fastest (heaviest; near u-blox 6 limit)</option>
       </select>
       <p class="field-desc">How often the receiver computes and streams a fix over the native UBX protocol. The firmware reads the newest fix the <strong>instant it arrives</strong>, so there is no fixed ~1 s wait like the old NMEA path. 2 Hz is a good responsiveness/power balance.</p></div>
     <div><label class="field-label">Satellites engine profile</label>
-      <select class="input-base" id="cfg-gpsTrackingProfile" onchange="cfgChanged()">
+      <select class="input-base" id="cfg-gpsTrackingProfile" data-on-change="cfgChanged()">
         <option value="0" selected>Max sensitivity (0&deg; elevation, fight for every sat)</option>
         <option value="1">Balanced (4&deg; elevation, moderate C/N0)</option>
         <option value="2">Ultra power saving (8&deg; elevation, high C/N0)</option>
@@ -2436,13 +2439,13 @@ PAY ATTENTION TO THE CUT-OUT</pre>
     <div class="md:col-span-2 mode-box">
       <div class="mode-head"><span class="text-sky-300">🛰️</span> uBlox dynamic model</div>
       <div class="flex items-start gap-3 mb-3">
-        <label class="toggle mt-1"><input type="checkbox" id="cfg-ubloxGpsAirborneMode" checked onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-        <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-ubloxGpsAirborneMode')">Set a custom dynamic model</span>
+        <label class="toggle mt-1"><input type="checkbox" id="cfg-ubloxGpsAirborneMode" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+        <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-ubloxGpsAirborneMode')">Set a custom dynamic model</span>
         <p class="field-desc">Tells the navigation engine what kind of usage to expect. For HAB flight, it is recommended to use an Airborne dynamic model. Note that only the airborne model allows the GNSS to operate above 18km altitude. For other use cases, consider selecting others.</p></div>
       </div>
       <div class="ml-12">
         <label class="field-label">Model (applied when the switch above is on)</label>
-        <select class="input-base md:w-2/3" id="cfg-gpsDynamicModel" onchange="cfgChanged()">
+        <select class="input-base md:w-2/3" id="cfg-gpsDynamicModel" data-on-change="cfgChanged()">
           <option value="6" selected>Airborne &lt;1g (balloons, high altitude) - default</option>
           <option value="7">Airborne &lt;2g (moderate acceleration)</option>
           <option value="8">Airborne &lt;4g (high acceleration tolerance)</option>
@@ -2463,7 +2466,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
           <label class="field-label">Secondary GNSS</label>
-          <select class="input-base mt-1" id="cfg-gpsSecondaryGnss" onchange="secondaryGnssChanged()">
+          <select class="input-base mt-1" id="cfg-gpsSecondaryGnss" data-on-change="secondaryGnssChanged()">
             <option value="0" selected>BeiDou (B1C) + GLONASS</option>
             <option value="1">BeiDou (B1I) only</option>
             <option value="2">GLONASS only</option>
@@ -2476,8 +2479,8 @@ PAY ATTENTION TO THE CUT-OUT</pre>
           </ul>
         </div>
         <div class="flex items-start gap-3">
-          <label class="toggle mt-1"><input type="checkbox" id="cfg-gpsQzssEnable" onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-          <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-gpsQzssEnable')">Enable QZSS</span>
+          <label class="toggle mt-1"><input type="checkbox" id="cfg-gpsQzssEnable" data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+          <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-gpsQzssEnable')">Enable QZSS</span>
           <p class="field-desc">Regional system visible only over Japan, East and South-East Asia, Australia and the west Pacific. It adds nothing in Europe, the Americas or Africa, so leave it off unless you launch inside that region.</p></div>
         </div>
       </div>
@@ -2488,23 +2491,23 @@ PAY ATTENTION TO THE CUT-OUT</pre>
       <div class="mode-head"><span class="text-sky-300">📡</span> Augmentation &amp; integrity</div>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div class="flex items-start gap-3">
-          <label class="toggle mt-1"><input type="checkbox" id="cfg-gpsSbasEnable" checked onchange="sbasToggle()"><span class="toggle-slider"></span></label>
-          <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-gpsSbasEnable')">SBAS (EGNOS / WAAS / MSAS)</span>
+          <label class="toggle mt-1"><input type="checkbox" id="cfg-gpsSbasEnable" checked data-on-change="sbasToggle()"><span class="toggle-slider"></span></label>
+          <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-gpsSbasEnable')">SBAS (EGNOS / WAAS / MSAS)</span>
           <p class="field-desc">Satellite-based augmentation: differential corrections plus an extra ranging source, for better absolute accuracy where SBAS is in view. Small power cost.</p></div>
         </div>
         <div class="flex items-start gap-3">
-          <label class="toggle mt-1"><input type="checkbox" id="cfg-gpsAssistNowAutonomous" checked onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-          <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-gpsAssistNowAutonomous')">AssistNow Autonomous</span>
+          <label class="toggle mt-1"><input type="checkbox" id="cfg-gpsAssistNowAutonomous" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+          <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-gpsAssistNowAutonomous')">AssistNow Autonomous</span>
           <p class="field-desc">The GNSS engine predicts future satellite orbits, which results in quicker re-acquisition times after a satellite loss and improves signal stability.</p></div>
         </div>
         <div class="flex items-start gap-3 rsm4x4-only">
-          <label class="toggle mt-1"><input type="checkbox" id="cfg-gpsSpoofingDetection" checked onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-          <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-gpsSpoofingDetection')">Spoofing detection</span>
+          <label class="toggle mt-1"><input type="checkbox" id="cfg-gpsSpoofingDetection" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+          <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-gpsSpoofingDetection')">Spoofing detection</span>
           <p class="field-desc">Communicates with the receiver to monitor spoofing detection algorithms and reports them to the user.</p></div>
         </div>
         <div class="flex items-start gap-3">
-          <label class="toggle mt-1"><input type="checkbox" id="cfg-gpsHardwareJammingMonitor" checked onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-          <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-gpsHardwareJammingMonitor')">Hardware jamming monitor</span>
+          <label class="toggle mt-1"><input type="checkbox" id="cfg-gpsHardwareJammingMonitor" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+          <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-gpsHardwareJammingMonitor')">Hardware jamming monitor</span>
           <p class="field-desc">Performs spectrum analysis to detect unwanted jamming signals and interference, and reports the interference strength and diagnosis.</p></div>
         </div>
       </div>
@@ -2514,23 +2517,23 @@ PAY ATTENTION TO THE CUT-OUT</pre>
       <div class="mode-head"><span class="text-sky-300">🛰️</span> Improved GNSS fix gathering</div>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div class="flex items-start gap-3">
-          <label class="toggle mt-1"><input type="checkbox" id="cfg-improvedGpsPerformance" checked onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-          <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-improvedGpsPerformance')">Improved GPS fix performance</span>
+          <label class="toggle mt-1"><input type="checkbox" id="cfg-improvedGpsPerformance" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+          <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-improvedGpsPerformance')">Improved GPS fix performance</span>
           <p class="field-desc">Silences the Si4032 radio while GPS has &lt;4 sats - its wideband spurious emissions desensitise the GPS receiver, so going quiet dramatically speeds up cold-start fixes.</p></div>
         </div>
         <div class="flex items-start gap-3">
-          <label class="toggle mt-1"><input type="checkbox" id="cfg-disableGpsImprovementInFlight" checked onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-          <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-disableGpsImprovementInFlight')">Disable improvement in flight</span>
+          <label class="toggle mt-1"><input type="checkbox" id="cfg-disableGpsImprovementInFlight" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+          <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-disableGpsImprovementInFlight')">Disable improvement in flight</span>
           <p class="field-desc">Once flying, stops the radio-silence window so you never get a telemetry gap. Recommended on. Consider turning this off (keep the silence working in flight) only if you fly in environments with very strong GPS interference, where holding the fix matters more than uninterrupted telemetry.</p></div>
         </div>
         <div class="flex items-start gap-3 md:col-span-2">
-          <label class="toggle mt-1"><input type="checkbox" id="cfg-simultaneousGnssSetup" checked onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-          <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-simultaneousGnssSetup')">Simultaneous GNSS setup</span>
+          <label class="toggle mt-1"><input type="checkbox" id="cfg-simultaneousGnssSetup" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+          <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-simultaneousGnssSetup')">Simultaneous GNSS setup</span>
           <p class="field-desc">Powers up and configures the GPS at the very start of boot, so it searches for satellites <em>during</em> hardware setup and sensor-boom calibration instead of only afterwards. When the boom is fitted, calibration takes a while and the receiver uses that time to get a head start on its first fix, so the sonde is ready to transmit a valid position much sooner. On by default.</p></div>
         </div>
         <div class="md:col-span-2">
           <label class="field-label">Extra quiet hold after fix</label>
-          <div class="unit-wrap"><input type="number" class="input-base md:w-1/3" id="cfg-improvedGpsHoldAfterFix" value="20000" min="0" onchange="cfgChanged()"><span class="unit-label">ms</span></div>
+          <div class="unit-wrap"><input type="number" class="input-base md:w-1/3" id="cfg-improvedGpsHoldAfterFix" value="20000" min="0" data-on-change="cfgChanged()"><span class="unit-label">ms</span></div>
           <p class="field-desc">Once radio-quiet mode acquires a fix, stay quiet this much longer before the radio resumes, so the fix can settle and gather more satellites before a transmission (which briefly desensitises the receiver) hits it. Losing the fix restarts the hold; it is still capped by the overall radio-silence window. Default 20000 (20 s); set 0 to resume the instant a fix is acquired.</p>
         </div>
       </div>
@@ -2538,24 +2541,24 @@ PAY ATTENTION TO THE CUT-OUT</pre>
     <div id="m10-section" class="md:col-span-2 mode-box">
       <div class="mode-head"><span class="text-sky-300">⚡</span> GNSS power management (RSM4x4 / M10)</div>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div class="flex items-start gap-3"><label class="toggle mt-1"><input type="checkbox" id="cfg-m10CyclicTracking" onchange="cyclicTrackingToggle()"><span class="toggle-slider"></span></label>
-          <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-m10CyclicTracking')">Cyclic tracking</span><p class="field-desc">Once the fix is strong, the receiver sleeps between fixes (roughly 40-70% less GNSS power, more with a longer period). <strong class="text-amber-300">Requires BeiDou B1I or GLONASS (not B1C) and SBAS off</strong> - the M10 cannot power-save with B1C or SBAS. Enabling this will offer to switch those for you.</p></div></div>
-        <div><label class="field-label">Cyclic tracking period</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-m10CyclicPeriodSec" value="10" min="2" max="120" onchange="cfgChanged()"><span class="unit-label">s</span></div>
+        <div class="flex items-start gap-3"><label class="toggle mt-1"><input type="checkbox" id="cfg-m10CyclicTracking" data-on-change="cyclicTrackingToggle()"><span class="toggle-slider"></span></label>
+          <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-m10CyclicTracking')">Cyclic tracking</span><p class="field-desc">Once the fix is strong, the receiver sleeps between fixes (roughly 40-70% less GNSS power, more with a longer period). <strong class="text-amber-300">Requires BeiDou B1I or GLONASS (not B1C) and SBAS off</strong> - the M10 cannot power-save with B1C or SBAS. Enabling this will offer to switch those for you.</p></div></div>
+        <div><label class="field-label">Cyclic tracking period</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-m10CyclicPeriodSec" value="10" min="2" max="120" data-on-change="cfgChanged()"><span class="unit-label">s</span></div>
           <p class="field-desc">On/off period for cyclic tracking. Longer saves more power but updates position less often.</p></div>
-        <div class="flex items-start gap-3"><label class="toggle mt-1"><input type="checkbox" id="cfg-m10SuperS" checked onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-          <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-m10SuperS')">Super-S Technology</span><p class="field-desc">Super-S technology optimizes power consumption and accuracy with weak signals and small antennas.</p></div></div>
-        <div class="flex items-start gap-3"><label class="toggle mt-1"><input type="checkbox" id="cfg-m10ConstellationOptimization" onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-          <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-m10ConstellationOptimization')">Constellation optimization</span><p class="field-desc">Drops only Galileo at a strong fix (keeps GPS, BeiDou/GLONASS and SBAS) for a modest ~5% power saving. Off by default.</p></div></div>
-        <div class="flex items-start gap-3 md:col-span-2"><label class="toggle mt-1"><input type="checkbox" id="cfg-m10AggressiveOpt" onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-          <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-m10AggressiveOpt')">Aggressive GNSS power saving</span><p class="field-desc">Sheds Galileo and the secondary GNSS sooner and shortens duty cycles for the lowest power, at the cost of weaker tracking. Suggested for power-budget-limited flights where no interference is expected.</p></div></div>
+        <div class="flex items-start gap-3"><label class="toggle mt-1"><input type="checkbox" id="cfg-m10SuperS" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+          <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-m10SuperS')">Super-S Technology</span><p class="field-desc">Super-S technology optimizes power consumption and accuracy with weak signals and small antennas.</p></div></div>
+        <div class="flex items-start gap-3"><label class="toggle mt-1"><input type="checkbox" id="cfg-m10ConstellationOptimization" data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+          <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-m10ConstellationOptimization')">Constellation optimization</span><p class="field-desc">Drops only Galileo at a strong fix (keeps GPS, BeiDou/GLONASS and SBAS) for a modest ~5% power saving. Off by default.</p></div></div>
+        <div class="flex items-start gap-3 md:col-span-2"><label class="toggle mt-1"><input type="checkbox" id="cfg-m10AggressiveOpt" data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+          <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-m10AggressiveOpt')">Aggressive GNSS power saving</span><p class="field-desc">Sheds Galileo and the secondary GNSS sooner and shortens duty cycles for the lowest power, at the cost of weaker tracking. Suggested for power-budget-limited flights where no interference is expected.</p></div></div>
       </div>
     </div>
     <div class="md:col-span-2">
       <p class="field-label mb-2">Static coordinates - <span class="text-slate-400 font-normal">used only when GPS operation mode = 0 (GPS fully disabled / stationary location). If any other GPS mode is selected these are ignored and overwritten by the live fix.</span></p>
       <div class="grid grid-cols-3 gap-3">
-        <div><label class="field-label">Latitude</label><div class="unit-wrap"><input type="number" step="0.000001" class="input-base font-mono" id="cfg-gpsLat" value="0" onchange="cfgChanged()"><span class="unit-label">°</span></div></div>
-        <div><label class="field-label">Longitude</label><div class="unit-wrap"><input type="number" step="0.000001" class="input-base font-mono" id="cfg-gpsLong" value="0" onchange="cfgChanged()"><span class="unit-label">°</span></div></div>
-        <div><label class="field-label">Altitude</label><div class="unit-wrap"><input type="number" class="input-base font-mono" id="cfg-gpsAlt" value="0" onchange="cfgChanged()"><span class="unit-label">m</span></div></div>
+        <div><label class="field-label">Latitude</label><div class="unit-wrap"><input type="number" step="0.000001" class="input-base font-mono" id="cfg-gpsLat" value="0" data-on-change="cfgChanged()"><span class="unit-label">°</span></div></div>
+        <div><label class="field-label">Longitude</label><div class="unit-wrap"><input type="number" step="0.000001" class="input-base font-mono" id="cfg-gpsLong" value="0" data-on-change="cfgChanged()"><span class="unit-label">°</span></div></div>
+        <div><label class="field-label">Altitude</label><div class="unit-wrap"><input type="number" class="input-base font-mono" id="cfg-gpsAlt" value="0" data-on-change="cfgChanged()"><span class="unit-label">m</span></div></div>
       </div>
     </div>
   </div>
@@ -2569,16 +2572,16 @@ PAY ATTENTION TO THE CUT-OUT</pre>
   </div>
   <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-5">
     <div class="flex items-start gap-3">
-      <label class="toggle mt-1"><input type="checkbox" id="cfg-sensorBoomEnable" checked onchange="sensorBoomToggle()"><span class="toggle-slider"></span></label>
-      <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-sensorBoomEnable')">Enable sensor boom</span>
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-sensorBoomEnable" checked data-on-change="sensorBoomToggle()"><span class="toggle-slider"></span></label>
+      <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-sensorBoomEnable')">Enable sensor boom</span>
       <p class="field-desc">Turn this on to unlock the full meteorological payload - air temperature and humidity - plus their calibration and heating. This is what makes the sonde a proper weather instrument, so keep it on for any atmospheric flight. Leave it off only for a bare tracker with no boom fitted. (Pressure is a separate option - see the Pressure section.)</p></div>
     </div>
     <div class="flex items-start gap-3">
-      <label class="toggle mt-1"><input type="checkbox" id="cfg-sensorBoomPowerSaving" onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-      <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-sensorBoomPowerSaving')">Sensor boom power saving</span>
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-sensorBoomPowerSaving" data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+      <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-sensorBoomPowerSaving')">Sensor boom power saving</span>
       <p class="field-desc">Energy saver for the measurement circuit. When on, the boom is read strictly on the fixed interval below, regardless of CPU load. When off, the boom is read as often as there is spare time between transmissions (and forced at least every 10 s). <strong class="text-emerald-300">Recommended:</strong> set the interval below to match your transmission interval, so the boom is read once per frame - the data stays as fresh as the telemetry while the measurement circuits idle the rest of the time, cutting measurement-circuit power by up to ~50%.</p></div>
     </div>
-    <div><label class="field-label">Power-saving read interval</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-sensorBoomPowerSavingInterval" value="10000" min="1000" onchange="cfgChanged()"><span class="unit-label">ms</span></div>
+    <div><label class="field-label">Power-saving read interval</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-sensorBoomPowerSavingInterval" value="10000" min="1000" data-on-change="cfgChanged()"><span class="unit-label">ms</span></div>
       <p class="field-desc">Used only when power saving is on. Default 10000 (10 s). Best set equal to your transmission interval.</p></div>
 
     <!-- Sensor calibration mode. RSM4x4/RSM4x5: selectable (NFW or factory). RSM4x2/RSM4x1: factory (Vaisala) only. -->
@@ -2591,7 +2594,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4" id="sensorcal-mode-picker">
         <div><label class="field-label">Calibration mode</label>
-          <select class="input-base" id="cfg-sensorCalibrationMode" onchange="sensorCalModeChanged()">
+          <select class="input-base" id="cfg-sensorCalibrationMode" data-on-change="sensorCalModeChanged()">
             <option value="1">1 - NFW calibration</option>
             <option value="2" selected>2 - Factory (Vaisala, from SondeHub) - default</option>
           </select>
@@ -2602,8 +2605,8 @@ PAY ATTENTION TO THE CUT-OUT</pre>
       <div id="factory-cal-box" class="mt-4 rounded-xl border border-indigo-900/40 bg-indigo-950/20 px-4 py-3" style="display:none">
         <label class="field-label">Measurement boom serial number</label>
         <div class="flex flex-col sm:flex-row gap-2">
-          <input type="text" class="input-base font-mono sm:flex-1" id="factory-serial" placeholder="e.g. X1234567" maxlength="12" oninput="this.value=this.value.toUpperCase(); factoryCalDirty();">
-          <button class="btn btn-blue whitespace-nowrap" type="button" id="btn-fetch-cal" onclick="fetchSondeCal()">⬇️ Download from SondeHub</button>
+          <input type="text" class="input-base font-mono sm:flex-1" id="factory-serial" placeholder="e.g. X1234567" maxlength="12" data-on-input="factorySerialInput(this)">
+          <button class="btn btn-blue whitespace-nowrap" type="button" id="btn-fetch-cal" data-on-click="fetchSondeCal()">⬇️ Download from SondeHub</button>
         </div>
         <p class="field-desc mt-1">Enter the serial printed on the <strong class="text-white">silver measurement sensor boom</strong> - it is engraved on the central part of the boom's structure (not the mainboard). The factory PTU calibration for that exact boom is downloaded and compiled into the firmware. The boom must have been received by the SondeHub network at least once; each serial has its own coefficients and they are not interchangeable.</p>
         <div class="mt-2 rounded-lg border border-indigo-800/40 bg-indigo-900/20 px-3 py-2 text-[11px] text-slate-300 leading-relaxed">
@@ -2616,13 +2619,13 @@ PAY ATTENTION TO THE CUT-OUT</pre>
         <div class="mt-3 pt-3 border-t border-indigo-900/40">
           <div class="text-[11px] font-semibold text-slate-300 uppercase tracking-wider mb-2">Factory startup self-checks</div>
           <div class="flex items-start gap-3 mb-2">
-            <label class="toggle mt-1"><input type="checkbox" id="cfg-factoryTemperatureCheck" checked onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-            <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-factoryTemperatureCheck')">Temperature check</span>
+            <label class="toggle mt-1"><input type="checkbox" id="cfg-factoryTemperatureCheck" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+            <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-factoryTemperatureCheck')">Temperature check</span>
             <p class="field-desc">Checks whether the temperature sensors read consistent values.</p></div>
           </div>
           <div class="flex items-start gap-3">
-            <label class="toggle mt-1"><input type="checkbox" id="cfg-factoryHumidityCheck" checked onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-            <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-factoryHumidityCheck')">Humidity check</span>
+            <label class="toggle mt-1"><input type="checkbox" id="cfg-factoryHumidityCheck" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+            <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-factoryHumidityCheck')">Humidity check</span>
             <p class="field-desc">Runs a one-minute "reconditioning" phase, then checks the dry reading of the humidity sensor.</p></div>
           </div>
         </div>
@@ -2647,33 +2650,33 @@ PAY ATTENTION TO THE CUT-OUT</pre>
     </div>
     <!-- MAIN TEMPERATURE: auto-cal toggle, then either method+ambient OR manual offset -->
     <div class="flex items-start gap-3 md:col-span-2">
-      <label class="toggle mt-1"><input type="checkbox" id="cfg-autoTemperatureCalibration" checked onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-      <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-autoTemperatureCalibration')">Auto temperature calibration</span>
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-autoTemperatureCalibration" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+      <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-autoTemperatureCalibration')">Auto temperature calibration</span>
       <p class="field-desc">Runs automatically at each startup. After it runs you can read the detected offset in Ground Control (ground check) and, if you like, paste it into the manual offset for a future build to skip calibration. Turn this off to enter the offset by hand instead.</p></div>
     </div>
     <div id="cal-auto-box" class="md:col-span-2 mode-box">
       <div class="mode-head"><span class="text-red-300">🎯</span> Calibration method &amp; its reference temperature</div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div><label class="field-label">Calibration method</label>
-          <select class="input-base" id="cfg-autoTemperatureCalibrationMethod" onchange="cfgChanged()">
+          <select class="input-base" id="cfg-autoTemperatureCalibrationMethod" data-on-change="cfgChanged()">
             <option value="1" selected>1 - Known ambient temperature (most accurate)</option>
             <option value="2">2 - Average PCB temperature (best 5 to 32 °C)</option>
           </select>
           <p class="field-desc">Method 1 uses the reference temperature on the right and needs the sonde powered on in that exact environment. Method 2 derives it from the PCB.</p></div>
-        <div><label class="field-label">Known ambient temperature</label><div class="unit-wrap"><input type="number" step="0.1" class="input-base" id="cfg-environmentStartupAirTemperature" value="24" onchange="cfgChanged()"><span class="unit-label">°C</span></div>
+        <div><label class="field-label">Known ambient temperature</label><div class="unit-wrap"><input type="number" step="0.1" class="input-base" id="cfg-environmentStartupAirTemperature" value="24" data-on-change="cfgChanged()"><span class="unit-label">°C</span></div>
           <p class="field-desc">The real air temperature at power-on. Used by calibration method 1 on the left.</p></div>
       </div>
     </div>
-    <div id="cal-manual-box" class="md:col-span-2"><label class="field-label">Main sensor manual offset</label><div class="unit-wrap"><input type="number" step="0.01" class="input-base md:w-1/2" id="cfg-mainTemperatureCorrectionC" value="0" onchange="cfgChanged()"><span class="unit-label">°C</span></div>
+    <div id="cal-manual-box" class="md:col-span-2"><label class="field-label">Main sensor manual offset</label><div class="unit-wrap"><input type="number" step="0.01" class="input-base md:w-1/2" id="cfg-mainTemperatureCorrectionC" value="0" data-on-change="cfgChanged()"><span class="unit-label">°C</span></div>
       <p class="field-desc">Fixed offset for the main PT1000 (silver hook), used when auto calibration is off. Each boom has its own value - read it from ground check after an auto-cal run, or compute <code class="bg-slate-800 px-1 rounded">(reference) - (sonde reading)</code>.</p></div>
 
     <!-- HUMIDITY-MODULE HEATER TEMP: auto-correction toggle, then manual offset when off -->
     <div class="flex items-start gap-3 md:col-span-2">
-      <label class="toggle mt-1"><input type="checkbox" id="cfg-autoHumidityModuleTemperatureCorrection" checked onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-      <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-autoHumidityModuleTemperatureCorrection')">Auto humidity-module temperature correction</span>
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-autoHumidityModuleTemperatureCorrection" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+      <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-autoHumidityModuleTemperatureCorrection')">Auto humidity-module temperature correction</span>
       <p class="field-desc">Automatic offset for the humidity-module heater temperature sensor. Recommended. As with the main sensor, the detected offset is readable in ground check and can be entered as a manual offset later. Turn off to set the offset by hand.</p></div>
     </div>
-    <div id="heatercorr-manual-box" class="md:col-span-2"><label class="field-label">Humidity-module heater-temp manual offset</label><div class="unit-wrap"><input type="number" step="0.1" class="input-base md:w-1/2" id="cfg-extHeaterTemperatureCorrectionC" value="35" onchange="cfgChanged()"><span class="unit-label">°C</span></div>
+    <div id="heatercorr-manual-box" class="md:col-span-2"><label class="field-label">Humidity-module heater-temp manual offset</label><div class="unit-wrap"><input type="number" step="0.1" class="input-base md:w-1/2" id="cfg-extHeaterTemperatureCorrectionC" value="35" data-on-change="cfgChanged()"><span class="unit-label">°C</span></div>
       <p class="field-desc">Used only when the auto correction above is off.</p></div>
   </div>
 </div>
@@ -2693,27 +2696,27 @@ PAY ATTENTION TO THE CUT-OUT</pre>
       <div><strong class="text-white">In-flight humidity module heating.</strong> Gently keeps the sensor above air temperature to stop condensation and frost from forming on it. <strong class="text-emerald-300">Recommended</strong> - it noticeably improves measurement accuracy, especially in difficult conditions (cloud, icing, high humidity), uses very little power, and runs fully autonomously and intelligently. Enabled in Section 19 (Heating).</div>
     </div>
     <div class="flex items-start gap-3 md:col-span-2">
-      <label class="toggle mt-1"><input type="checkbox" id="cfg-humidityModuleEnable" checked onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-      <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-humidityModuleEnable')">Enable humidity module</span></div>
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-humidityModuleEnable" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+      <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-humidityModuleEnable')">Enable humidity module</span></div>
     </div>
     <div class="flex items-start gap-3">
-      <label class="toggle mt-1"><input type="checkbox" id="cfg-reconditioningEnabled" onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-      <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-reconditioningEnabled')">Sensor reconditioning</span>
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-reconditioningEnabled" data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+      <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-reconditioningEnabled')">Sensor reconditioning</span>
       <p class="field-desc">Heats the sensor for ~1 min to burn off surface moisture and any residue. Recommended together with zero-humidity calibration (Vaisala does the same), particularly if the sensor surface may have been touched.</p></div>
     </div>
-    <div><label class="field-label">Reconditioning temperature</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-reconditioningTemperature" value="140" onchange="cfgChanged()"><span class="unit-label">°C</span></div></div>
+    <div><label class="field-label">Reconditioning temperature</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-reconditioningTemperature" value="140" data-on-change="cfgChanged()"><span class="unit-label">°C</span></div></div>
     <div class="flex items-start gap-3">
-      <label class="toggle mt-1"><input type="checkbox" id="cfg-zeroHumidityCalibration" checked onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-      <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-zeroHumidityCalibration')">Zero-humidity calibration</span>
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-zeroHumidityCalibration" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+      <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-zeroHumidityCalibration')">Zero-humidity calibration</span>
       <p class="field-desc">Heats the sensor above 100 °C to a known 0 %RH reference. Safe - Vaisala does the same at launch. Environment: indoors, 5-40 °C, 0-60 %RH, still air.</p></div>
     </div>
-    <div><label class="field-label">Zero-humidity capacitance</label><input type="number" step="0.01" class="input-base font-mono" id="cfg-zeroHumidityCapacitance" value="0" onchange="cfgChanged()">
+    <div><label class="field-label">Zero-humidity capacitance</label><input type="number" step="0.01" class="input-base font-mono" id="cfg-zeroHumidityCapacitance" value="0" data-on-change="cfgChanged()">
       <p class="field-desc"><strong>Leave at 0</strong> when <em>Zero-humidity calibration</em> (above) is enabled - the value is then measured automatically at every power-on. If you would rather not run the calibration each time, read the 0 %RH capacitance the calibration produced (Ground Control / serial), type it in here, and turn the calibration off - the firmware will use this fixed value instead.</p></div>
-    <div><label class="field-label">Capacitance range delta (0↔100 %RH)</label><input type="number" step="0.01" class="input-base font-mono" id="cfg-humidityCapacitanceRangeDelta" value="6" onchange="cfgChanged()">
+    <div><label class="field-label">Capacitance range delta (0↔100 %RH)</label><input type="number" step="0.01" class="input-base font-mono" id="cfg-humidityCapacitanceRangeDelta" value="6" data-on-change="cfgChanged()">
       <p class="field-desc">Default 6 is an empirical average. For best accuracy, measure it with debug mode below.</p></div>
     <div class="flex items-start gap-3 md:col-span-2">
-      <label class="toggle mt-1"><input type="checkbox" id="cfg-humidityCalibrationDebug" onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-      <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-humidityCalibrationDebug')">Humidity range debug mode</span>
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-humidityCalibrationDebug" data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+      <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-humidityCalibrationDebug')">Humidity range debug mode</span>
       <p class="field-desc mb-2">A one-time helper for measuring your sensor's exact <strong>capacitance range delta</strong> (the field above) instead of relying on the default of 6. There are two ways in: enable it here at compile time (the sonde enters it automatically on boot), or - without recompiling - ask for it from Ground Control with the <strong>Humidity Range Cal.</strong> command. Either way a dedicated window opens in Ground Control; in xdata mode 1 the sonde also prints plain text logs. The window shows the <strong>peak delta computed live</strong> from the sonde's readings and has a button to end the calibration. How to use it:</p>
       <ul class="help-list">
         <li>Power the sonde on and let the zero-humidity (0 %RH) calibration finish first.</li>
@@ -2733,13 +2736,13 @@ PAY ATTENTION TO THE CUT-OUT</pre>
   </div>
   <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-5">
     <div><label class="field-label">Pressure mode</label>
-      <select class="input-base" id="cfg-pressureMode" onchange="pressureModeChanged()">
+      <select class="input-base" id="cfg-pressureMode" data-on-change="pressureModeChanged()">
         <option value="0">0 - Disabled (reported as 0)</option>
         <option value="1" selected>1 - Vaisala RPM411 BARO-CAP (RS41-SGP)</option>
         <option value="2" id="pressmode-opt-2">2 - Estimated from altitude</option>
       </select>
       <p class="field-desc">Mode 1 needs the RPM411 in the rear connector; no calibration required. Mode 2 estimates pressure from GPS altitude (order-of-magnitude only) and works on both boards.</p></div>
-    <div><label class="field-label">Sea-level pressure (mode 2 only)</label><div class="unit-wrap"><input type="number" step="0.01" class="input-base" id="cfg-seaLevelPressure" value="1013.25" onchange="cfgChanged()"><span class="unit-label">hPa</span></div>
+    <div><label class="field-label">Sea-level pressure (mode 2 only)</label><div class="unit-wrap"><input type="number" step="0.01" class="input-base" id="cfg-seaLevelPressure" value="1013.25" data-on-change="cfgChanged()"><span class="unit-label">hPa</span></div>
       <p class="field-desc">Current MSL pressure for your region.</p></div>
   </div>
 </div>
@@ -2755,11 +2758,11 @@ PAY ATTENTION TO THE CUT-OUT</pre>
       Both the reference-area (cut-out) heater and the humidity-module heater have been <strong class="text-white">automatically disabled</strong> because the sensor boom is turned off. With no boom fitted they only waste power and have nothing to warm - unless you are doing something specific you know about, they should stay off. Re-enable the sensor boom to turn them back on.
     </div>
     <div class="flex items-start gap-3">
-      <label class="toggle mt-1"><input type="checkbox" id="cfg-referenceHeating" checked onchange="heatingToggle('cfg-referenceHeating')"><span class="toggle-slider"></span></label>
-      <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-referenceHeating')">Reference area heating</span>
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-referenceHeating" checked data-on-change="heatingToggle('cfg-referenceHeating')"><span class="toggle-slider"></span></label>
+      <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-referenceHeating')">Reference area heating</span>
       <p class="field-desc">Holds the temperature of the PCB cut-out where the reference resistors and capacitor for the measurement circuits sit. Keeping that reference warm and stable preserves temperature- and humidity-measurement precision throughout the flight. Recommended for ≤18 h flights on 2×AA; disable on 1×AA or with no sensor boom.</p></div>
     </div>
-    <div><label class="field-label">Reference target temperature</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-referenceAreaTargetTemperature" value="18" min="-40" max="40" onchange="cfgChanged()"><span class="unit-label">°C</span></div>
+    <div><label class="field-label">Reference target temperature</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-referenceAreaTargetTemperature" value="18" min="-40" max="40" data-on-change="cfgChanged()"><span class="unit-label">°C</span></div>
       <ul class="help-list mt-1">
         <li><strong>18 °C</strong> - original Vaisala styrofoam housing (recommended; best factory-grade precision).</li>
         <li><strong>8 °C</strong> - improvised wind cover (tape / foil).</li>
@@ -2767,13 +2770,13 @@ PAY ATTENTION TO THE CUT-OUT</pre>
       </ul>
       <p class="field-desc">18 °C gives the best measurement accuracy. Lower targets save power but have a noticeable effect on the readings, so choose with the flight's priorities in mind.</p></div>
     <div class="flex items-start gap-3 md:col-span-2">
-      <label class="toggle mt-1"><input type="checkbox" id="cfg-humidityModuleHeating" checked onchange="heatingToggle('cfg-humidityModuleHeating')"><span class="toggle-slider"></span></label>
-      <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-humidityModuleHeating')">Humidity module heating</span>
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-humidityModuleHeating" checked data-on-change="heatingToggle('cfg-humidityModuleHeating')"><span class="toggle-slider"></span></label>
+      <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-humidityModuleHeating')">Humidity module heating</span>
       <p class="field-desc">Automatically (via a <strong>PID algorithm</strong>) <strong>heats the humidity module slightly</strong> to keep it above air temperature so condensation and frost cannot form on it, and also holds the sensor's silicon out of the unfavourable temperature range where its response efficiency and precision drop sharply - <strong>so you get noticeably better readings in extreme conditions.</strong> <strong class="text-emerald-300">Recommended</strong>: it improves accuracy (cloud, icing, high humidity), draws very little power, and runs fully autonomously and intelligently.</p></div>
     </div>
     <div class="flex items-start gap-3 md:col-span-2">
-      <label class="toggle mt-1"><input type="checkbox" id="cfg-heatersPowerOptimisation" checked onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-      <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-heatersPowerOptimisation')">Heaters power optimisation</span>
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-heatersPowerOptimisation" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+      <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-heatersPowerOptimisation')">Heaters power optimisation</span>
       <p class="field-desc">Saves battery during the <strong>fast fall right after burst</strong>. Descending faster than 14 m/s lowers the reference heating target by 3 °C; faster than 18 m/s lowers it by 6 °C and switches the humidity module heater off entirely - in that thin, fast airflow the heat would be stripped away anyway. At slower descent rates nothing is altered, and <strong>normal heating comes back automatically</strong> as the fall slows. Does nothing on ascent. <strong class="text-emerald-300">Recommended</strong>.</p></div>
     </div>
   </div>
@@ -2788,7 +2791,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
   </div>
   <div class="p-5">
     <label class="field-label">Activation altitude threshold</label>
-    <div class="unit-wrap md:w-1/2"><input type="number" class="input-base" id="cfg-lowAltitudeFastTxThreshold" value="1000" onchange="cfgChanged()"><span class="unit-label">m</span></div>
+    <div class="unit-wrap md:w-1/2"><input type="number" class="input-base" id="cfg-lowAltitudeFastTxThreshold" value="1000" data-on-change="cfgChanged()"><span class="unit-label">m</span></div>
     <p class="field-desc">After burst, once the sonde descends below this altitude it switches to maximum-rate Horus + APRS transmissions to maximise recovery fixes. Set 0 to disable.</p>
   </div>
 </div>
@@ -2806,20 +2809,20 @@ PAY ATTENTION TO THE CUT-OUT</pre>
       <strong>Please reconsider before using this.</strong> Private landing hides the touchdown spot from public tracking maps by moving every enabled mode onto a separate, private frequency once the sonde is coming down. For almost everyone a far better approach is to clearly label the payload as harmless research equipment with a short "reward if returned" note and your contact details, so finders simply return it to you. Reserve this for the rare, marginal situations where that genuinely is not enough.
     </div>
     <div class="flex items-start gap-3 mb-4">
-      <label class="toggle mt-1"><input type="checkbox" id="cfg-privateLandingModeEnable" onchange="privateLandingToggle()"><span class="toggle-slider"></span></label>
-      <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-privateLandingModeEnable')">Enable private landing</span>
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-privateLandingModeEnable" data-on-change="privateLandingToggle()"><span class="toggle-slider"></span></label>
+      <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-privateLandingModeEnable')">Enable private landing</span>
       <p class="field-desc">Off by default. When on, after the sonde has flown, climbed above the threshold below and then descended back below it, every enabled mode stops using its normal frequency (or frequency table) and transmits only on its single private frequency. It stays that way until power-off.</p></div>
     </div>
     <div id="private-landing-fields" class="grid grid-cols-1 md:grid-cols-2 gap-5">
       <div class="md:col-span-2"><label class="field-label">Switch-to-private altitude threshold</label>
-        <div class="unit-wrap md:w-1/2"><input type="number" class="input-base" id="cfg-privateLandingAltitudeThreshold" value="3500" onchange="cfgChanged()"><span class="unit-label">m</span></div>
+        <div class="unit-wrap md:w-1/2"><input type="number" class="input-base" id="cfg-privateLandingAltitudeThreshold" value="3500" data-on-change="cfgChanged()"><span class="unit-label">m</span></div>
         <p class="field-desc">Descending below this altitude (after having climbed above it) latches the private frequencies. Default 3500 m.</p></div>
-      <div><label class="field-label">Horus V3 private frequency</label><div class="unit-wrap"><input type="number" step="0.001" class="input-base" id="cfg-horusV3PrivateFreq" value="437.6" onchange="cfgChanged()"><span class="unit-label">MHz</span></div></div>
-      <div><label class="field-label">Horus V2 private frequency</label><div class="unit-wrap"><input type="number" step="0.001" class="input-base" id="cfg-horusPrivateFreq" value="437.6" onchange="cfgChanged()"><span class="unit-label">MHz</span></div></div>
-      <div><label class="field-label">APRS private frequency</label><div class="unit-wrap"><input type="number" step="0.001" class="input-base" id="cfg-aprsPrivateFreq" value="432.5" onchange="cfgChanged()"><span class="unit-label">MHz</span></div></div>
-      <div><label class="field-label">Pip private frequency</label><div class="unit-wrap"><input type="number" step="0.001" class="input-base" id="cfg-pipPrivateFreq" value="432.7" onchange="cfgChanged()"><span class="unit-label">MHz</span></div></div>
-      <div><label class="field-label">RTTY private frequency</label><div class="unit-wrap"><input type="number" step="0.001" class="input-base" id="cfg-rttyPrivateFreq" value="434.6" onchange="cfgChanged()"><span class="unit-label">MHz</span></div></div>
-      <div><label class="field-label">Morse private frequency</label><div class="unit-wrap"><input type="number" step="0.001" class="input-base" id="cfg-morsePrivateFreq" value="434.6" onchange="cfgChanged()"><span class="unit-label">MHz</span></div></div>
+      <div><label class="field-label">Horus V3 private frequency</label><div class="unit-wrap"><input type="number" step="0.001" class="input-base" id="cfg-horusV3PrivateFreq" value="437.6" data-on-change="cfgChanged()"><span class="unit-label">MHz</span></div></div>
+      <div><label class="field-label">Horus V2 private frequency</label><div class="unit-wrap"><input type="number" step="0.001" class="input-base" id="cfg-horusPrivateFreq" value="437.6" data-on-change="cfgChanged()"><span class="unit-label">MHz</span></div></div>
+      <div><label class="field-label">APRS private frequency</label><div class="unit-wrap"><input type="number" step="0.001" class="input-base" id="cfg-aprsPrivateFreq" value="432.5" data-on-change="cfgChanged()"><span class="unit-label">MHz</span></div></div>
+      <div><label class="field-label">Pip private frequency</label><div class="unit-wrap"><input type="number" step="0.001" class="input-base" id="cfg-pipPrivateFreq" value="432.7" data-on-change="cfgChanged()"><span class="unit-label">MHz</span></div></div>
+      <div><label class="field-label">RTTY private frequency</label><div class="unit-wrap"><input type="number" step="0.001" class="input-base" id="cfg-rttyPrivateFreq" value="434.6" data-on-change="cfgChanged()"><span class="unit-label">MHz</span></div></div>
+      <div><label class="field-label">Morse private frequency</label><div class="unit-wrap"><input type="number" step="0.001" class="input-base" id="cfg-morsePrivateFreq" value="434.6" data-on-change="cfgChanged()"><span class="unit-label">MHz</span></div></div>
     </div>
   </div>
 </div>
@@ -2831,11 +2834,11 @@ PAY ATTENTION TO THE CUT-OUT</pre>
     <span class="font-bold text-white">21 · Flight Computing</span>
   </div>
   <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-5">
-    <div><label class="field-label">Flight start climb threshold</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-flightStartClimbThreshold" value="300" onchange="cfgChanged()"><span class="unit-label">m</span></div>
+    <div><label class="field-label">Flight start climb threshold</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-flightStartClimbThreshold" value="300" data-on-change="cfgChanged()"><span class="unit-label">m</span></div>
       <p class="field-desc">How far the sonde must climb <strong>above its launch altitude</strong> to be marked as flying. The baseline is captured a short while after the first GPS fix (see <strong>Flight baseline settle time</strong>), so detection works at any launch elevation and for any ascent rate (including slow solar / zero-pressure balloons that a fixed-altitude or per-minute test would miss). Liftoff is declared once this climb is held for several consecutive fixes, which rejects GPS noise. Default 300 m.</p></div>
-    <div><label class="field-label">Flight baseline settle time</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-flightBaselineSettleTime" value="15000" onchange="cfgChanged()"><span class="unit-label">ms</span></div>
+    <div><label class="field-label">Flight baseline settle time</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-flightBaselineSettleTime" value="15000" data-on-change="cfgChanged()"><span class="unit-label">ms</span></div>
       <p class="field-desc">How long to wait after the <strong>first GPS fix</strong> before capturing the launch-altitude baseline. A cold-start GPS altitude is often 100-200 m off and only settles after a few seconds; latching the baseline too early could trip a false liftoff on the ground (flying flag stuck at 1). Default 15000 ms (15 s).</p></div>
-    <div><label class="field-label">Burst detection threshold</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-burstDetectionThreshold" value="800" onchange="cfgChanged()"><span class="unit-label">m</span></div>
+    <div><label class="field-label">Burst detection threshold</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-burstDetectionThreshold" value="800" data-on-change="cfgChanged()"><span class="unit-label">m</span></div>
       <p class="field-desc"><strong>Balloon burst</strong> is detected when the altitude has dropped at least this far below the highest altitude reached so far - i.e. the sonde was climbing, then fell back by this margin, which only happens after the balloon bursts and the payload starts descending. Used to arm landing detection and (on RSM4x4) the low-altitude fast-TX recovery mode. Default 800 m.</p></div>
   </div>
 </div>
@@ -2848,8 +2851,8 @@ PAY ATTENTION TO THE CUT-OUT</pre>
   </div>
   <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-5">
     <div class="flex items-start gap-3">
-      <label class="toggle mt-1"><input type="checkbox" id="cfg-autoResetEnable" checked onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-      <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-autoResetEnable')">Auto-reset MCU after 7 days</span>
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-autoResetEnable" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+      <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-autoResetEnable')">Auto-reset MCU after 7 days</span>
       <p class="field-desc">Resets the MCU after the reset period (default 7 days). Recommended for long stationary deployments.</p></div>
     </div>
   </div>
@@ -2863,7 +2866,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
   </div>
   <div class="p-5">
     <label class="field-label">Button mode</label>
-    <select class="input-base md:w-2/3" id="cfg-buttonMode" onchange="cfgChanged()">
+    <select class="input-base md:w-2/3" id="cfg-buttonMode" data-on-change="cfgChanged()">
       <option value="0" selected>0 - Disabled</option>
       <option value="1">1 - Hold to power off</option>
     </select>
@@ -2900,15 +2903,15 @@ PAY ATTENTION TO THE CUT-OUT</pre>
       </details>
     </div>
     <div class="flex items-start gap-3">
-      <label class="toggle mt-1"><input type="checkbox" id="cfg-dataRecorderEnable" checked onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-      <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-dataRecorderEnable')">Enable data recorder</span>
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-dataRecorderEnable" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+      <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-dataRecorderEnable')">Enable data recorder</span>
       <p class="field-desc">Sends a burst of Horus V3 pages per interval. On <strong>RSM4x4 / RSM4x5</strong>: 5 normally (GNSS diagnostics, integrity, satellite counts, flight stats, thermal) or 7 in ozone mode. On <strong>RSM4x2 / RSM4x1</strong> the M10-only GNSS integrity (B) and satellite-counts (C) pages are skipped, so it sends 3 (or 5 in ozone mode). See the note above for the fields on each page.</p></div>
     </div>
-    <div><label class="field-label">Interval between bursts</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-dataRecorderInterval" value="300000" onchange="cfgChanged()"><span class="unit-label">ms</span></div>
+    <div><label class="field-label">Interval between bursts</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-dataRecorderInterval" value="300000" data-on-change="cfgChanged()"><span class="unit-label">ms</span></div>
       <p class="field-desc">Default 300000 (5 min).</p></div>
     <div class="flex items-start gap-3 md:col-span-2">
-      <label class="toggle mt-1"><input type="checkbox" id="cfg-dataRecorderFlightNoiseFiltering" checked onchange="cfgChanged()"><span class="toggle-slider"></span></label>
-      <div><span class="field-label cursor-pointer" onclick="toggleCheck('cfg-dataRecorderFlightNoiseFiltering')">In-flight noise filtering</span>
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-dataRecorderFlightNoiseFiltering" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+      <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-dataRecorderFlightNoiseFiltering')">In-flight noise filtering</span>
       <p class="field-desc">Only include data captured during actual flight (filters noisy ground-level/pre-fix measurements).</p></div>
     </div>
   </div>
@@ -2929,9 +2932,9 @@ PAY ATTENTION TO THE CUT-OUT</pre>
       <div class="text-xs font-semibold text-slate-200 mb-1">Settings file <span class="badge bg-slate-700 text-slate-300 ml-1">local only</span></div>
       <p class="text-[11px] text-slate-400 leading-relaxed mb-2">Keep this build's configuration as a small text file, or reload one you saved earlier. It is generated and parsed here in your browser - nothing is uploaded, so your configuration never leaves your machine.</p>
       <div class="flex flex-wrap gap-2">
-        <button class="btn btn-slate" onclick="downloadSettings()"><span>💾</span> Save settings</button>
-        <button class="btn btn-slate" onclick="document.getElementById('settings-file-input').click()"><span>📂</span> Load settings</button>
-        <input type="file" id="settings-file-input" accept=".txt,.cfg,.ini,text/plain" class="hidden" onchange="loadSettingsFile(this)">
+        <button class="btn btn-slate" data-on-click="downloadSettings()"><span>💾</span> Save settings</button>
+        <button class="btn btn-slate" data-on-click="pickSettingsFile()"><span>📂</span> Load settings</button>
+        <input type="file" id="settings-file-input" accept=".txt,.cfg,.ini,text/plain" class="hidden" data-on-change="loadSettingsFile(this)">
       </div>
       <p id="settings-load-status" class="text-[11px] text-green-400 mt-2 hidden"></p>
     </div>
@@ -2940,10 +2943,10 @@ PAY ATTENTION TO THE CUT-OUT</pre>
          people actually press Compile. Toggled by setVerified(). -->
     <div id="compile-verify-warning" class="verify-warning">
       <span class="sign" aria-hidden="true">⚠</span>
-      <span>Compiling is locked - <a href="#verify-card" onclick="document.getElementById('verify-card').scrollIntoView({behavior:'smooth',block:'center'});return false;" class="underline">complete the human verification</a> at the top of this page.</span>
+      <span>Compiling is locked - <a href="#verify-card" data-on-click="scrollToVerify(event)" class="underline">complete the human verification</a> at the top of this page.</span>
     </div>
 
-    <button class="btn btn-green" id="btn-compile" onclick="startCompile(currentPlatform)">
+    <button class="btn btn-green" id="btn-compile" data-on-click="startCompileSelected()">
       <span>⚡</span> Compile for <strong id="compile-btn-platform" class="ml-1">RSM4x4</strong>
     </button>
     <div id="compile-status" class="hidden mt-5">
@@ -2962,10 +2965,10 @@ PAY ATTENTION TO THE CUT-OUT</pre>
         <p class="text-xs text-slate-300 leading-relaxed">Flash it straight to your sonde below, or download the compiled <strong class="text-slate-100">.bin</strong>. You can also <strong class="text-slate-100">Save settings</strong> - a small text file of exactly this configuration that you can reload later to reproduce or tweak the same build.</p>
       </div>
       <div class="flex flex-wrap gap-3">
-        <button class="btn btn-green" id="btn-dl-bin" onclick="downloadBin()">
+        <button class="btn btn-green" id="btn-dl-bin" data-on-click="downloadBin()">
           <span>⬇</span> Download <span id="dl-bin-name" class="font-mono text-xs ml-1"></span>
         </button>
-        <button class="btn btn-slate" id="btn-dl-settings" onclick="downloadSettings()">
+        <button class="btn btn-slate" id="btn-dl-settings" data-on-click="downloadSettings()">
           <span>💾</span> Save settings
         </button>
       </div>
@@ -2989,8 +2992,8 @@ PAY ATTENTION TO THE CUT-OUT</pre>
         <div id="webusb-unsupported" class="flash-warn hidden">⚠️ This browser does not support <strong>WebUSB</strong>, so in-browser flashing is not available here. Use desktop <strong>Chrome, Edge or Opera</strong> for one-click flashing - or download the <strong>.bin</strong> above and flash it with a desktop tool using the OpenOCD / STM32CubeProgrammer commands below.</div>
 
         <div class="flash-actions" id="flash-actions">
-          <button class="btn btn-green" id="btn-webusb-flash" onclick="webusbFlashNow()"><span>⚡</span><span>Flash over WebUSB</span></button>
-          <button class="btn btn-slate" id="btn-webusb-check" onclick="webusbPickStlink()"><span>🔌</span> Check ST-Link access</button>
+          <button class="btn btn-green" id="btn-webusb-flash" data-on-click="webusbFlashNow()"><span>⚡</span><span>Flash over WebUSB</span></button>
+          <button class="btn btn-slate" id="btn-webusb-check" data-on-click="webusbPickStlink()"><span>🔌</span> Check ST-Link access</button>
           <span id="webusb-status" class="flash-status"></span>
         </div>
 
@@ -3049,7 +3052,7 @@ sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger</pre>
           <div class="flash-details-body">
             <p>You don't need these - the browser flasher does the whole job - but they remain fully supported. Full steps in the <a class="flash-link" href="https://github.com/Nevvman18/rs41-nfw/blob/main/fw/FLASHING.md" target="_blank" rel="noopener">flashing guide</a>. OpenOCD commands for <span id="flash-mcu-label">your board</span>:</p>
             <div class="flash-cmd-wrap">
-              <button onclick="copyFlashCmd()" class="flash-copy">Copy</button>
+              <button data-on-click="copyFlashCmd()" class="flash-copy">Copy</button>
               <pre id="flash-cmd" class="flash-pre flash-cmd"></pre>
             </div>
             <p id="flash-cmd-copied" class="flash-hint hidden" style="color:#22c55e">Copied to clipboard.</p>
@@ -3077,16 +3080,16 @@ sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger</pre>
     <h3>Flashed successfully!</h3>
     <p>Your sonde is running RS41-NFW. How is the firmware for you? Tap a star - it's saved to this build's log and helps the project improve.</p>
     <div class="stars" id="rating-stars" role="radiogroup" aria-label="Rate the firmware 1 to 5">
-      <button type="button" class="star" data-v="1" onclick="rateFirmware(1)" title="1 star">★</button>
-      <button type="button" class="star" data-v="2" onclick="rateFirmware(2)" title="2 stars">★</button>
-      <button type="button" class="star" data-v="3" onclick="rateFirmware(3)" title="3 stars">★</button>
-      <button type="button" class="star" data-v="4" onclick="rateFirmware(4)" title="4 stars">★</button>
-      <button type="button" class="star" data-v="5" onclick="rateFirmware(5)" title="5 stars">★</button>
+      <button type="button" class="star" data-v="1" data-on-click="rateFirmware(1)" title="1 star">★</button>
+      <button type="button" class="star" data-v="2" data-on-click="rateFirmware(2)" title="2 stars">★</button>
+      <button type="button" class="star" data-v="3" data-on-click="rateFirmware(3)" title="3 stars">★</button>
+      <button type="button" class="star" data-v="4" data-on-click="rateFirmware(4)" title="4 stars">★</button>
+      <button type="button" class="star" data-v="5" data-on-click="rateFirmware(5)" title="5 stars">★</button>
     </div>
     <p id="rating-msg" class="hidden" style="margin:10px 0 0;font-weight:700"></p>
     <p class="rating-thanks-note">Thank you for flying RS41-NFW, and for helping keep this free project alive. Clear skies and happy hunting! 🚀</p>
     <div class="rating-modal-actions">
-      <button class="btn btn-slate" onclick="closeRatingModal()">Close</button>
+      <button class="btn btn-slate" data-on-click="closeRatingModal()">Close</button>
     </div>
   </div>
 </div>
@@ -3105,8 +3108,8 @@ sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger</pre>
       If you enjoy the firmware, the best thanks is to <strong class="text-white">recommend it to others</strong> - and if anything is unclear or you have ideas or questions, <strong class="text-white">don't hesitate to reach out to the author</strong>. Happy to help! 💬
     </p>
     <div class="flex gap-3 justify-center">
-      <button class="btn btn-green" onclick="confirmCompileStart()"><span>⚡</span> Start compilation</button>
-      <button class="btn btn-slate" onclick="document.getElementById('compile-modal').classList.add('hidden')">Cancel</button>
+      <button class="btn btn-green" data-on-click="confirmCompileStart()"><span>⚡</span> Start compilation</button>
+      <button class="btn btn-slate" data-on-click="hideModal('compile-modal')">Cancel</button>
     </div>
   </div>
 </div>
@@ -3120,8 +3123,8 @@ sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger</pre>
     </div>
     <div id="advisory-body" class="text-sm text-slate-200 leading-relaxed mb-5"></div>
     <div class="flex gap-3 justify-end">
-      <button id="advisory-cancel" class="btn btn-slate" onclick="advisoryCancel()">Cancel</button>
-      <button id="advisory-confirm" class="btn btn-amber" onclick="advisoryConfirm()">Continue anyway</button>
+      <button id="advisory-cancel" class="btn btn-slate" data-on-click="advisoryCancel()">Cancel</button>
+      <button id="advisory-confirm" class="btn btn-amber" data-on-click="advisoryConfirm()">Continue anyway</button>
     </div>
   </div>
 </div>
@@ -3137,8 +3140,47 @@ sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger</pre>
 </div><!-- /app-fw -->
 
 <!-- JS -->
-<script>
+<script nonce="__CSP_NONCE__">
 'use strict';
+
+// ── Event wiring ────────────────────────────────────────────────────────────────
+// The Content-Security-Policy forbids inline handlers (onclick="..."), because that is
+// what injected HTML would use. Controls carry data-on-click="fn(arg)" instead: one call to
+// a global function with at most one argument - 'text', a number, this, this.value or
+// event. It is parsed, never evaluated, and only for the markup present at page load.
+const UI_EVENTS  = ['click', 'change', 'input', 'keydown'];
+const UI_CALL_RE = /^(\w+)\((?:'([^']*)'|(\d+)|(this)|(this\.value)|(event))?\)$/;
+
+function wireUiEvents() {
+  UI_EVENTS.forEach(type => {
+    document.querySelectorAll(`[data-on-${type}]`).forEach(el => {
+      const m = UI_CALL_RE.exec(el.getAttribute(`data-on-${type}`));
+      if (!m) { console.error('Bad handler', el); return; }
+      const [, name, text, num, self, value, ev] = m;
+      el.addEventListener(type, e => {
+        if (text !== undefined) window[name](text);
+        else if (num)   window[name](Number(num));
+        else if (self)  window[name](el);
+        else if (value) window[name](el.value);
+        else if (ev)    window[name](e);
+        else            window[name]();
+      });
+    });
+  });
+}
+
+function hideModal(id) { document.getElementById(id).classList.add('hidden'); }
+function uppercaseInput(el) { el.value = el.value.toUpperCase(); }
+function factorySerialInput(el) { uppercaseInput(el); factoryCalDirty(); }
+function captchaKeydown(e) { if (e.key === 'Enter') submitCaptcha(); }
+function serialHelpBackdrop(e) { if (e.target === e.currentTarget) hideSerialHelp(); }
+function shutdownConfirmed() { sendCommandReliable('CMD:SHUTDOWN'); hideModal('cmd-confirm'); }
+function pickSettingsFile() { document.getElementById('settings-file-input').click(); }
+function startCompileSelected() { startCompile(currentPlatform); }
+function scrollToVerify(e) {
+  e.preventDefault();
+  document.getElementById('verify-card').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
 
 // App switcher
 function switchApp(app) {
@@ -4247,7 +4289,8 @@ function clearLog() {
 }
 
 function esc(s) {
-  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+                  .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 
 const INIT_DONE = new Set(['04','11','12','15','20','21','25','26','27','50','59']);
@@ -4396,7 +4439,7 @@ function gcStep(n, state, msg) {
   const stat  = document.getElementById(`gc-s${n}`);
   if (row)   row.className   = `flex gap-3 p-3 rounded-lg border transition-all ${s.row}`;
   if (badge) badge.className = `gc-badge w-6 h-6 rounded-full text-white text-[11px] font-black flex items-center justify-center flex-shrink-0 mt-0.5 ${s.badge}`;
-  if (stat)  stat.innerHTML  = `<span class="w-1.5 h-1.5 rounded-full flex-shrink-0 ${s.dot}"></span><span class="${s.txt} font-semibold">${msg}</span>`;
+  if (stat)  stat.innerHTML  = `<span class="w-1.5 h-1.5 rounded-full flex-shrink-0 ${s.dot}"></span><span class="${s.txt} font-semibold">${esc(msg)}</span>`;
 }
 
 function buildAdvTable() {
@@ -4597,6 +4640,7 @@ function updatePowerEstimate() {
 // revert callback puts the control back). Programmatic changes (config/settings load)
 // never call these, so they never nag the user.
 let advisoryConfirmCb = null, advisoryCancelCb = null;
+// opts.html is inserted as HTML: pass any value that is not a literal through esc().
 function showAdvisory(opts) {
   advisoryConfirmCb = opts.onConfirm || null;
   advisoryCancelCb  = opts.onCancel  || null;
@@ -4980,13 +5024,23 @@ async function fetchSondeCal() {
     if (t.humidity !== undefined && t.humidity !== null) bits.push('RH ' + t.humidity + ' %');
     const ro = document.getElementById('factory-cal-readout');
     if (ro) {
-      ro.innerHTML =
-        'Loaded calibration for <b>' + (d.serial || serial) + '</b>' + (d.cached ? ' (cached)' : '') + '<br>' +
-        'refRes ' + c.factoryRefResistorLow + ' / ' + c.factoryRefResistorHigh + ' Ohm, ' +
-        'refCap ' + c.factoryRefCapLow + ' / ' + c.factoryRefCapHigh + ' pF<br>' +
-        'calT ' + Number(c.factoryCalT).toPrecision(6) + ', calibU0 ' + Number(c.factoryCalibU0).toPrecision(6) + '<br>' +
-        'humidity matrix: ' + c.factoryMatrixU.length + ' coefficients loaded' +
-        (bits.length ? '<br>' + bits.join(' · ') : '');
+      // Everything here comes from SondeHub, where anyone can upload data, so it is
+      // only ever inserted as text, never as HTML.
+      const name = document.createElement('b');
+      name.textContent = d.serial || serial;
+      const lines = [
+        ['Loaded calibration for ', name, d.cached ? ' (cached)' : ''],
+        ['refRes ' + c.factoryRefResistorLow + ' / ' + c.factoryRefResistorHigh + ' Ohm, ' +
+         'refCap ' + c.factoryRefCapLow + ' / ' + c.factoryRefCapHigh + ' pF'],
+        ['calT ' + Number(c.factoryCalT).toPrecision(6) + ', calibU0 ' + Number(c.factoryCalibU0).toPrecision(6)],
+        ['humidity matrix: ' + c.factoryMatrixU.length + ' coefficients loaded'],
+      ];
+      if (bits.length) lines.push([bits.join(' · ')]);
+      ro.replaceChildren();
+      lines.forEach((parts, i) => {
+        if (i) ro.append(document.createElement('br'));
+        ro.append(...parts);
+      });
       ro.classList.remove('hidden');
     }
     setFactoryCalStatus('Calibration loaded - it will be compiled into the firmware.', true);
@@ -5033,7 +5087,11 @@ async function loadCaptcha() {
   try {
     const r = await fetch('/api/captcha');
     const d = await r.json();
-    if (!d.ok) return;
+    if (!d.ok) {
+      const msg = document.getElementById('verify-msg');
+      msg.textContent = d.error || 'Human verification is unavailable.'; msg.style.color = '#f87171';
+      return;
+    }
     captchaToken = d.token;
     document.getElementById('captcha-img').src = d.image;
     const inp = document.getElementById('captcha-input');
@@ -5611,7 +5669,7 @@ function stlinkNoMcuPopup(detail) {
     confirmText: 'Show wiring guide',
     cancelText: 'Close',
     html: 'The ST-Link is connected, but no MCU answered over SWD. Check the <strong>SWDIO, SWCLK, GND and 3V3</strong> wiring to the sonde\'s XDATA pads and that the <strong>sonde is powered on</strong>.'
-        + (detail ? '<br><span style="opacity:.75;font-size:.85em">' + detail + '</span>' : ''),
+        + (detail ? '<br><span style="opacity:.75;font-size:.85em">' + esc(detail) + '</span>' : ''),
     onConfirm: () => {
       const d = document.querySelector('.flash-card .flash-details');
       if (d) { d.setAttribute('open', ''); d.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
@@ -5626,7 +5684,7 @@ function stlinkStillLockedPopup(detail) {
     confirmText: 'Show flashing guide',
     cancelText: 'Close',
     html: 'The sonde answered over SWD, but its read-out or write protection could not be cleared, so the firmware was <strong>not</strong> written. Nothing is broken: the sonde is in exactly the state it was before. Power-cycle it (remove and reinsert the batteries), leave the ST-Link connected, and try again. If it keeps failing, clear the protection once with STM32CubeProgrammer and then this button will work.'
-        + (detail ? '<br><span style="opacity:.75;font-size:.85em">' + detail + '</span>' : ''),
+        + (detail ? '<br><span style="opacity:.75;font-size:.85em">' + esc(detail) + '</span>' : ''),
     onConfirm: () => {
       const d = document.querySelector('.flash-card .flash-details');
       if (d) { d.setAttribute('open', ''); d.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
@@ -5913,9 +5971,10 @@ document.addEventListener('DOMContentLoaded', () => {
   pollQueue();
   setInterval(pollQueue, 3000);
 });
+wireUiEvents();
 </script>
 <!-- WebUSB / ST-Link browser flasher (ES module; sets window.nfwFlash). Loaded last so
      the classic UI script above is already defined. Failing to load never breaks the app. -->
-<script type="module" src="flasher.js"></script>
+<script nonce="__CSP_NONCE__" type="module" src="flasher.js"></script>
 </body>
 </html>

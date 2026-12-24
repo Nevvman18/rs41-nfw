@@ -5,8 +5,19 @@ RUN apt-get update && apt-get install -y \
     python3 python3-pip curl wget git unzip ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# arduino-cli binary (this step needs root to write into /usr/local/bin)
-RUN curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | BINDIR=/usr/local/bin sh
+# arduino-cli binary (this step needs root to write into /usr/local/bin). Pinned and checked
+# against the published SHA-256; to update, change the version and both sums together, from
+# https://github.com/arduino/arduino-cli/releases/download/v<version>/<version>-checksums.txt
+ARG ARDUINO_CLI_VERSION=1.6.1
+RUN case "$(dpkg --print-architecture)" in \
+      amd64) arch=64bit; sum=dfc19ec8da960ac5ab8b527a8964ce1ba9252b29bf025971c496efc3294f24c4 ;; \
+      arm64) arch=ARM64; sum=99d1399218d0ff6979356c922a90758829537ca69835dc0cd85244cf6bb985c6 ;; \
+      *) echo "unsupported architecture" >&2; exit 1 ;; \
+    esac && \
+    f="arduino-cli_${ARDUINO_CLI_VERSION}_Linux_${arch}.tar.gz" && \
+    curl -fsSL -o "/tmp/$f" "https://github.com/arduino/arduino-cli/releases/download/v${ARDUINO_CLI_VERSION}/$f" && \
+    echo "$sum  /tmp/$f" | sha256sum -c - && \
+    tar -xzf "/tmp/$f" -C /usr/local/bin arduino-cli && rm "/tmp/$f"
 
 # Non-root build user. uid 1000 matches the host user so the bind-mounted ./logs
 # stays writable, and a compromised container never has root inside it.

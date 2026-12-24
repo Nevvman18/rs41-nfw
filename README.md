@@ -140,6 +140,34 @@ If you don't know how to connect the sonde to your computer via serial adapter, 
 * **Sensors and charts** - inline charts for the sensor and heater values, a pressure readout, and a GPS with stats and live position pin.
 
 
+### Self-hosting
+You don't need this to use NFW, the public instance at [nfw.flada.ovh](https://nfw.flada.ovh) does everything. To run your own copy you need Docker with the compose plugin and a few GB of free disk space (the image contains the whole STM32 toolchain):
+
+```sh
+cd rs41-nfw_souding-software
+mkdir -p workspace logs          # must be writable by uid 1000
+docker compose up -d --build     # http://localhost:5005
+```
+
+Then open the page and press **Fetch latest from GitHub** once. After every update of the repository run `docker compose up -d --build` again. Everything the page needs, except map tiles and fonts, is served by the container.
+
+Settings (the `environment` section of `docker-compose.yml`):
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `ALLOW_ZIP_UPLOAD` | `0` | Lets visitors build firmware from their own zip, which means **running their code on your server**. Keep it at `0` on anything reachable from the internet. |
+| `LOG_RETENTION_DAYS` | `0` | Deletes build folders in `logs/` older than this many days, `0` keeps them forever. The calibration archive in `logs/subframes/` is never deleted. |
+| `ANALYTICS_HEAD` | empty | HTML snippet (for example an Umami `<script>` tag) added to the page. Hosts named in it are allowed by the Content-Security-Policy automatically. |
+| `CSP_CONNECT_EXTRA` | empty | More hosts the analytics script may report to, space separated, for example `https://collect.example.com`. |
+
+Good to know when exposing it:
+* Put it behind an HTTPS reverse proxy: WebUSB and Web Serial only work on `https://` or `localhost`. Make sure port `5005` itself is not reachable from outside.
+* The Content-Security-Policy allows only the page's own scripts and Cloudflare (bot detection and Web Analytics). Cloudflare **Rocket Loader** is not covered, leave it off.
+* Every build starts from a clean `CONFIG.h`, so settings never carry over between visitors. A build is reachable only through its random id, and the server remembers the last 200 builds until it restarts.
+
+### Changing the page
+After using a Tailwind class for the first time in `static/index.html`, run `tools/build-css.sh` (needs Node.js). Inline handlers such as `onclick="..."` are blocked by the Content-Security-Policy, use `data-on-click="fn('arg')"` instead (see *Event wiring* in `index.html`).
+
 ## Installation guide
 **The simplest path is the [NFW Sounding Software](#rs41-nfw-sounding-software) ([nfw.flada.ovh](https://nfw.flada.ovh)): configure and compile in the browser, then flash.** No more hard compilation guides.
 However, if you prefer to do everything by hand, read the documentation in the following header order:
@@ -165,6 +193,9 @@ See: [hw/README.md](./hw/README.md)
 
 
 ## Firmware changelog
+* **Unreleased** - security and robustness.
+  * **Sounding Software.** Calibration data from SondeHub is validated on the server and shown as plain text (it could carry HTML that ran in the browser). Settings of one build no longer leak into the next one. Firmware can't be replaced while a build is running. Build ids are long and random, one rating per build, limits on request sizes, queue use and memory, optional log retention. Leaflet and Tailwind are served locally, with a Content-Security-Policy on top. Pinned dependencies and `arduino-cli`. New [self-hosting](#self-hosting) docs.
+  * **Firmware.** Fixed a one-byte stack overflow in every RTTY / Morse telemetry frame (time string), and buffers that long callsigns and comments (Ground Station frame) or out-of-range values could overrun. The build is also about 2.8 KB smaller (RSM4x2 default config: 97% -> 92% of flash).
 * `v77` - GPS-disabled fixes and a power-draw estimator in the Firmware Builder.
   * **GPS disabled no longer enters radio-quiet mode.** With the GNSS set to disabled (mode 0) the satellite count is always 0, which tricked the radio-quiet acquisition helper into thinking it was waiting for a fix - so the sonde went silent for the whole quiet window and held the status LED orange, for a receiver that was intentionally off. Quiet mode is now skipped entirely when the GNSS is disabled.
   * **Status LED goes green when GPS is disabled.** As a direct result of the above, with the GNSS off and no faults detected the LED now shows green (all-OK) instead of being stuck orange (as if searching for a fix).

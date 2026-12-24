@@ -10,6 +10,8 @@ services:
     environment:
       - ALLOW_ZIP_UPLOAD=0
       - ANALYTICS_HEAD=
+      - CSP_CONNECT_EXTRA=              # extra origins the analytics script may report to, if any
+      - LOG_RETENTION_DAYS=0            # delete build folders older than N days, 0 = keep everything
     restart: unless-stopped
 
     # ----- hardening (safe to expose behind a reverse proxy) -----
