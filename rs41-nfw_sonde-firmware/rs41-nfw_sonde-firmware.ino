@@ -51,6 +51,7 @@ Author of RS41-NFW
 //#include "horus_l2.cpp"
 #include <SPI.h>
 #include "gps.h"
+#include "atmosphere.h"
 #include "HorusBinaryV3.h"
 
 UbxGnss gps;
@@ -94,6 +95,25 @@ NfwTxScratch g_txScratch;
  */
 #include "CONFIG.h"
 
+// Number to text, rounded to the given number of decimals (at most 6). String(float) and
+// dtostrf() do the same with the double-precision library, which takes 2 KB of flash on the F100.
+// buf: at least 20 characters. Returns buf.
+static char* floatToText(char* buf, float v, uint8_t decimals) {
+  const char* sign = v < 0 ? "-" : "";
+  v = fabsf(v);
+  if (!(v < 4.29e9f)) v = 0;                                      // not a number, or too big for the integer
+  uint32_t scale = 1;
+  for (uint8_t i = 0; i < decimals; i++) scale *= 10;
+  uint32_t whole = (uint32_t)v;
+  uint32_t rest  = (uint32_t)((v - (float)whole) * scale + 0.5f);   // the subtraction is exact
+  if (rest >= scale) { rest -= scale; whole++; }
+  if (decimals) sprintf(buf, "%s%lu.%0*lu", sign, (unsigned long)whole, (int)decimals, (unsigned long)rest);
+  else          sprintf(buf, "%s%lu", sign, (unsigned long)whole);
+  return buf;
+}
+
+static inline int32_t roundToInt(float v) { return (int32_t)(v + (v < 0 ? -0.5f : 0.5f)); }
+
 //==== Firmware-internal definitions:
 #ifdef RSM4x4
 bool rsm4x2 = false;
@@ -128,7 +148,7 @@ bool heaterPinControlAvail = true;
 #define GPS_RESET_PIN PB9
 #define CS_SPI PB2
 
-#define SI4032_CLOCK 26.0
+#define SI4032_CLOCK 26.0f
 
 #define aprsSpaceTime 201
 #define aprsMarkTime 400
@@ -173,7 +193,7 @@ bool heaterPinControlAvail = false;
 #define GPS_RESET_PIN PA15
 #define CS_SPI PB2
 
-#define SI4032_CLOCK 26.0
+#define SI4032_CLOCK 26.0f
 
 #define aprsSpaceTime 190
 #define aprsMarkTime 394
@@ -255,7 +275,7 @@ unsigned long landingTimeMillis = 0;
 bool cancelGpsImprovement = false;
 bool gpsJamWarning = false;
 int8_t currentRadioPwrSetting = 0;
-int8_t currentM10IntelligentMode = 1;  // RSM4x4/4x5 M10 intelligent tier (sent as Horus "gpspwr", mode 3): 1 weak fix (<=10 sats) continuous, 2 moderate (11-15) cyclic/continuous, 3 strong (>=15) cyclic power-save
+int8_t currentM10IntelligentMode = 1;  // RSM4x4/4x5 M10 intelligent tier (sent as Horus "gpspwr", GNSS mode 2): 1 weak fix (<=10 sats) continuous, 2 moderate (11-15) cyclic/continuous, 3 strong (>=16) cyclic power-save
 int8_t gpsStatus = 1;  // value sent as Horus V3 extra-sensor "gpspwr": = currentM10IntelligentMode on RSM4x4/4x5, = currentGPSPowerMode on RSM4x2/4x1
 
 uint16_t maxAlt = 0;
@@ -305,9 +325,15 @@ float refCapHighFrequency;
 float refCapLowFrequency;
 float humidityCapacitance;
 float maxHumidityCapacitance;
-uint16_t humidityValue;
+float humidityValue;             // %RH, 0-100
+float humidityRawValue;          // factory calibration: %RH without the lag correction and limits, above 100 means a wet sensor
+float humidityAtSensor;          // %RH at the temperature of the heated humidity sensor (factory calibration)
+float solarCorrection = 0;       // K, already subtracted from mainTemperatureValue
 float pressureValue;
+bool pressureStarted = false;          // pressureValue holds a real value to continue from
 float tempSensorBoomCalibrationFactor = 0;
+uint32_t boomBlindMs = 0;              // time millis() missed while the boom was measured with interrupts off
+static inline uint32_t realMillis() { return millis() + boomBlindMs; }   // a clock without those gaps
 bool sensorBoomMainTempError = false;
 bool sensorBoomHumidityModuleError = false;
 bool sensorBoomFault = false;
@@ -331,7 +357,7 @@ unsigned int aprsPacketNum = 0;
 // Managed by schedulerInit() / schedulerLoop(). Do not access directly from other code.
 
 unsigned long sch_sysMs    = 0;   // UTC time-of-day in ms (GPS-synced when available)
-unsigned long sch_lastMillis = 0; // Previous millis() snapshot used for time tracking
+uint32_t      sch_lastMillis = 0; // Previous realMillis() snapshot used for time tracking
 bool          sch_gpsSynced  = false; // True when GPS time is valid and locked
 bool          sch_everSeeded = false; // True once the clock has been seeded from GPS at least once (stays set across GPS losses)
 
@@ -537,8 +563,9 @@ uint32_t fsk4_tones[4];
 uint32_t fsk4_tonesHz[4];
 
 //===== Morse mode definitions
-// Morse code mapping for letters A-Z, digits 0-9, and space
-const char* MorseTable[37] = {
+// Morse code mapping for letters A-Z, digits 0-9 and the characters of morseSigns, in their order
+const char morseSigns[] = "-./=?";
+const char* MorseTable[41] = {
   ".-",     // A
   "-...",   // B
   "-.-.",   // C
@@ -575,48 +602,19 @@ const char* MorseTable[37] = {
   "--...",  // 7
   "---..",  // 8
   "----.",  // 9
-  " "       // Space (7 dot lengths)
+  "-....-", // -
+  ".-.-.-", // .
+  "-..-.",  // /
+  "-...-",  // =
+  "..--.."  // ?
 };
 
 char RPM411SerialNumber[9];
-
-//1 byte uint8_t-stored configuration frame for rpm411 (captured by nevvman's logic analyzer)
-const uint8_t RPM411InitFrame[21][7] = {
-  {0x03, 0x02, 0x1E, 0x00, 0x00, 0x51, 0x00},
-  {0x03, 0x02, 0x28, 0x00, 0x33, 0xFE, 0x00},
-  {0x03, 0x02, 0x0A, 0x00, 0xB7, 0x9E, 0x00},
-  {0x03, 0x02, 0x64, 0x00, 0x92, 0xB6, 0x00},
-  {0x03, 0x02, 0x6E, 0x00, 0x59, 0x59, 0x00},
-  {0x03, 0x02, 0x78, 0x00, 0x8c, 0xF0, 0x00},
-  {0x03, 0x02, 0x82, 0x00, 0x86, 0x0C, 0x00},
-  {0x03, 0x02, 0x8C, 0x00, 0x89, 0x2F, 0x00},
-  {0x03, 0x02, 0x96, 0x00, 0x31, 0xC3, 0x00},
-  {0x03, 0x02, 0xA0, 0x00, 0x02, 0x6C, 0x00},
-  {0x03, 0x02, 0xAA, 0x00, 0xC9, 0x83, 0x00},
-  {0x03, 0x02, 0xB4, 0x00, 0xB5, 0xA3, 0x00},
-  {0x03, 0x02, 0xBE, 0x00, 0x7E, 0x4C, 0x00},
-  {0x03, 0x02, 0xC8, 0x00, 0x81, 0xEE, 0x00},
-  {0x03, 0x02, 0xD2, 0x00, 0x39, 0x02, 0x00},
-  {0x03, 0x02, 0xDC, 0x00, 0x36, 0x21, 0x00},
-  {0x03, 0x02, 0xE6, 0x00, 0x68, 0xCB, 0x00},
-  {0x03, 0x02, 0xF0, 0x00, 0xBD, 0x62, 0x00},
-  {0x03, 0x02, 0xFA, 0x00, 0x76, 0x8D, 0x00},
-  {0x03, 0x02, 0x04, 0x01, 0x99, 0xAD, 0x00},
-  {0x03, 0x02, 0x0E, 0x01, 0x52, 0x42, 0x00}
-};
-
-const uint8_t RPM411PreReadoutFrame[] = {0x01,0x00,0x3E,0x2E,0x00};
-const uint8_t RPM411TriggerReadoutFrame[] = {0x02,0x00,0x6D,0x7B,0x00};
-
-//lets hope it wont run out of RAM
-uint8_t RPM411ConfigData[21][33];
-
 bool rpm411Error = false;
-bool lastRpm411ErrorState = false;  // tracks previous RPM411 state so the status is logged only on change (avoids [info] spam)
-float rpm411Pressure = 0.0;
+bool rpm411FrameValid = false;      // the last readout passed its checksum and holds sane values
+bool rpm411ExternalClock = false;   // the module is clocked from the external oscillator (else from the RC one)
+float rpm411Pressure = 0.0;         // as sent by the module, before the ground-check factor and the filter
 float rpm411InternalTemperature = 0.0;
-bool rpm411FrameValid = false;      // did the last readout decode into physically sane temperature+pressure (see RPM411ParseReadings)
-uint8_t RPM411ReadingsData[33];
 
 //===== Radio config functions
 
@@ -726,7 +724,7 @@ void setRadioFrequency(const float frequency_mhz) {  // Si4032 PLL setup per the
 
   uint8_t fb = (uint8_t)((((uint8_t)((frequency_mhz * (30.0f / SI4032_CLOCK)) / 10) - 24) - (24 * hbsel)) / (1 + hbsel));
   uint8_t gen_div = 3;  // constant - not possible to change!
-  uint16_t fc = (uint16_t)(((frequency_mhz / ((SI4032_CLOCK / gen_div) * (hbsel + 1))) - fb - 24) * 64000);
+  uint16_t fc = (uint16_t)(((frequency_mhz / ((SI4032_CLOCK / gen_div) * (hbsel + 1))) - fb - 24) * 64000 + 0.5f);   // to the nearest step (271 Hz)
   writeRegister(0x75, (uint8_t)(0b01000000 | (fb & 0b11111) | ((hbsel & 0b1) << 5)));
   writeRegister(0x76, (uint8_t)(((uint16_t)fc >> 8U) & 0xffU));
   writeRegister(0x77, (uint8_t)((uint16_t)fc & 0xff));
@@ -810,8 +808,7 @@ void rttySendCharacter(char character) {
     rttySendBit((encoding >> i) & 0x01);
   }
 
-  // Send stop bits (1.5 stop bits)
-  rttySendStopBits();  // stop bit
+  rttySendStopBits();
 }
 
 //morse
@@ -840,18 +837,20 @@ void transmitMorseChar(const char* morseChar, int unitTime) {
 void transmitMorseString(const char* str, int unitTime) {
   while (*str) {
     char c = *str++;
+    if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
 
-    // Handle letters (A-Z) and digits (0-9)
-    if (c >= 'A' && c <= 'Z') {
-      transmitMorseChar(MorseTable[c - 'A'], unitTime);
-    } else if (c >= '0' && c <= '9') {
-      transmitMorseChar(MorseTable[c - '0' + 26], unitTime);
-    } else if (c == ' ') {
-      // Word space: 7 unit times off
-      delay(7 * unitTime);
+    const char* sign = strchr(morseSigns, c);
+    int code = -1;
+    if (c >= 'A' && c <= 'Z') code = c - 'A';
+    else if (c >= '0' && c <= '9') code = c - '0' + 26;
+    else if (sign) code = sign - morseSigns + 36;
+
+    if (code >= 0) {
+      transmitMorseChar(MorseTable[code], unitTime);   // ends with 1 unit off
+      delay(2 * unitTime);   // space between characters: 3 units
+    } else {
+      delay(4 * unitTime);   // space between words: 7 units. A comma, a colon etc. is a pause, too
     }
-    // Space between characters: 3 unit times off
-    delay(3 * unitTime);
   }
 }
 
@@ -912,51 +911,21 @@ size_t fsk4_write(char* buff, size_t len) {
 }
 
 //===== Radio payload creation
+// UKHAS format: $$$$CALLSIGN,counter,HH:MM:SS,latitude,longitude,altitude,satellites,battery (V),temperature*CRC16
 String createRttyMorsePayload() {
+  char line[200], latitude[20], longitude[20], battery[20];
+  const int temperature = (sensorBoomFault || !sensorBoomEnable) ? (int)readAvgIntTemp() : (int)roundToInt(mainTemperatureValue);
+
   rttyFrameCounter++;
-  // Start with the payload string
-  String payload, payloada;
+  snprintf(line, sizeof(line) - 8, "$$$$%s,%u,%02d:%02d:%02d,%s,%s,%d,%d,%s,%d", CALLSIGN, rttyFrameCounter, gpsHours, gpsMinutes, gpsSeconds,
+           floatToText(latitude, gpsLat, 5), floatToText(longitude, gpsLong, 5), (int)gpsAlt, gpsSats, floatToText(battery, readBatteryVoltage(), 2), temperature);
 
-  // Convert gpsTime (long unsigned int) to String and format as HH:MM:SS
-  char formattedTime[12];   // up to "255:255:255" + terminator, the fields are uint8_t
-  String formattedTimeStr = "";
-  int timelen = sprintf(formattedTime, "%02d:%02d:%02d", gpsHours, gpsMinutes, gpsSeconds);
-  for (int i = 0; i < timelen; i++) formattedTimeStr += formattedTime[i];
-  // Format latitude and longitude to 5 decimal places
-  String formattedLat = String(gpsLat, 5);
-  String formattedLong = String(gpsLong, 5);
+  char* payload = line + 4;   // the checksum covers what follows the dollar signs
+  for (char* c = payload; *c; c++) if (*c >= 'a' && *c <= 'z') *c -= 'a' - 'A';
+  const unsigned int length = strlen(payload);
+  sprintf(payload + length, "*%04X\n", rttyCrc16Checksum((unsigned char*)payload, length));
 
-  int rttyTemperature;
-
-  if (sensorBoomFault || !sensorBoomEnable) {
-    rttyTemperature = static_cast<int>(readAvgIntTemp());
-  } else {
-    rttyTemperature = static_cast<int>(mainTemperatureValue);
-  }
-
-  char formattedTemp[12];   // any int + terminator
-  int lentemp = sprintf(formattedTemp, "%d", rttyTemperature);
-  String formattedTempStr;
-  for (int i = 0; i < lentemp; i++) {
-    formattedTempStr += formattedTemp[i];
-  }
-
-  int intAlt = (unsigned int)gpsAlt;
-
-  // Build the payload following the UKHAS format
-  payload = String(CALLSIGN) + "," + String(rttyFrameCounter) + "," + formattedTimeStr + "," + formattedLat + "," + formattedLong + "," + String(intAlt) + "," + String(gpsSats) + "," + String(readBatteryVoltage(), 2) + "," + formattedTempStr;
-
-  payload.toUpperCase();
-
-  // Calculate CRC16 checksum
-  unsigned int crcValue = rttyCrc16Checksum((unsigned char*)payload.c_str(), payload.length());
-  char crcBuffer[5];
-  snprintf(crcBuffer, sizeof(crcBuffer), "%04X", crcValue);
-
-  // Append the CRC16 checksum
-  payloada = "$$$$" + payload + "*" + String(crcBuffer) + "\n";
-
-  return payloada;
+  return String(line);
 }
 
 // Horus V3 mode - protocol and code provided by Mark VK5QI - big thanks for awesome work on code and the protocol!!!
@@ -983,10 +952,12 @@ int buildHorusV3Packet(char* uncoded_buffer){
   const uint8_t  asn_sats      = constrain(gpsSats,                                  0,      31);
   const int32_t  asn_alt       = constrain((int32_t)gpsAlt,                      -1000,   50000);
   const uint16_t asn_speed     = constrain((int32_t)gpsSpeedKph,                     0,     512);
-  const uint16_t asn_pressure  = constrain((int32_t)(pressureValue*10),              0,   12000);
-  const int16_t  asn_tempExt   = constrain((int32_t)(mainTemperatureValue*10),    -1023,    1023);
-  const int16_t  asn_tempCust1 = constrain((int32_t)(extHeaterTemperatureValue*10), -1023,  1023);
-  const uint8_t  asn_humidity  = constrain((int32_t)humidityValue,                   0,     100);
+  const uint16_t asn_pressure  = constrain(roundToInt(pressureValue*10),              0,   12000);
+  const int16_t  asn_tempExt   = constrain(roundToInt(mainTemperatureValue*10),    -1023,    1023);
+  const int16_t  asn_tempCust1 = constrain(roundToInt(extHeaterTemperatureValue*10), -1023,  1023);
+  const uint8_t  asn_humidity  = constrain(roundToInt(humidityValue),                   0,     100);
+  const int16_t  asn_tempInt   = constrain((int32_t)(readAvgIntTemp()*10),          -1023,    1023);
+  const int16_t  asn_ascent    = constrain((int32_t)(vVCalc*100),                  -32767,   32767);
 
   horusTelemetry& asnMessage = g_txScratch.horusMsg;   // shared off-stack instance (see g_txScratch)
   new (&asnMessage) horusTelemetry{
@@ -1009,10 +980,10 @@ int buildHorusV3Packet(char* uncoded_buffer){
         },
         .velocityHorizontalKilometersPerHour = asn_speed,
         .gnssSatellitesVisible = asn_sats,
-        .ascentRateCentimetersPerSecond = vVCalc * 100,
+        .ascentRateCentimetersPerSecond = asn_ascent,
         .pressurehPa_x10 = asn_pressure,
         .temperatureCelsius_x10 = {
-            .internal = readAvgIntTemp()*10,
+            .internal = asn_tempInt,
             .external = asn_tempExt,
             .custom1 = asn_tempCust1,
             .custom2 = 0,
@@ -1062,7 +1033,7 @@ int buildHorusV3Packet(char* uncoded_buffer){
 
     // Drop the pressure field entirely when pressure is off, rather than sending a present
     // field reading 0.0 hPa (which a receiver cannot tell from a real sea-level-ish reading).
-    // Only mode 0 is "off": mode 2 is the ISA model, which is genuine data from GPS altitude.
+    // Only mode 0 is "off": the pressure of mode 2 is computed from the GPS altitude, so it is data too.
     if (pressureMode == 0) {
       asnMessage.exist.pressurehPa_x10 = false;
     }
@@ -1167,11 +1138,12 @@ int buildHorusV3PacketDataRecorder(char* uncoded_buffer, uint8_t page){
   const uint8_t  dr_sats      = constrain(gpsSats,                                  0,     31);
   const int32_t  dr_alt       = constrain((int32_t)gpsAlt,                      -1000,  50000);
   const uint16_t dr_speed     = constrain((int32_t)gpsSpeedKph,                     0,    512);
-  const uint16_t dr_pressure  = constrain((int32_t)(pressureValue*10),              0,  12000);
+  const uint16_t dr_pressure  = constrain(roundToInt(pressureValue*10),              0,  12000);
   const int16_t  dr_tempInt   = constrain((int32_t)(readAvgIntTemp()*10),        -1023,   1023);
-  const int16_t  dr_tempExt   = constrain((int32_t)(mainTemperatureValue*10),    -1023,   1023);
-  const int16_t  dr_tempCust1 = constrain((int32_t)(extHeaterTemperatureValue*10), -1023, 1023);
-  const uint8_t  dr_humidity  = constrain((int32_t)humidityValue,                   0,    100);
+  const int16_t  dr_tempExt   = constrain(roundToInt(mainTemperatureValue*10),    -1023,   1023);
+  const int16_t  dr_tempCust1 = constrain(roundToInt(extHeaterTemperatureValue*10), -1023, 1023);
+  const uint8_t  dr_humidity  = constrain(roundToInt(humidityValue),                   0,    100);
+  const int16_t  dr_ascent    = constrain((int32_t)(vVCalc*100),                  -32767,  32767);
 
   horusTelemetry& asnMessage = g_txScratch.horusMsg;   // shared off-stack instance (see g_txScratch)
   new (&asnMessage) horusTelemetry{
@@ -1193,7 +1165,7 @@ int buildHorusV3PacketDataRecorder(char* uncoded_buffer, uint8_t page){
           const int ubxErrs = (int)gpsCfgNakCount;
           return { .nCount = 4, .arr = {
             { .name = "gpspwr", .values = { .kind = horusInt_PRESENT, .u = { .horusInt = { .nCount = 1, .arr = { (int)gpsStatus        } } } }, .exist = { .name = true, .values = true } },
-            { .name = "pdop",   .values = { .kind = horusInt_PRESENT, .u = { .horusInt = { .nCount = 1, .arr = { (int)gpsHdop          } } } }, .exist = { .name = true, .values = true } },
+            { .name = "pdop",   .values = { .kind = horusInt_PRESENT, .u = { .horusInt = { .nCount = 1, .arr = { (int)roundToInt(gpsHdop) } } } }, .exist = { .name = true, .values = true } },
             { .name = "resets", .values = { .kind = horusInt_PRESENT, .u = { .horusInt = { .nCount = 1, .arr = { (int)gpsResetCounter  } } } }, .exist = { .name = true, .values = true } },
             { .name = "ubxerrs",.values = { .kind = horusInt_PRESENT, .u = { .horusInt = { .nCount = 1, .arr = { ubxErrs              } } } }, .exist = { .name = true, .values = true } },
           }};
@@ -1249,7 +1221,7 @@ int buildHorusV3PacketDataRecorder(char* uncoded_buffer, uint8_t page){
 
       .velocityHorizontalKilometersPerHour = dr_speed,
       .gnssSatellitesVisible = dr_sats,
-      .ascentRateCentimetersPerSecond = vVCalc * 100,
+      .ascentRateCentimetersPerSecond = dr_ascent,
       .pressurehPa_x10 = dr_pressure,
 
       .temperatureCelsius_x10 = {
@@ -1398,9 +1370,9 @@ int build_horus_binary_packet_v2(char* buffer) {
   BinaryPacketV2.Temp = readAvgIntTemp();
 
   BinaryPacketV2.dummy1 = vVCalc * 100;
-  BinaryPacketV2.dummy2 = mainTemperatureValue * 10;
-  BinaryPacketV2.dummy3 = humidityValue;
-  BinaryPacketV2.dummy4 = pressureValue * 10;
+  BinaryPacketV2.dummy2 = roundToInt(mainTemperatureValue * 10);
+  BinaryPacketV2.dummy3 = roundToInt(humidityValue);
+  BinaryPacketV2.dummy4 = roundToInt(pressureValue * 10);
   BinaryPacketV2.dummy5 = 0;
 
   BinaryPacketV2.Checksum = (uint16_t)crc16((unsigned char*)&BinaryPacketV2, sizeof(BinaryPacketV2) - 2);
@@ -1435,21 +1407,7 @@ unsigned int crc16(unsigned char* string, unsigned int len) {
 }
 
 uint16_t rttyCrc16Checksum(unsigned char* string, unsigned int len) {
-  uint16_t crc = 0xffff;
-  char i;
-  unsigned int j = 0;
-  while (j < len) {
-    //  while (*(string) != 0) {
-    crc = crc ^ (*(string++) << 8);
-    for (i = 0; i < 8; i++) {
-      if (crc & 0x8000)
-        crc = (uint16_t)((crc << 1) ^ 0x1021);
-      else
-        crc <<= 1;
-    }
-    j += 1;
-  }
-  return crc;
+  return crc16(string, len);
 }
 
 void PrintHex(char* data, uint8_t length, char* tmp) {
@@ -1604,23 +1562,16 @@ void deviceStatusHandler() {
     ok = true;
   }
 
-  if (ledStatusEnable) {
-    if (gpsAlt > ledAutoDisableHeight) {
-      ledsEnable = false;
+  ledsEnable = ledStatusEnable && (ledAutoDisableHeight == 0 || gpsAlt <= ledAutoDisableHeight);
+  if (ledsEnable) {
+    bool noGpsFix = (gpsOperationMode != 0 && gpsSats < 5);
+
+    if (err) {
+      redLed();
+    } else if (noGpsFix) {
+      orangeLed();
     } else {
-      ledsEnable = true;
-    }
-
-    if (ledsEnable) {
-      bool noGpsFix = (gpsOperationMode != 0 && gpsSats < 5);
-
-      if (err) {
-        redLed();
-      } else if (noGpsFix) {
-        orangeLed();
-      } else {
-        greenLed();
-      }
+      greenLed();
     }
   } else {
     bothLedOff();
@@ -1657,13 +1608,13 @@ float readThermistorTemp() {
 
   // Convert ADC value to voltage
   if (rsm4x4) {
-    voltage = adcValue * (3.0 / 4095);  // 3.0V reference, 12-bit ADC
+    voltage = adcValue * (3.0f / 4095);  // 3.0V reference, 12-bit ADC
   } else {
-    voltage = adcValue * (3.0 / 1023);  //10bit adc
+    voltage = adcValue * (3.0f / 1023);  //10bit adc
   }
 
   // Convert voltage to thermistor resistance
-  float resistance = (3.0 / voltage - 1) * THERMISTOR_R25;
+  float resistance = (3.0f / voltage - 1) * THERMISTOR_R25;
 
   // Convert resistance to temperature using the Beta equation
   // Note: The Beta equation is T = 1 / ( (1 / T0) + (1 / B) * ln(R/R0) ) - 273.15
@@ -2149,8 +2100,10 @@ void GPSManagement() {
 
 // oif411
 
+// Pump efficiency correction against pressure [hPa] for the SPC ECC-6A with 3.0 cm3 of cathode
+// solution: Komhyr 1986, recommended by WMO/ASOPOS 2.0 (values: Vaisala M211486EN).
 static const float OIF411_CEF_P[]  = {2.0f,   3.0f,   5.0f,  10.0f,  20.0f,  30.0f,  50.0f, 100.0f, 200.0f, 300.0f, 500.0f, 1000.0f};
-static const float OIF411_CEF_V[]  = {1.1655f, 1.1275f, 1.0895f, 1.0545f, 1.0325f, 1.0230f, 1.0150f, 1.0105f, 1.0075f, 1.0055f, 1.0030f, 1.0000f};
+static const float OIF411_CEF_V[]  = {1.171f, 1.131f, 1.092f, 1.055f, 1.032f, 1.022f, 1.015f, 1.011f, 1.008f, 1.006f, 1.004f, 1.000f};
 static const uint8_t OIF411_CEF_N  = 12;
 
 float ozoneCef(float p_hPa) {
@@ -2311,6 +2264,14 @@ void gpsCommitReadings() {
   gpsHdop = gps.hdop.hdop();        // NAV-PVT/NAV-SOL pDOP (see CONFIG note)
 
   verticalVelocityCalculationHandler();
+}
+
+// A transmission blocks for seconds, during which the GPS UART fills with a backlog of
+// solutions. Read in order, they would be taken for current although they are seconds old:
+// wrong clock, position and altitude. Discard them, so the next read gets a current fix.
+void gpsDropBacklog() {
+  while (gpsSerial.available()) gpsSerial.read();
+  gps.resetParse();
 }
 
 // [RS41-NFW-SA] Source-Available Module - NOT under GPL-3.0. See LICENSING.md and LICENSE.source-available.
@@ -2481,7 +2442,7 @@ void gpsHandler() {
     // GPS integrity warning: the receiver's spoofing flag (UBX-NAV-STATUS), with the
     // in-flight DOP / vertical-speed heuristic as a fallback.
     bool ubxSpoof     = (gps.spoofState  >= 2);    // 2 = spoofing indicated, 3 = multiple
-    bool heuristicJam = beganFlying && (gpsHdop > 15 || fabs(vVCalc) > 300);
+    bool heuristicJam = beganFlying && (gpsHdop > 15 || fabsf(vVCalc) > 300);
     if (ubxSpoof || heuristicJam) {
       gpsJamWarning = true;
 
@@ -2762,7 +2723,8 @@ float getSensorBoomFreq(int sensorNum) {
   static uint32_t original_uart_cr1;
 
   const uint32_t targetSamples = 2400; // Samples count
-  const uint32_t CYCLE_TIMEOUT = 1000000; 
+  const uint32_t CYCLE_TIMEOUT = 10;   // ms without an edge mean a broken connection, a period takes 10-30 us
+  uint32_t blindTicks = 0;             // milliseconds that pass with interrupts off
   
   totalTicks = 0;
   freq = 0.0f;
@@ -2802,12 +2764,16 @@ float getSensorBoomFreq(int sensorNum) {
 #endif
 
   __disable_irq();
+  (void)SysTick->CTRL;                  // clears the flag of an earlier millisecond
 
-  // Wait for FIRST edge
+  // Wait for FIRST edge. With interrupts off millis() stands still, but SysTick flags every millisecond.
   TIM2->SR = ~TIM_SR_CC2IF;
   timeoutCounter = 0;
   while (!(TIM2->SR & TIM_SR_CC2IF)) {
-    if (++timeoutCounter > CYCLE_TIMEOUT) goto capture_error;
+    if (SysTick->CTRL & SysTick_CTRL_COUNTFLAG_Msk) {
+      blindTicks++;
+      if (++timeoutCounter > CYCLE_TIMEOUT) goto capture_error;
+    }
   }
   firstEdge = TIM2->CCR2;
   prevCapture = firstEdge;
@@ -2816,7 +2782,10 @@ float getSensorBoomFreq(int sensorNum) {
   for (uint32_t i = 0; i < targetSamples; i++) {
     timeoutCounter = 0;
     while (!(TIM2->SR & TIM_SR_CC2IF)) {
-      if (++timeoutCounter > CYCLE_TIMEOUT) goto capture_error;
+      if (SysTick->CTRL & SysTick_CTRL_COUNTFLAG_Msk) {
+        blindTicks++;
+        if (++timeoutCounter > CYCLE_TIMEOUT) goto capture_error;
+      }
     }
     
     currentCapture = TIM2->CCR2;
@@ -2841,6 +2810,7 @@ capture_error:
   totalTicks = 0; 
 
 cleanup:
+  if (blindTicks > 0) boomBlindMs += blindTicks - 1;   // the last one was only delayed, millis() has it
 #if defined(RSM4x2)
   USART3->CR1 = original_uart_cr1;
   GPIOB->CRH = original_gpio_cfg; 
@@ -2855,13 +2825,34 @@ cleanup:
     // Timer clock is 2x PCLK if APB1 divider > 1
     if ((RCC->CFGR & RCC_CFGR_PPRE1) != RCC_CFGR_PPRE1_DIV1) timFreq *= 2;
     
-    freq = (float)((double)timFreq * (double)targetSamples / (double)totalTicks);
-    
+    freq = (float)timFreq * targetSamples / (float)totalTicks;
   } else {
     freq = 0.0f;
   }
 
   return freq;
+}
+
+// [RS41-NFW-SA] Source-Available Module - NOT under GPL-3.0. See LICENSING.md and LICENSE.source-available.
+// A channel of the sensor boom, safe from disturbed readings. A frequency within 1.2 K (0.5%) or
+// 4 %RH (0.1%) of the previous one is taken as it is. After a bigger step the channel is measured
+// again until two readings agree, or three lie on a line, as they do while the sensor is heated: a
+// real change is confirmed at once, an accident is left out. Six readings without such a match
+// mean a broken connection, reported like a missing sensor (0).
+float readSensorBoom(int sensorNum) {
+  static float previous[8] = {-1, -1, -1, -1, -1, -1, -1, -1};            // not measured yet
+  const float limit = sensorNum == 3 || sensorNum == 4 ? 0.005f : 0.001f; // temperature : humidity, references
+  float &last = previous[sensorNum];
+  float before = last, changeBefore = NAN;
+
+  for (uint8_t i = 0; i < 6; i++) {
+    const float freq = getSensorBoomFreq(sensorNum), change = freq - before;
+    if (fabsf(change) <= before * limit || fabsf(freq - last) <= last * limit
+        || (fabsf(change) < before * 0.05f && fabsf(change - changeBefore) <= before * limit)) return last = freq;
+    before = freq;
+    changeBefore = change;
+  }
+  return last = 0;
 }
 
 // Raw reference-resistor frequencies from the most recent calibrateTempSensorBoom()
@@ -2878,8 +2869,8 @@ float lastRefFreq1100 = 0;
    which has no double-precision FPU - the accuracy loss is far below the sensor's.
      f       - sensor frequency
      f1 / f2 - low / high reference frequencies
-   For temperatures f1 = getSensorBoomFreq(1) (750 Ohm), f2 = getSensorBoomFreq(2)
-   (1100 Ohm). For humidity f1 = getSensorBoomFreq(7) (0 pF), f2 = getSensorBoomFreq(6)
+   For temperatures f1 = readSensorBoom(1) (750 Ohm), f2 = readSensorBoom(2)
+   (1100 Ohm). For humidity f1 = readSensorBoom(7) (0 pF), f2 = readSensorBoom(6)
    (47 pF), T = main temperature. */
 // NFW's getSensorBoomFreq() returns a TRUE frequency (f = clk * samples / ticks),
 // which is proportional to 1/R (and 1/C). The rs1729 interpolation below
@@ -2922,24 +2913,44 @@ float factoryVaporSatP(float Tc) {
              - 1.4452093e-8f * T * T * T);
 }
 
-// Full Vaisala factory relative-humidity calculation Reproduces the matrixU 7x6 calibration surface in (capacitance, sensor temp).
-//   f, f1, f2 = humidity / 0pF-ref / 47pF-ref measurement frequencies
-//   Tair      = main air temperature (getFactoryTc)
-//   Tsensor   = RH-sensor (heater) temperature (getFactoryTH)
-// [RS41-NFW-SA] Source-Available Module - NOT under GPL-3.0. See LICENSING.md and LICENSE.source-available.
-float getFactoryRH(float fr, float fr1, float fr2, float Tair, float Tsensor) {
-  if (factoryCalibU0 == 0.0f) return -1.0f;
-  if (fr <= 0.0f || fr1 <= 0.0f || fr2 <= 0.0f) return -1.0f;
-  // Reciprocal: counts proportional to capacitance (see measFromFreq note above).
-  float f  = measFromFreq(fr), f1 = measFromFreq(fr1), f2 = measFromFreq(fr2);
-  float cfh = (f - f1) / (f2 - f1);
-  float cap = factoryRefCapLow + (factoryRefCapHigh - factoryRefCapLow) * cfh;
-  float Cp = ((float)cap / factoryCalibU0 - 1.0f) * factoryCalibU1;
+// Capacitance [pF] of the humidity sensor, from its frequency and those of the 0 pF and 47 pF
+// references. The period, not the frequency, is proportional to the capacitance. 0 on error.
+float getFactoryCapacitance(float fr, float fr1, float fr2) {
+  if (fr <= 0.0f || fr1 <= 0.0f || fr2 <= 0.0f || fr1 == fr2) return 0.0f;
+  float f = measFromFreq(fr), f1 = measFromFreq(fr1), f2 = measFromFreq(fr2);
+  return factoryRefCapLow + (factoryRefCapHigh - factoryRefCapLow) * (f - f1) / (f2 - f1);
+}
 
-  float Trh = ((float)Tsensor - 20.0f) / 180.0f;
+// Relative humidity [%] at the sensor's own temperature: the factory calibration surface
+// matrixU (7x6) over capacitance and sensor temperature [C], with the pressure correction.
+// Not limited to 0-100: slightly negative values show a zero error, high ones a wet sensor.
+// [RS41-NFW-SA] Source-Available Module - NOT under GPL-3.0. See LICENSING.md and LICENSE.source-available.
+float getFactoryRH(float capacitance, float Tsensor, float pressure) {
+  if (factoryCalibU0 == 0.0f) return 0.0f;                  // no calibration loaded
+  float Cp = (capacitance / factoryCalibU0 - 1.0f) * factoryCalibU1;
+
+  float Trh = (Tsensor - 20.0f) / 180.0f;
   float b[6];
   float bk = 1.0f;
   for (int k = 0; k < 6; k++) { b[k] = bk; bk *= Trh; }   // b[k] = Trh^k
+
+  // The capacitance also depends on the air pressure [hPa]
+  float bar = pressure / 1000.0f;
+  float cpj = 1.0f;                                        // Cp^j
+  float shift = 0.0f;
+  for (int j = 0; j < 3; j++) {
+    float hp = factoryCorHp[j];
+    float bp = hp * (bar / (1.0f + hp * bar) - cpj / (1.0f + hp));
+    float bt = 0.0f;
+    for (int k = 0; k < 4; k++) bt += factoryCorHt[4 * j + k] * b[k];
+    shift += bp * bt;
+    cpj *= Cp;
+  }
+  Cp -= shift;
+
+  // Outside this range the polynomial turns back: a soaked sensor would read dry, a broken one wet
+  float top = 1.1f + ((Tsensor < -55.0f) ? 0.025f * (Tsensor + 55.0f) : 0.0f);
+  Cp = constrain(Cp, -0.12f, top);
 
   float rh = 0.0f;
   float aj = 1.0f;                                          // aj = Cp^j
@@ -2949,32 +2960,81 @@ float getFactoryRH(float fr, float fr1, float fr2, float Tair, float Tsensor) {
     }
     aj *= Cp;
   }
-
-  if (Tair < -40.0f) rh += (Tair - (-40.0f)) / 12.0f;      // low-temperature correction
-  rh *= factoryVaporSatP(Tsensor) / factoryVaporSatP(Tair);
-
-  if (rh < 0.0f)   rh = 0.0f;
-  if (rh > 100.0f) rh = 100.0f;
   return rh;
 }
+
+// The humidity sensor is slow in the cold: water needs about 2 s at -20 C, 10 s at -40 C and
+// 45 s at -60 C (sensor temperature) to move into or out of its polymer. This computes where the
+// reading is heading from how fast it changes, after smoothing it over a third of that time.
+// The time constant is the maker's own, stored in every RS41; GRUAN measured nearly the same
+// (GRUAN-TD-8, eq. 4.23). In warm air the correction fades to nothing by itself.
+// [RS41-NFW-SA] Source-Available Module - NOT under GPL-3.0. See LICENSING.md and LICENSE.source-available.
+float removeHumidityLag(float rh, float Tsensor) {
+  static float smoothed = 0;
+  static uint32_t lastMs = 0;
+  uint32_t now = realMillis();
+  float dt = (now - lastMs) / 1000.0f;
+  bool restart = (lastMs == 0) || dt > 60.0f;               // first reading or a long gap
+  lastMs = now;
+  if (restart || dt <= 0.0f) {
+    smoothed = rh;
+    return rh;
+  }
+  float tau = expf(-0.79687f - 0.0772882f * Tsensor);
+  float previous = smoothed;
+  smoothed += dt / (0.35f * tau + dt) * (rh - smoothed);
+  return smoothed + tau * (smoothed - previous) / dt;
+}
 #endif
+
+bool sondeInFlight() {
+  return (beganFlying && !hasLanded) || fabsf(vVCalc) > 2.0f;   // the speed covers a reset in mid-air
+}
+
+// Air pressure [hPa] for the humidity and solar corrections: measured if possible, else
+// from the standard atmosphere.
+float pressureForCorrections() {
+  if (pressureValue > 0) return pressureValue;
+  return isaPressure(geopotentialAltitude(gpsAlt, gpsLat), seaLevelPressure);
+}
+
+// Subtracts the solar heating of the temperature sensor from mainTemperatureValue. Only in
+// flight, where the sonde moves through the air at a known speed (Section 15b of CONFIG.h).
+// [RS41-NFW-SA] Source-Available Module - NOT under GPL-3.0. See LICENSING.md and LICENSE.source-available.
+void applySolarCorrection() {
+  solarCorrection = 0;
+  if (!solarRadiationCorrection || !sondeInFlight() || sensorBoomMainTempError) return;
+  if (!gps.date.isValid() || !gps.time.isValid() || !gps.location.isValid()) return;
+
+  float pressure = pressureForCorrections();
+
+  // Date and time are used as a pair, moved on by their age in case the GPS has gone quiet.
+  uint32_t utc = gps.time.hour() * 3600UL + gps.time.minute() * 60UL + gps.time.second() + gps.time.age() / 1000UL;
+  float sunSin = solarElevationSin(gps.date.year(), gps.date.month(), gps.date.day(), utc, gpsLat, gpsLong);
+  solarCorrection = solarSensorHeating(mainTemperatureValue, pressure, fabsf(vVCalc),
+                                       solarEffectiveIrradiance(sunSin, pressure, gpsAlt));
+  mainTemperatureValue -= solarCorrection;
+}
 
 // Function to calibrate the sensor using the two calibration resistors
 // [RS41-NFW-SA] Source-Available Module - NOT under GPL-3.0. See LICENSING.md and LICENSE.source-available.
 float calibrateTempSensorBoom() {
   // Get the frequencies for calibration resistors
-  float freq750 = getSensorBoomFreq(1);  // Get frequency for 750Ω resistor
+  float freq750 = readSensorBoom(1);  // Get frequency for 750Ω resistor
   selectSensorBoom(0, 0);
-  float freq1100 = getSensorBoomFreq(2);  // Get frequency for 1100Ω resistor
+  float freq1100 = readSensorBoom(2);  // Get frequency for 1100Ω resistor
   selectSensorBoom(0, 0);
 
   // Keep the raw reference frequencies for the factory (mode 2) conversion.
   lastRefFreq750  = freq750;
   lastRefFreq1100 = freq1100;
 
+  // Half of k would be missing with one of them, and 20 C read as -116 C. Zero is an error to the caller.
+  if (freq750 <= 0 || freq1100 <= 0) return 0;
+
   // Calibration constant k: R * f (frequency-to-resistance ratio)
   // We use an average to balance between the two calibration resistors.
-  float k = (750.0 * freq750 + 1100.0 * freq1100) / 2.0;
+  float k = (750.0f * freq750 + 1100.0f * freq1100) / 2.0f;
 
   return k;  // Return the calibration constant
 }
@@ -2990,15 +3050,28 @@ float convertPt1000ResToTemp(float resistance) {
   const float alpha = 0.00385;  // Temperature coefficient of resistance
 
   // Calculate temperature using the formula
-  float temperature = (resistance * 0.945 - R0) / (R0 * alpha); // Vaisala uses sensors that have a slight offset from original PT1000 sensors, thats why *0.945 - thanks for this observation Petya!
+  float temperature = (resistance * 0.945f - R0) / (R0 * alpha); // Vaisala uses sensors that have a slight offset from original PT1000 sensors, thats why *0.945 - thanks for this observation Petya!
 
   return temperature;
 }
 
+// A failed or absurd reading must not reach the filters, where it could stay for good. On an
+// error the last good value is kept, and the error flag goes out in the telemetry. All the
+// comparisons are written so that NaN counts as an error too.
+static bool storeTemperature(float &value, float reading) {
+  if (!(reading > -120.0f && reading < 200.0f)) return false;
+  value = reading;
+  return true;
+}
+
+// The humidity sensor has about 45 pF when dry and 55 pF when soaked. Anything far from that means
+// a broken or shorted one, which would otherwise pass for 0 or 100 %RH.
+static bool humidityCapacitanceValid() {
+  return humidityCapacitance > 20 && humidityCapacitance < 150;
+}
+
 // [RS41-NFW-SA] Source-Available Module - NOT under GPL-3.0. See LICENSING.md and LICENSE.source-available.
 void sensorBoomHandler() {
-  double tempCorrectionFactor = 1.0;
-
   if (sensorBoomEnable) {
 
     int lastReferenceHeaterStatus = referenceHeaterStatus;
@@ -3010,124 +3083,101 @@ void sensorBoomHandler() {
 #if defined(RSM4x4) || defined(RSM4x2)
     if (FACTORY_CAL_ACTIVE) {
       // ===== Factory (Vaisala) calibration path - measurement only (both board families) =====
-      mainTemperatureFrequency = getSensorBoomFreq(4);
-      if (mainTemperatureFrequency <= 0) {
-        sensorBoomMainTempError = true;   // error flag is sent in telemetry / shown by Ground Control
-      } else {
-        sensorBoomMainTempError = false;
-        // Factory mode: absolute Vaisala polynomial - NFW correction offsets are NOT applied.
-        mainTemperatureValue = getFactoryTc(mainTemperatureFrequency, lastRefFreq750, lastRefFreq1100);
-      }
+      // Factory mode: absolute Vaisala polynomial - NFW correction offsets are NOT applied.
+      mainTemperatureFrequency = readSensorBoom(4);
+      sensorBoomMainTempError = !storeTemperature(mainTemperatureValue, getFactoryTc(mainTemperatureFrequency, lastRefFreq750, lastRefFreq1100));
+      if (!sensorBoomMainTempError) applySolarCorrection();
       selectSensorBoom(0, 0);
 
-      extHeaterTemperatureFrequency = getSensorBoomFreq(3);
-      if (extHeaterTemperatureFrequency <= 0) {
-        sensorBoomHumidityModuleError = true;
-      } else {
-        sensorBoomHumidityModuleError = false;
-        // Factory mode: absolute Vaisala polynomial - NFW correction offsets are NOT applied.
-        extHeaterTemperatureValue = getFactoryTH(extHeaterTemperatureFrequency, lastRefFreq750, lastRefFreq1100);
-      }
+      extHeaterTemperatureFrequency = readSensorBoom(3);
+      sensorBoomHumidityModuleError = !storeTemperature(extHeaterTemperatureValue, getFactoryTH(extHeaterTemperatureFrequency, lastRefFreq750, lastRefFreq1100));
       selectSensorBoom(0, 0);
 
-      humidityFrequency   = getSensorBoomFreq(5);
-      refCapHighFrequency = getSensorBoomFreq(6); // 47pF Ref
-      refCapLowFrequency  = getSensorBoomFreq(7); // 0pF Ref
-      // raw capacitance kept for reporting / telemetry parity
-      humidityCapacitance = 47.0 * (float)(refCapLowFrequency - humidityFrequency) / (refCapLowFrequency - refCapHighFrequency);
-      // factory RH: f1 = 0pF ref (gSBF7), f2 = 47pF ref (gSBF6),
-      // Tair = main temperature (Tc), Tsensor = heater/RH-sensor temperature (TH)
-      humidityValue = getFactoryRH(humidityFrequency, refCapLowFrequency, refCapHighFrequency, mainTemperatureValue, extHeaterTemperatureValue);
+      humidityFrequency   = readSensorBoom(5);
+      refCapHighFrequency = readSensorBoom(6); // 47pF Ref
+      refCapLowFrequency  = readSensorBoom(7); // 0pF Ref
+      humidityCapacitance = getFactoryCapacitance(humidityFrequency, refCapLowFrequency, refCapHighFrequency);
+      if (humidityCapacitanceValid() && !sensorBoomHumidityModuleError) {
+        humidityAtSensor = getFactoryRH(humidityCapacitance, extHeaterTemperatureValue, pressureForCorrections());
+
+        // The sensor is heated, so it sees a lower relative humidity than there is in the colder
+        // air around it. Same amount of water, different saturation pressure:
+        float toAir = factoryVaporSatP(extHeaterTemperatureValue) / factoryVaporSatP(mainTemperatureValue);
+        humidityRawValue = humidityAtSensor * toAir;
+        humidityValue = humidityLagCorrection ? removeHumidityLag(humidityAtSensor, extHeaterTemperatureValue) * toAir : humidityRawValue;
+        humidityValue = constrain(humidityValue, 0.0f, 100.0f);
+      }
     }
 #if defined(RSM4x4)
     else {
     // ===== NFW calibration path (mode 1) - RSM4x4 / RSM4x5 only (RSM4x2 is factory-only) =====
     // Get main temperature frequency
-    mainTemperatureFrequency = getSensorBoomFreq(4);
-    if (mainTemperatureFrequency <= 0) {
-      sensorBoomMainTempError = true;  // Error if frequency is invalid
-
-      if (xdataPortMode == 1) {
-        xdataSerial.println("[warn]: Main temp sensor boom error (freq invalid)");
-      }
-
-    } else {
-      sensorBoomMainTempError = false;  // No error
-      mainTemperatureResistance = calculateSensorBoomResistance(mainTemperatureFrequency, tempSensorBoomCalibrationFactor);
-      mainTemperatureValue = convertPt1000ResToTemp(mainTemperatureResistance) + mainTemperatureCorrectionC;
-
+    mainTemperatureFrequency = readSensorBoom(4);
+    mainTemperatureResistance = calculateSensorBoomResistance(mainTemperatureFrequency, tempSensorBoomCalibrationFactor);
+    sensorBoomMainTempError = !storeTemperature(mainTemperatureValue, convertPt1000ResToTemp(mainTemperatureResistance) + mainTemperatureCorrectionC);
+    if (!sensorBoomMainTempError) {
+      applySolarCorrection();
+    } else if (xdataPortMode == 1) {
+      xdataSerial.println("[warn]: Main temp sensor boom error (reading invalid)");
     }
 
     selectSensorBoom(0, 0);
 
     // Get external heater temperature frequency
-    extHeaterTemperatureFrequency = getSensorBoomFreq(3);
-    if (extHeaterTemperatureFrequency <= 0) {
-      sensorBoomHumidityModuleError = true;  // Error if frequency is invalid
-
-      if (xdataPortMode == 1) {
-        xdataSerial.println("[warn]: ExtHeater temp sensor boom error (freq invalid)");
-      }
-
-    } else {
-      sensorBoomHumidityModuleError = false;  // No error
-      extHeaterTemperatureResistance = calculateSensorBoomResistance(extHeaterTemperatureFrequency, tempSensorBoomCalibrationFactor);
-      extHeaterTemperatureValue = convertPt1000ResToTemp(extHeaterTemperatureResistance) + extHeaterTemperatureCorrectionC;
+    extHeaterTemperatureFrequency = readSensorBoom(3);
+    extHeaterTemperatureResistance = calculateSensorBoomResistance(extHeaterTemperatureFrequency, tempSensorBoomCalibrationFactor);
+    sensorBoomHumidityModuleError = !storeTemperature(extHeaterTemperatureValue, convertPt1000ResToTemp(extHeaterTemperatureResistance) + extHeaterTemperatureCorrectionC);
+    if (sensorBoomHumidityModuleError && xdataPortMode == 1) {
+      xdataSerial.println("[warn]: ExtHeater temp sensor boom error (reading invalid)");
     }
 
     selectSensorBoom(0, 0);
 
-  humidityFrequency = getSensorBoomFreq(5);
-  refCapHighFrequency = getSensorBoomFreq(6); // 47pF Ref (Lower Frequency)
-  refCapLowFrequency = getSensorBoomFreq(7);  // 0pF Ref (Higher Frequency)
+  humidityFrequency = readSensorBoom(5);
+  refCapHighFrequency = readSensorBoom(6); // 47pF Ref (Lower Frequency)
+  refCapLowFrequency = readSensorBoom(7);  // 0pF Ref (Higher Frequency)
 
-  // 1. Calculate raw capacitance
-  humidityCapacitance = 47.0 * (float)(refCapLowFrequency - humidityFrequency) / (refCapLowFrequency - refCapHighFrequency);
+  // 1. Calculate raw capacitance. Without the 0pF reference any sensor would look like a dry one: report an error
+  humidityCapacitance = refCapLowFrequency <= 0 ? 0 : 47.0f * (refCapLowFrequency - humidityFrequency) / (refCapLowFrequency - refCapHighFrequency);
 
-  // 2. Initial % calculation
-  humidityValue = ((humidityCapacitance - zeroHumidityCapacitance) / (maxHumidityCapacitance - zeroHumidityCapacitance)) * 100.0;
+  if (humidityCapacitanceValid()) {
+    // 2. Initial % calculation
+    humidityValue = ((humidityCapacitance - zeroHumidityCapacitance) / (maxHumidityCapacitance - zeroHumidityCapacitance)) * 100.0f;
 
-  // FIX: Clamp rawRH here before the complex math transformations
-  // This prevents the exponential and polynomial corrections from exploding
-  if (humidityValue > 115.0) humidityValue = 115.0; 
-  if (humidityValue < 0) humidityValue = 0;
+    // FIX: Clamp rawRH here before the complex math transformations
+    // This prevents the exponential and polynomial corrections from exploding
+    if (humidityValue > 115.0f) humidityValue = 115.0f;
+    if (humidityValue < 0) humidityValue = 0;
 
-  // Module heating RH correction
-  if (extHeaterPwmStatus > 0) {
-    humidityValue *= expf(0.045f * (extHeaterTemperatureValue - mainTemperatureValue));
-  }
+    // Module heating RH correction
+    if (extHeaterPwmStatus > 0) {
+      humidityValue *= expf(0.045f * (extHeaterTemperatureValue - mainTemperatureValue));
+    }
   
-  // Low-end capacitive sensor correction
-  humidityValue += (100 - humidityValue) * humidityValue * 75 / 10000;
+    // Low-end capacitive sensor correction
+    humidityValue += (100 - humidityValue) * humidityValue * 75 / 10000;
 
-  // Base reduction at temperatures < 0°C
-  humidityValue += (0 - extHeaterTemperatureValue) / 11.1;
+    // Base reduction at temperatures < 0°C
+    humidityValue += (0 - extHeaterTemperatureValue) / 11.1f;
 
-  // Very low temperature corrections
-  if (extHeaterTemperatureValue < -20) {
-      humidityValue = humidityValue * (100 + (-20 - extHeaterTemperatureValue)) / 140;
-  }
-  if (extHeaterTemperatureValue < -40) {
-      humidityValue = humidityValue * (150 + (-40 - extHeaterTemperatureValue)) / 280;
-  }
+    // Very low temperature corrections
+    if (extHeaterTemperatureValue < -20) {
+        humidityValue = humidityValue * (100 + (-20 - extHeaterTemperatureValue)) / 140;
+    }
+    if (extHeaterTemperatureValue < -40) {
+        humidityValue = humidityValue * (150 + (-40 - extHeaterTemperatureValue)) / 280;
+    }
 
-  humidityValue = kalmanFilter(humidityValue, humidityKalmanEst, humidityKalmanErrorEst, humidityKalmanError, humidityKalmanQ); 
+    humidityValue = kalmanFilter(humidityValue, humidityKalmanEst, humidityKalmanErrorEst, humidityKalmanError, humidityKalmanQ);
 
-  if (humidityValue < 0.0) {
-    humidityValue = 0.0;
-  }
-  else if (humidityValue > 100.0 && humidityValue <= 105.0) {
-    humidityValue = 100.0;
-  }
-  else if (humidityValue > 105.0 && humidityValue <= 110) {
-    humidityValue -= 5.0;
-  }
-  else if(humidityValue > 110.0) {
-    humidityValue = 110;
+    humidityValue = constrain(humidityValue, 0.0f, 100.0f);
+    humidityRawValue = humidityValue;   // no lag correction here, and without the limits a hot sensor gives millions
   }
     } // end NFW calibration path
 #endif  // RSM4x4 NFW else-branch
 #endif  // RSM4x4 || RSM4x2 calibration branch
+
+    if (humidityModuleEnable && !humidityCapacitanceValid()) sensorBoomHumidityModuleError = true;
 
     // Check overall sensor status
     sensorBoomFault = sensorBoomMainTempError || sensorBoomHumidityModuleError;
@@ -3219,9 +3269,16 @@ void sendAprsCrc(void) {
   sendAprsChar_NRZI(crc_hi, HIGH);
 }
 
-void sendAprsHeader(void) {
-  char temp;
+// One AX.25 address: 6 characters (padded with spaces) and the SSID, all shifted left by one bit.
+// The lowest bit of the SSID byte marks the last address of the header.
+static void sendAprsAddress(const char* call, uint8_t ssid, bool last) {
+  for (int j = 0; j < 6; j++) {
+    sendAprsChar_NRZI((*call ? *call++ : ' ') << 1, HIGH);
+  }
+  sendAprsChar_NRZI(((('0' | (ssid & 15)) << 1) | (last ? 1 : 0)), HIGH);
+}
 
+void sendAprsHeader(void) {
   /*
    * APRS AX.25 Header 
    * ........................................................
@@ -3232,121 +3289,29 @@ void sendAprsHeader(void) {
    * 
    * DEST   : 6 byte "callsign" + 1 byte ssid
    * SOURCE : 6 byte Your callsign + 1 byte ssid
-   * DIGI   : 6 byte "digi callsign" + 1 byte ssid
-   * 
-   * ALL DEST, SOURCE, & DIGI are left shifted 1 bit, ASCII format.
-   * DIGI ssid is left shifted 1 bit + 1
-   * 
-   * CTRL FLD is 0x03 and not shifted.
-   * PID is 0xf0 and not shifted.
+   * DIGI   : 6 byte "digi callsign" + 1 byte ssid, left out if aprsDigi is empty
    */
+  const bool path = aprsDigi[0] != 0;
+  sendAprsAddress(aprsDest, 0, false);
+  sendAprsAddress(aprsCall, aprsSsid, !path);
+  if (path) sendAprsAddress(aprsDigi, aprsDigiSsid, true);
 
-  /********* DEST ***********/
-  temp = strlen(aprsDest);
-  for (int j = 0; j < temp; j++)
-    sendAprsChar_NRZI(aprsDest[j] << 1, HIGH);
-  if (temp < 6) {
-    for (int j = 0; j < (6 - temp); j++)
-      sendAprsChar_NRZI(' ' << 1, HIGH);
-  }
-  sendAprsChar_NRZI('0' << 1, HIGH);
-
-  /********* SOURCE *********/
-  temp = strlen(aprsCall);
-  for (int j = 0; j < temp; j++)
-    sendAprsChar_NRZI(aprsCall[j] << 1, HIGH);
-  if (temp < 6) {
-    for (int j = 0; j < (6 - temp); j++)
-      sendAprsChar_NRZI(' ' << 1, HIGH);
-  }
-  sendAprsChar_NRZI((aprsSsid + '0') << 1, HIGH);
-
-  /********* DIGI ***********/
-  temp = strlen(aprsDigi);
-  for (int j = 0; j < temp; j++)
-    sendAprsChar_NRZI(aprsDigi[j] << 1, HIGH);
-  if (temp < 6) {
-    for (int j = 0; j < (6 - temp); j++)
-      sendAprsChar_NRZI(' ' << 1, HIGH);
-  }
-  sendAprsChar_NRZI(((aprsDigiSsid + '0') << 1) + 1, HIGH);
-
-  /***** CTRL FLD & PID *****/
-  sendAprsChar_NRZI(0x03, HIGH);
-  sendAprsChar_NRZI(0xf0, HIGH);
+  sendAprsChar_NRZI(0x03, HIGH);   // control field
+  sendAprsChar_NRZI(0xf0, HIGH);   // protocol: no layer 3
 }
 
 void sendAprsPayload(char type) {
   /*
-   * APRS AX.25 Payloads
-   * 
-   * TYPE : POSITION
-   * ........................................................
-   * |DATA TYPE |    LAT   |SYMB. OVL.|    LON   |SYMB. TBL.|
-   * --------------------------------------------------------
-   * |  1 byte  |  8 bytes |  1 byte  |  9 bytes |  1 byte  |
-   * --------------------------------------------------------
-   * 
-   * DATA TYPE  : !
-   * LAT        : ddmm.ssN or ddmm.ssS
-   * LON        : dddmm.ssE or dddmm.ssW
-   * 
-   * 
-   * TYPE : STATUS
-   * ..................................
-   * |DATA TYPE |    STATUS TEXT      |
-   * ----------------------------------
-   * |  1 byte  |       N bytes       |
-   * ----------------------------------
-   * 
-   * DATA TYPE  : >
-   * STATUS TEXT: Free form text
-   * 
-   * 
-   * TYPE : POSITION & STATUS
-   * ..............................................................................
-   * |DATA TYPE |    LAT   |SYMB. OVL.|    LON   |SYMB. TBL.|    STATUS TEXT      |
-   * ------------------------------------------------------------------------------
-   * |  1 byte  |  8 bytes |  1 byte  |  9 bytes |  1 byte  |       N bytes       |
-   * ------------------------------------------------------------------------------
-   * 
-   * DATA TYPE  : !
-   * LAT        : ddmm.ssN or ddmm.ssS
-   * LON        : dddmm.ssE or dddmm.ssW
-   * STATUS TEXT: Free form text
-   * 
-   * 
-   * All of the data are sent in the form of ASCII Text, not shifted.
-   * 
-   
-  if(type == _FIXPOS)
-  {
-    sendAprsChar_NRZI('!', HIGH);
-    sendAprsStringLen(lat, strlen(lat));
-    sendAprsChar_NRZI(aprsSymbolOverlay, HIGH);
-    sendAprsStringLen(lon, strlen(lon));
-    sendAprsChar_NRZI(aprsSymTable, HIGH);
-  }
-  else if(type == _STATUS)
-  {
-    sendAprsChar_NRZI('>', HIGH);
-    sendAprsStringLen(statusMessage, strlen(statusMessage));
-  }
-  else if(type == _FIXPOS_STATUS)
-  {
-    sendAprsChar_NRZI('!', HIGH);
-    sendAprsStringLen(lat, strlen(lat));
-    sendAprsChar_NRZI(aprsSymbolOverlay, HIGH);
-    sendAprsStringLen(lon, strlen(lon));
-    sendAprsChar_NRZI(aprsSymTable, HIGH);
-
-    sendAprsChar_NRZI(' ', HIGH);
-    sendAprsStringLen(statusMessage, strlen(statusMessage));
-  }
-  else 
+   * Plain ASCII, not shifted. Position without timestamp, then a comment or a weather report:
+   * ......................................................................
+   * |   !    |   LAT    | SYMBOL TABLE |    LON    | SYMBOL |    TEXT    |
+   * ----------------------------------------------------------------------
+   * | 1 byte | 8 bytes  |    1 byte    |  9 bytes  | 1 byte |   N bytes  |
+   * ----------------------------------------------------------------------
+   * LAT: ddmm.ssN or ddmm.ssS    LON: dddmm.ssE or dddmm.ssW
    */
 
-  if (type == 1) {  //HAB format (compatible with RS41NG APRS packet format)
+  if (type == 1) {  //HAB format, see aprsHabFormat()
     sendAprsStringLen(aprsLocationMsg, strlen(aprsLocationMsg));
     sendAprsChar_NRZI(aprsSymbolOverlay, HIGH);
     sendAprsStringLen(aprsOthersMsg, strlen(aprsOthersMsg));
@@ -3439,19 +3404,18 @@ void sendAprsPacket(char packet_type) {
   sendAprsFlag(3);
 }
 
+// Splits a position given in microdegrees into degrees, minutes and hundredths of a minute, rounded
+// to the nearest hundredth (18 m, as fine as APRS gets).
 void convert_degrees_to_dmh(long x, int16_t* degrees, uint8_t* minutes, uint8_t* h_minutes) {
-  uint8_t sign = (uint8_t)(x > 0 ? 1 : 0);
-  if (!sign) {
-    x = -(x);
+  long d = labs(x) / 1000000;
+  long h = (labs(x) % 1000000 * 6 + 500) / 1000;   // hundredths of a minute, 0-6000
+  if (h == 6000) {
+    h = 0;
+    d++;
   }
-  *degrees = (int16_t)(x / 1000000);
-  x = x - (*degrees * 1000000);
-  x = (x)*60 / 10000;
-  *minutes = (uint8_t)(x / 100);
-  *h_minutes = (uint8_t)(x - (*minutes * 100));
-  if (!sign) {
-    *degrees = (int16_t) - *degrees;
-  }
+  *degrees = (int16_t)(x < 0 ? -d : d);
+  *minutes = (uint8_t)(h / 100);
+  *h_minutes = (uint8_t)(h % 100);
 }
 
 void aprsLocationFormat(float latitude, float longitude, char* aprsMessage) {
@@ -3483,13 +3447,14 @@ void aprsLocationFormat(float latitude, float longitude, char* aprsMessage) {
   sprintf(lonBuffer, "%03d%02d.%02d%c", abs(lonDegrees), lonMinutes, lonHMinutes, lonHemisphere);
 
   // Combine the latitude and longitude into the aprsMessage
-  // Format: !ddmm.ssN/dddmm.ssE
-  sprintf(aprsMessage, "!%s/%s", latBuffer, lonBuffer);
+  // Format: !ddmm.ssN/dddmm.ssE, with the symbol table in place of the slash
+  constexpr bool tableValid = aprsSymTable == '\\' || (aprsSymTable >= '0' && aprsSymTable <= '9') || (aprsSymTable >= 'A' && aprsSymTable <= 'Z');
+  sprintf(aprsMessage, "!%s%c%s", latBuffer, tableValid ? aprsSymTable : '/', lonBuffer);
 }
 
 void aprsHabFormat(char* aprsMessage) {
   // Convert gpsAlt from meters to feet
-  int gpsAltFeet = static_cast<int>(gpsAlt * 3.28084);
+  int gpsAltFeet = static_cast<int>(gpsAlt * 3.28084f);
 
   int aprsBoardRev = 0;
   if(rsm4x4) {
@@ -3507,7 +3472,7 @@ void aprsHabFormat(char* aprsMessage) {
   // New RS41-NFW format
   snprintf(aprsMessage, 320,
            "/A=%06d/F%dS%dV%04dC%dI%dT%dH%dP%dJ%dR%d %s",
-           gpsAltFeet, aprsPacketNum, gpsSats, static_cast<int>(readBatteryVoltage() * 1000), static_cast<int>(vVCalc * 100), readAvgIntTemp(), static_cast<int>(mainTemperatureValue), static_cast<int>(humidityValue), static_cast<int>(pressureValue * 10), gpsJamWarning, aprsBoardRev, aprsComment.c_str());
+           gpsAltFeet, aprsPacketNum, gpsSats, static_cast<int>(readBatteryVoltage() * 1000), static_cast<int>(vVCalc * 100), readAvgIntTemp(), (int)roundToInt(mainTemperatureValue), (int)roundToInt(humidityValue), (int)roundToInt(pressureValue * 10), gpsJamWarning, aprsBoardRev, aprsComment.c_str());
 }
 
 void aprsWxFormat(float latitude, float longitude, char* aprsMessage) {
@@ -3539,21 +3504,14 @@ void aprsWxFormat(float latitude, float longitude, char* aprsMessage) {
   sprintf(lonBuffer, "%03d%02d.%02d%c", abs(lonDegrees), lonMinutes, lonHMinutes, lonHemisphere);
 
   // Convert Celsius to Fahrenheit
-  int wxTemperatureF = static_cast<int>(mainTemperatureValue * 9.0 / 5.0 + 32);
+  int wxTemperatureF = roundToInt(mainTemperatureValue * 1.8f + 32.0f);
 
   // Additional WX tags (assuming these functions are defined and return valid data)
-  int wxHumidity = 0;
-
-  if (humidityValue >= 100) {
-    wxHumidity = 0;
-  } else if (humidityValue == 0) {
-    wxHumidity = 1;
-  } else {
-    wxHumidity = humidityValue;  // wxHumidity as percentage
-  }
+  int wxHumidity = constrain(roundToInt(humidityValue), 1, 100);
+  if (wxHumidity == 100) wxHumidity = 0;   // APRS: two digits, "00" means 100 %
 
   
-  int wxPressure = pressureValue * 10;  // Barometric pressure (hPa * 10)
+  int wxPressure = roundToInt(pressureValue * 10);  // Barometric pressure (hPa * 10)
 
 
   if(pressureMode == 1) {
@@ -3622,7 +3580,7 @@ void updatePrivateLanding() {
 #endif
 
 void flightComputing() {
-  if (dataRecorderFlightNoiseFiltering && beganFlying) {
+  if (!dataRecorderFlightNoiseFiltering || beganFlying) {
     if (static_cast<int>(gpsAlt) > maxAlt) {
       maxAlt = static_cast<int>(gpsAlt);
     }
@@ -3641,10 +3599,10 @@ void flightComputing() {
   }
 
   if (mainTemperatureValue > maxMainTemperature) {
-    maxMainTemperature = static_cast<int>(mainTemperatureValue);
+    maxMainTemperature = roundToInt(mainTemperatureValue);
   }
   if (mainTemperatureValue < minMainTemperature) {
-    minMainTemperature = static_cast<int>(mainTemperatureValue);
+    minMainTemperature = roundToInt(mainTemperatureValue);
   }
 
   int tempInternal = static_cast<int>(readAvgIntTemp());
@@ -3679,6 +3637,8 @@ void flightComputing() {
 
       if (flightSustainedRise >= 5) {
         beganFlying = true;
+        maxAlt = gpsAlt;         // a GPS jump on the ground must not pass for the top of the flight
+        burstDetected = false;
         if (xdataPortMode == 1) xdataSerial.println(F("[flt]: liftoff!"));
       }
     }
@@ -3709,7 +3669,7 @@ void flightComputing() {
 #ifdef RSM4x4
   if (beganFlying && burstDetected) {
     if (lowAltitudeFastTxThreshold != 0 && gpsAlt < lowAltitudeFastTxThreshold) {
-      if (horusEnable) {
+      if (!lowAltitudeFastTxModeEnd && (horusEnable || horusV3Enable || aprsEnable)) {
         lowAltitudeFastTxModeBeginTime = millis();
         gpsOperationMode = 1;
         lowAltitudeFastTxMode();
@@ -3737,65 +3697,76 @@ void flightComputing() {
 }
 
 #ifdef RSM4x4
-void lowAltitudeFastTxMode() {
-  setRadioPower(7);
-  while (millis() - lowAltitudeFastTxModeBeginTime < lowAltitudeFastTxDuration && !lowAltitudeFastTxModeEnd) {
-    gpsHandler();
-    updatePrivateLanding();   // keep the private-landing latch live during this blocking window
-    ozoneHandler();
-    sensorBoomHandler();
-    pressureHandler();
+// One packet of each enabled data mode on its first frequency, or on the private one during a
+// private landing. For the two modes below, which work outside the transmission schedule.
+void transmitPosition(uint8_t power) {
+  if (!radioEnablePA) return;
+  setRadioPower(power);
 
-    #ifdef RSM4x4
-    if (horusEnable) {
-      int pkt_len = build_horus_binary_packet_v2(rawbuffer);
-      int coded_len = horus_l2_encode_tx_packet((unsigned char*)codedbuffer, (unsigned char*)rawbuffer, pkt_len);
+  if (horusEnable) {
+    int pkt_len = build_horus_binary_packet_v2(rawbuffer);
+    int coded_len = horus_l2_encode_tx_packet((unsigned char*)codedbuffer, (unsigned char*)rawbuffer, pkt_len);
 
-      setRadioModulation(0);
-      setRadioFrequency(privateLandingActive ? horusPrivateFreq : horusFreqTable[0]);
+    setRadioModulation(0);
+    setRadioFrequency(privateLandingActive ? horusPrivateFreq : horusFreqTable[0]);
 
-      radioEnableTx();
-      fsk4_preamble(horusPreambleLength);
-      fsk4_write(codedbuffer, coded_len);
-      radioDisableTx();
-    }
-    #endif
+    radioEnableTx();
+    fsk4_preamble(horusPreambleLength);
+    fsk4_write(codedbuffer, coded_len);
+    radioDisableTx();
+  }
 
-    if (horusV3Enable) {
-      int pkt_len = buildHorusV3Packet(rawbuffer);
+  if (horusV3Enable) {
+    int pkt_len = buildHorusV3Packet(rawbuffer);
 
-      // Bomb out if we can't encode
-      if (pkt_len == 0){
-        return;
-      }
+    if (pkt_len != 0) {   // 0 = could not encode
       int coded_len = horus_l2_encode_tx_packet((unsigned char*)codedbuffer, (unsigned char*)rawbuffer, pkt_len);
 
       setRadioModulation(0);  // CW modulation
       setRadioFrequency(privateLandingActive ? horusV3PrivateFreq : horusV3FreqTable[0]);
 
       radioEnableTx();
-
       fsk4_preamble(horusPreambleLength);
       fsk4_write(codedbuffer, coded_len);
       radioDisableTx();
     }
+  }
 
-    if (aprsEnable) {
-      setRadioModulation(2);
-      setRadioFrequency((privateLandingActive ? aprsPrivateFreq : aprsFreqTable[0]) - 0.002);  //its lower due to the deviation in FSK adding 0.002MHz when the signal is in total 10kHz wide
+  if (aprsEnable) {
+    setRadioModulation(2);
+    setRadioFrequency((privateLandingActive ? aprsPrivateFreq : aprsFreqTable[0]) - 0.002f);  //its lower due to the deviation in FSK adding 0.002MHz when the signal is in total 10kHz wide
 
+    if (aprsOperationMode == 2) {
+      aprsWxFormat(gpsLat, gpsLong, aprsWxMsg);
+    } else {
       aprsLocationFormat(gpsLat, gpsLong, aprsLocationMsg);
       aprsHabFormat(aprsOthersMsg);
-
-      aprsPacketNum++;
-
-      radioEnableTx();
-      for (int i = 0; i < 128; i++) {
-        aprsSendMark();
-      }
-      sendAprsPacket(aprsOperationMode);  //send HAB APRS format packet
-      radioDisableTx();
     }
+
+    aprsPacketNum++;
+
+    radioEnableTx();
+    for (int i = 0; i < 128; i++) {
+      aprsSendMark();
+    }
+    sendAprsPacket(aprsOperationMode);
+    radioDisableTx();
+  }
+}
+
+void lowAltitudeFastTxMode() {
+  while (millis() - lowAltitudeFastTxModeBeginTime < lowAltitudeFastTxDuration && !lowAltitudeFastTxModeEnd) {
+    gpsDropBacklog();         // piled up during the previous transmissions
+    sensorBoomHandler();
+    gpsHandler();             // after the boom, so the packet carries the newest position
+    updatePrivateLanding();   // keep the private-landing latch live during this blocking window
+    pressureHandler();
+    ozoneHandler();
+    flightHeatingHandler();
+    buttonHandler();
+    powerHandler();
+
+    transmitPosition(7);
 
     delay(lowAltitudeFastTxInterval);
   }
@@ -3816,8 +3787,8 @@ void initRecorderData() {
     maxAscentRate = vVCalc;
     maxDescentRate = vVCalc;
 
-    maxMainTemperature = static_cast<int>(mainTemperatureValue);
-    minMainTemperature = static_cast<int>(mainTemperatureValue);
+    maxMainTemperature = roundToInt(mainTemperatureValue);
+    minMainTemperature = roundToInt(mainTemperatureValue);
 
     int tempInternal = static_cast<int>(readAvgIntTemp());
     maxInternalTemp = tempInternal;
@@ -4131,7 +4102,7 @@ void aprsTx() {
 #ifdef RSM4x4
         if (privateLandingActive) currentFreq = aprsPrivateFreq;
 #endif
-        float adjustedFreq = currentFreq - 0.002;
+        float adjustedFreq = currentFreq - 0.002f;
 
         setRadioPower(aprsRadioPower);
         setRadioModulation(2);
@@ -4199,14 +4170,18 @@ void dataRecorderTx() {
 
   setRadioPower(horusV3RadioPower);
   setRadioModulation(0);
+#ifdef RSM4x4
+  setRadioFrequency(privateLandingActive ? horusV3PrivateFreq : horusV3FreqTable[0]);
+#else
   setRadioFrequency(horusV3FreqTable[0]);
+#endif
 
-  // Send all pages A=GPS, B=stats, C=thermal (+ D=pump, E=oif in ozone mode) back-to-back in
-  // this ONE interval, refreshing GPS and the sensors between frames so each carries fresh
-  // data. The whole set goes out together every dataRecorderInterval. On very short TX
-  // intervals the burst can occasionally overrun a scheduled slot (that mode's window is then
-  // skipped once) - that is acceptable, the recorder data is worth it.
-  // 5 pages normally (A gps, B integrity, C stats, D thermal, E sat counts);
+  // Send all pages back-to-back in this ONE interval, refreshing GPS and the sensors between
+  // frames so each carries fresh data. The whole set goes out together every
+  // dataRecorderInterval. On very short TX intervals the burst can occasionally overrun a
+  // scheduled slot (that mode's window is then skipped once) - that is acceptable, the
+  // recorder data is worth it.
+  // 5 pages normally (A GNSS, B integrity, C satellites, D flight, E heaters);
   // ozone mode adds F (pump) and G (OIF411).
   const uint8_t totalDrPages = (xdataPortMode == 3) ? 7 : 5;
   for (uint8_t page = 0; page < totalDrPages; page++) {
@@ -4242,14 +4217,15 @@ void dataRecorderTx() {
     fsk4_preamble(horusPreambleLength);
     fsk4_write(codedbuffer, coded_len);
     radioDisableTx();
+    gpsDropBacklog();
 
     // Refresh GPS time and the sensors between every page except the last. Without this
     // the later pages reuse the timestamp captured before the first page, so a decoder
     // sees several frames with an identical time and drops them as repeats.
     if (page < totalDrPages - 1) {
+      sensorBoomHandler();   // the next GPS solution arrives meanwhile
       gpsHandler();
-      sensorBoomHandler();
-      if (pressureMode == 1 && !rpm411Error) readRPM411();
+      pressureHandler();
     }
   }
 
@@ -4268,61 +4244,14 @@ void ultraPowerSaveHandler() {
       sensorBoomEnable = false;
       ledStatusEnable = false;
       selectSensorBoom(0, 0);
-      setRadioPower(6);  //NOTE: power save mode changes the power to 50mW, which may not be what a powersave is meant to be. However, sonde laying on the ground has a very poor radio propagation and range, therefore a couple second long transmission won't impact it much
+      selectReferencesHeater(0);        // nothing regulates the heaters from here on
+      extHeaterHandler(false, 0, 0);
       for (;;) {
-        if (horusEnable) {
-          int pkt_len = build_horus_binary_packet_v2(rawbuffer);
-          int coded_len = horus_l2_encode_tx_packet((unsigned char*)codedbuffer, (unsigned char*)rawbuffer, pkt_len);
+        transmitPosition(6);  //NOTE: power save mode changes the power to 50mW, which may not be what a powersave is meant to be. However, sonde laying on the ground has a very poor radio propagation and range, therefore a couple second long transmission won't impact it much
 
-          setRadioModulation(0);
-          setRadioFrequency(horusFreqTable[0]);
+        unsigned long waitBegin = millis();   // transmit the last position every 3 minutes
 
-          radioEnableTx();
-          fsk4_preamble(horusPreambleLength);
-          fsk4_write(codedbuffer, coded_len);
-          radioDisableTx();
-        }
-
-        if (horusV3Enable) {
-          int pkt_len = buildHorusV3Packet(rawbuffer);
-
-          // Bomb out if we can't encode
-          if (pkt_len == 0){
-            return;
-          }
-          int coded_len = horus_l2_encode_tx_packet((unsigned char*)codedbuffer, (unsigned char*)rawbuffer, pkt_len);
-
-          setRadioModulation(0);  // CW modulation
-          setRadioFrequency(horusV3FreqTable[0]);
-
-          radioEnableTx();
-
-          fsk4_preamble(horusPreambleLength);
-          fsk4_write(codedbuffer, coded_len);
-          radioDisableTx();
-        }
-
-        if (aprsEnable) {
-          setRadioModulation(2);
-          setRadioFrequency((aprsFreqTable[0] - 0.002));  //its lower due to the deviation in FSK adding 0.002MHz when the signal is in total 10kHz wide
-
-          aprsLocationFormat(gpsLat, gpsLong, aprsLocationMsg);
-          aprsHabFormat(aprsOthersMsg);
-
-          aprsPacketNum++;
-
-          radioEnableTx();
-          for (int i = 0; i < 128; i++) {
-            aprsSendMark();
-          }
-          sendAprsPacket(aprsOperationMode);  //send HAB APRS format packet
-          radioDisableTx();
-
-          
-        }
-        unsigned long modeChangeDelayCallbackTimer = millis() + 180000;   // transmit the last position every 3 minutes
-
-        while (millis() < modeChangeDelayCallbackTimer) {
+        while (millis() - waitBegin < 180000) {
           buttonHandler();
           deviceStatusHandler();
           gpsHandler();
@@ -4354,6 +4283,20 @@ void setStage(const char* code) {
   }
 }
 
+// For the steps that depend on one good reading of the boom: tries again, twice, if anything fails.
+static void readBoom() {
+  uint8_t tries = 3;
+  do sensorBoomHandler(); while (sensorBoomFault && --tries);
+}
+
+// For the procedures that read the boom a hundred times. A single failed reading does not stop them,
+// three in a row do. The heater is off meanwhile, see extHeaterHandler().
+static bool boomBroken() {
+  static uint8_t failures = 0;
+  failures = sensorBoomHumidityModuleError ? failures + 1 : 0;
+  return failures >= 3;
+}
+
 void temperatureCalibration() {
   if (xdataPortMode == 1) {
     xdataSerial.println("[info]: Temp cal - reading sensors...");
@@ -4373,8 +4316,15 @@ void temperatureCalibration() {
       }
     }
 
+    const float previous = mainTemperatureCorrectionC;
     mainTemperatureCorrectionC = 0;
-    sensorBoomHandler();
+    readBoom();
+    if (sensorBoomMainTempError) {
+      mainTemperatureCorrectionC = previous;
+      calibrationError = true;
+      if (xdataPortMode == 1) xdataSerial.println("[err]: temp cal - sensor boom error");
+      return;
+    }
 
     if (autoTemperatureCalibrationMethod == 1) {  //using constant start environment temperature
       mainTemperatureCorrectionC = environmentStartupAirTemperature - mainTemperatureValue;
@@ -4409,9 +4359,15 @@ void temperatureCalibration() {
   if (autoHumidityModuleTemperatureCorrection) {  //automatically correct the humidity module readings - simple calibration
     setStage("15");
 
+    const float previous = extHeaterTemperatureCorrectionC;
     extHeaterTemperatureCorrectionC = 0;
-    sensorBoomHandler();
-    extHeaterTemperatureCorrectionC = mainTemperatureValue - extHeaterTemperatureValue;
+    readBoom();
+    if (sensorBoomFault) {
+      extHeaterTemperatureCorrectionC = previous;
+      calibrationError = true;
+    } else {
+      extHeaterTemperatureCorrectionC = mainTemperatureValue - extHeaterTemperatureValue;
+    }
 
     if (xdataPortMode == 1) {
       xdataSerial.print("[info]: extHeater cal offset = ");
@@ -4444,7 +4400,7 @@ void reconditioningPhase() {
     buttonHandlerSimplified();
     interfaceHandler();
 
-    if (sensorBoomHumidityModuleError) {
+    if (boomBroken()) {
       extHeaterHandler(false, 0, 0);
 
       for (int i = 0; i < 5; i++) {
@@ -4494,7 +4450,7 @@ void zeroHumidityCheck() {
 
   buttonHandlerSimplified();
 
-  sensorBoomHandler();
+  readBoom();
 
   if (sensorBoomHumidityModuleError) {  //sensor boom error
     for (int i = 0; i < 5; i++) {
@@ -4560,7 +4516,7 @@ void zeroHumidityCheck() {
     extHeaterHandler(true, humidityCalibrationMeasurementTemperature + 15, extHeaterTemperatureValue);  // maintain ~140 °C (125 + 15)
     interfaceHandler();
 
-    if (sensorBoomHumidityModuleError) {
+    if (boomBroken()) {
       extHeaterHandler(false, 0, 0);
 
       for (int i = 0; i < 5; i++) {
@@ -4658,7 +4614,7 @@ void temperatureCheck() {
     buttonHandlerSimplified();
     interfaceHandler();
 
-    if (sensorBoomMainTempError || sensorBoomHumidityModuleError) {
+    if (sensorBoomMainTempError || extHeaterTemperatureFrequency <= 0) {
       temperatureCheckError = true; calibrationError = true;  // light the red fault LED
       if (xdataPortMode == 1) {
         xdataSerial.println("[err]: temperature CHECK - sensor boom error");
@@ -4691,8 +4647,10 @@ void temperatureCheck() {
 }
 
 // humidityCheck - runs a one-minute reconditioning phase (heats the sensor to ~138 °C),
-// then holds ~135 °C and verifies a bone-dry reading (< 2 %RH). Fails if the sensor never
+// then holds ~135 °C and verifies a bone-dry reading (< 3 %RH). Fails if the sensor never
 // exceeds 115 °C within the minute (heater/boom problem) or if the dry reading is high.
+// The reading is taken at the sensor's own temperature: there, room air is at most 1 %RH.
+// Converted to the air temperature it would be the room humidity again, not a dry one.
 // May be re-run from Ground Control.
 void humidityCheck() {
   if (xdataPortMode == 1) {
@@ -4717,7 +4675,7 @@ void humidityCheck() {
     buttonHandlerSimplified();
     interfaceHandler();
 
-    if (sensorBoomHumidityModuleError) {
+    if (boomBroken()) {
       extHeaterHandler(false, 0, 0);
       humidityCheckError = true; calibrationError = true;  // light the red fault LED
       if (xdataPortMode == 1) {
@@ -4755,7 +4713,7 @@ void humidityCheck() {
     return;
   }
 
-  // Hold ~135 C and confirm a dry reading (< 2 %RH).
+  // Hold ~135 C and confirm a dry reading (< 3 %RH).
   setStage("23");
   float rhSum = 0; int rhCount = 0;
   unsigned long holdBegin = millis();
@@ -4766,18 +4724,18 @@ void humidityCheck() {
     interfaceHandler();
 
     if (extHeaterTemperatureValue > 115.0f && !sensorBoomHumidityModuleError) {
-      rhSum += humidityValue; rhCount++;
+      rhSum += humidityAtSensor; rhCount++;
     }
     orangeLed(); delay(80); bothLedOff();
   }
   extHeaterHandler(false, 0, 0);
 
   float dryRH = (rhCount > 0) ? (rhSum / rhCount) : 100.0f;
-  if (dryRH > 2.0f) {
+  if (dryRH > 3.0f) {
     humidityCheckError = true; calibrationError = true;  // light the red fault LED
     if (xdataPortMode == 1) {
       xdataSerial.print("[err]: humidity CHECK FAILED - dry reading ");
-      xdataSerial.print(dryRH); xdataSerial.println(" %RH (>2)");
+      xdataSerial.print(dryRH); xdataSerial.println(" %RH (>3)");
     }
   } else {
     humidityCheckError = false;
@@ -4833,14 +4791,14 @@ void flightHeatingHandler() {
       selectReferencesHeater(1);  // Low power when target+3 > temperature > target+1
     } else if (cutOutTemp <= refTarget + 1 && cutOutTemp > refTarget - 1) {
       selectReferencesHeater(2);  // Medium power when target+1 >= temperature > target -1
-    } else if (cutOutTemp <= refTarget - 1 && cutOutTemp > refTarget - 3.5) {
+    } else if (cutOutTemp <= refTarget - 1 && cutOutTemp > refTarget - 3.5f) {
       // If at low power (1), only increase to medium (2), not high (3)
       if (referenceHeaterStatus < 2) {
         selectReferencesHeater(2);  // Gradual increase from 1 to 2
       } else {
         selectReferencesHeater(3);  // If already at 2, allow 3
       }
-    } else if (cutOutTemp <= refTarget - 3.5) {
+    } else if (cutOutTemp <= refTarget - 3.5f) {
       selectReferencesHeater(3);  // Ensure high power if temp drops too much
     } else {
       selectReferencesHeater(0);
@@ -4857,13 +4815,17 @@ void flightHeatingHandler() {
     }
   }
 
-  //humidity module heating algorithm - target is air_temp+offset, but never below humicapMinimumTemperature (-40C default);
+  //humidity module heating algorithm - target is air_temp+offset; with the NFW calibration never below humicapMinimumTemperature
+  //(-40C default). The factory calibration covers the cold, and there extra heating only magnifies the sensor's zero error;
   //at power optimisation stage 2 (descent above 18 m/s after burst) the module heater is switched off entirely
-  if (humidityModuleHeating && !sensorBoomFault) {
+  //without a working sensor there is nothing to regulate by, extHeaterHandler() then switches the heater off
+  if (humidityModuleHeating) {
     if (heaterOptStage == 2) {
       extHeaterHandler(false, 0, 0);
     } else if (extHeaterTemperatureValue < humidityModuleHeatingTemperatureThreshold) {
-      extHeaterHandler(true, max((float)humicapMinimumTemperature, mainTemperatureValue + defrostingOffset), extHeaterTemperatureValue);
+      float target = mainTemperatureValue + defrostingOffset;
+      if (!FACTORY_CAL_ACTIVE && target < humicapMinimumTemperature) target = humicapMinimumTemperature;
+      extHeaterHandler(true, target, extHeaterTemperatureValue);
     } else {
       extHeaterHandler(false, 0, 0);
     }
@@ -4901,20 +4863,20 @@ float readMcuTemperature() {
 }
 
 int readAvgIntTemp() {
-  int radioTemp = static_cast<int>(readRadioTemp());
-  int thermistorTemp = static_cast<int>(readThermistorTemp());
+  float radioTemp = readRadioTemp();
+  float thermistorTemp = readThermistorTemp();
 
-  if (abs(radioTemp) > 120) {  //in case of error
+  if (fabsf(radioTemp) > 120) {  //in case of error
     radioTemp = thermistorTemp;
-  } else if (abs(thermistorTemp) > 150) {
+  } else if (fabsf(thermistorTemp) > 150) {
     thermistorTemp = radioTemp;
   }
 
-  long sum = (long)radioTemp + thermistorTemp;
+  float sum = radioTemp + thermistorTemp;
   int count = 2;
 
   if (pressureMode == 1 && !rpm411Error) {
-    sum += static_cast<int>(rpm411InternalTemperature);
+    sum += rpm411InternalTemperature;
     count++;
   }
 
@@ -4922,11 +4884,11 @@ int readAvgIntTemp() {
   // Include the MCU die temperature in the board-temperature average (it sits in the same
   // enclosure and tracks the PCB closely). Guarded by ATEMP so readMcuTemperature() never
   // falls back to readAvgIntTemp() here, which would recurse.
-  int mcuTemp = static_cast<int>(readMcuTemperature());
-  if (abs(mcuTemp) < 150) { sum += mcuTemp; count++; }
+  float mcuTemp = readMcuTemperature();
+  if (fabsf(mcuTemp) < 150) { sum += mcuTemp; count++; }
 #endif
 
-  return static_cast<int>(sum / count);
+  return roundToInt(sum / count);
 }
 
 void generateSi4032FmTone(unsigned int toneFrequency, unsigned int lengthMs) {
@@ -4972,7 +4934,7 @@ void foxHuntModeLoop() {
 
     if (foxHuntFmMelody) {
       setRadioModulation(2);                          //FSK modulation
-      setRadioFrequency((foxHuntFrequency - 0.003));  //its lower due to the deviation in FSK adding 0.002MHz when the signal is in total 10kHz wide
+      setRadioFrequency((foxHuntFrequency - 0.003f));  //its lower due to the deviation in FSK adding 0.002MHz when the signal is in total 10kHz wide
       radioEnableTx();
       for (int i = 0; i < 7; i++) {
         generateSi4032FmTone(330, 750);
@@ -5002,7 +4964,8 @@ void foxHuntModeLoop() {
     foxHuntMiscHandler();
 
     if (foxHuntMorseMarker) {
-      morseMsg = String(foxMorseMsg) + String(" Vb=") + String(readBatteryVoltage());
+      char battery[20];
+      morseMsg = String(foxMorseMsg) + " Vb=" + floatToText(battery, readBatteryVoltage(), 2);
       const char* morseMsgCstr = morseMsg.c_str();
 
       setRadioModulation(0);
@@ -5016,7 +4979,8 @@ void foxHuntModeLoop() {
     foxHuntMiscHandler();
 
     if (foxHuntLowVoltageAdditionalMarker && readBatteryVoltage() < vBatWarnValue) {
-      morseMsg = String(foxMorseMsgVbat) + String(" L_Vb=") + String(readBatteryVoltage());  //L_Vb = Low Voltage. Battery voltage =
+      char battery[20];
+      morseMsg = String(foxMorseMsgVbat) + " L_Vb=" + floatToText(battery, readBatteryVoltage(), 2);  //L_Vb = Low Voltage. Battery voltage =
       const char* morseMsgCstr = morseMsg.c_str();
 
       setRadioModulation(0);
@@ -5076,7 +5040,6 @@ void gpsQuietMode() {
     setStage("31");
 
     unsigned long startQuietMillis = millis();
-    unsigned long lastUpdate = startQuietMillis;
     unsigned long fixHeldSince = 0;   // millis() when the current continuous fix began (0 = no fix yet)
 
     // Stay quiet until it is cancelled or the overall silence window elapses. Normally we
@@ -5099,15 +5062,6 @@ void gpsQuietMode() {
             fixHeldSince = 0;   // no fix (or lost it) - restart the post-fix hold
         }
 
-        unsigned long now = millis();
-        unsigned long elapsed = now - lastUpdate;
-
-        // Keep sch_sysMs advancing while waiting
-        if (elapsed > 0) {
-            sch_sysMs += elapsed;
-            lastUpdate = now;
-        }
-
         if (sensorBoomFault || calibrationError || rpm411Error || vBatWarn) {
           redLed();
         } else {
@@ -5127,13 +5081,11 @@ void gpsQuietMode() {
     if (gpsSats >= 4) setStage("32");
 
     if (xdataPortMode == 1) xdataSerial.println(F("[info]: Exiting GPS Quiet Mode"));
-
-    sch_lastMillis = millis();
 }
 
 static void sch_tickTime() {
-  unsigned long now = millis();
-  sch_sysMs += (now >= sch_lastMillis) ? (now - sch_lastMillis) : now;
+  const uint32_t now = realMillis();
+  sch_sysMs += now - sch_lastMillis;
   sch_lastMillis = now;
 }
 
@@ -5209,6 +5161,9 @@ static void sch_syncGps() {
   while (gpsTodMs < 0)          gpsTodMs += 86400000L;
   while (gpsTodMs >= 86400000L) gpsTodMs -= 86400000L;
 
+  static long     latest = -86400000L;      // see below
+  static uint32_t latestSince = 0;
+
   if (!sch_everSeeded) {
     // First fix ever: seed the scheduler clock straight to the GPS time-of-day. Seeding
     // absolutely (rather than applying the full diff against the tiny since-boot value)
@@ -5217,9 +5172,9 @@ static void sch_syncGps() {
     // time-of-day reading then stayed corrupted and the clock looped forever issuing
     // ~25,000,000 ms "large adj" corrections, wrecking the TX schedule.
     sch_sysMs = gpsTodMs;
-    sch_lastMillis = millis();
     sch_nextPipMs = sch_nextHorusV3Ms = sch_nextHorusMs =
     sch_nextAprsMs = sch_nextRttyMs = sch_nextMorseMs = 0;
+    latestSince    = sch_lastMillis;
     sch_everSeeded = true;
     sch_gpsSynced  = true;
     if (xdataPortMode == 1) {
@@ -5238,20 +5193,26 @@ static void sch_syncGps() {
   if (diffMs >  43200000L) diffMs -= 86400000L;
   if (diffMs < -43200000L) diffMs += 86400000L;
 
-  if (labs(diffMs) >= 2000) {
-    sch_sysMs = (unsigned long)((long)sch_sysMs + diffMs);
-    sch_lastMillis = millis();
+  // A solution waits in the serial buffer until it is read, up to half a second while the sensors
+  // are measured, and its age counts only from then. The time computed above can therefore be late,
+  // but never early: the clock is put forward at once, and back only after a minute in which it was
+  // ahead of every solution. 'latest' is the most advanced of them, relative to the clock.
+  long adjust = 0;
+  latest = max(latest, diffMs);
+  if (diffMs > 0 || sch_lastMillis - latestSince > 60000UL) {
+    adjust      = latest;
+    sch_sysMs  += adjust;
+    latest      = -86400000L;
+    latestSince = sch_lastMillis;
+  }
+
+  if (labs(adjust) >= 2000) {
     sch_nextPipMs = sch_nextHorusV3Ms = sch_nextHorusMs =
     sch_nextAprsMs = sch_nextRttyMs = sch_nextMorseMs = 0;
     if (xdataPortMode == 1) {
-      xdataSerial.print(F("[sch]: GPS large adj ")); xdataSerial.print(diffMs);
+      xdataSerial.print(F("[sch]: GPS large adj ")); xdataSerial.print(adjust);
       xdataSerial.println(F("ms -> rescheduled"));
     }
-  } else if (labs(diffMs) >= 30) {
-    // Small drift correction. With sub-second GPS time this keeps the clock tightly
-    // locked; the 30 ms deadband just avoids churning on measurement jitter.
-    sch_sysMs = (unsigned long)((long)sch_sysMs + diffMs);
-    sch_lastMillis = millis();
   }
 
   if (!sch_gpsSynced) {
@@ -5267,7 +5228,7 @@ static void sch_syncGps() {
 }
 
 void schedulerInit() {
-  sch_lastMillis = millis();
+  sch_lastMillis = realMillis();
   sch_sysMs      = 0;
   sch_gpsSynced  = false;
   sch_everSeeded = false;
@@ -5316,7 +5277,7 @@ void schedulerLoop() {
       xdataSerial.print(F("V T="));
       xdataSerial.print(mainTemperatureValue, 1);
       xdataSerial.print(F("C H="));
-      xdataSerial.print(humidityValue);   // uint16_t: no digits arg (print(int,0) would emit a raw byte)
+      xdataSerial.print(humidityValue, 1);
       if (err) {
         xdataSerial.print(F("% ERR"));
         if (sensorBoomFault)  xdataSerial.print(F(" sensorBoom"));
@@ -5355,7 +5316,7 @@ void schedulerLoop() {
   // Refresh GPS + sensors, transmit every enabled mode back-to-back, then wait the
   // configured delay. Chosen when a data mode's interval is set below 5 s (see schedulerInit).
   if (fastTxMode) {
-    gpsHandler();        sch_lastGps = millis();
+    gpsDropBacklog();                        // piled up during the previous transmissions
 
     if (sensorBoomEnable) {
       // Every cycle, unless boom power saving is on - then only every its interval.
@@ -5363,11 +5324,12 @@ void schedulerLoop() {
         sensorBoomHandler(); sch_lastSensorBoom = millis();
       }
     }
+    gpsHandler();        sch_lastGps = millis();   // after the boom, so a new solution is already waiting
     pressureHandler();   sch_lastPressure = millis();
     ozoneHandler();
     interfaceHandler();  sch_lastInterface = millis();   // keep $NFW telemetry / Ground Control alive
 
-    if (pipEnable)     { pipTx();     }
+    if (pipEnable && pipTimeSyncSeconds > 0) { pipTx(); }
     if (horusV3Enable) { horusV3Tx(); }
     #ifdef RSM4x4
     if (horusEnable)   { horusTx();   }
@@ -5442,7 +5404,7 @@ void schedulerLoop() {
     //     (between transmissions, as often as possible). If the scheduler has been too
     //     busy to do that, boomStale forces a read once the data is older than 10s.
     //   power saving ON  - energy policy: read strictly every
-    //     sensorBoomPowerSavingInterval (default 30s), independent of CPU load and TX
+    //     sensorBoomPowerSavingInterval (default 10s), independent of CPU load and TX
     //     timing. This deliberately accepts older data to spend less on the boom.
     if (sensorBoomPowerSaving) {
       if (boomAge >= sensorBoomPowerSavingInterval) {
@@ -5483,8 +5445,7 @@ void schedulerLoop() {
     // The data recorder is the longest blocking job (several pages + a GPS/boom refresh
     // between each). Only begin a burst when the next scheduled transmission is clearly
     // far off, using a fresh clock tick rather than the stale minToTxMs computed above
-    // (the sensor/pressure reads in between have already eaten into it). It also yields
-    // between pages, so this just keeps it from starting too close to a slot.
+    // (the sensor/pressure reads in between have already eaten into it).
     if (sch_msToNextTx() > 5000UL) {
       dataRecorderTx();   // dataRecorder on both boards (RSM4x4 + RSM4x2); self-gated by its own interval
     }
@@ -5554,6 +5515,7 @@ void schedulerLoop() {
           xdataSerial.print(F("[sch]: pre-TX wait ")); xdataSerial.print(toWait); xdataSerial.println(F("ms"));
         }
         unsigned long bailAt = millis() + toWait + 1500UL;
+        bool refreshed = false;
         while (sch_sysMs < nearestMs) {
           sch_tickTime();
           if (millis() > bailAt) break;
@@ -5561,17 +5523,17 @@ void schedulerLoop() {
           // gps.time fresh (a byte drain, not the full blocking gpsHandler()).
           if (gpsOperationMode != 0) { while (gpsSerial.available()) gps.encode((uint8_t)gpsSerial.read()); }
           // Do the packet prep DURING the wait, finishing before the slot, so the slot
-          // itself just fires the radio. Refresh the sensor boom + pressure while the slot
-          // is still >=1 s away (the boom read blocks a few hundred ms); using the same 2 s
-          // freshness the dispatch checks means the dispatch then skips it, so the TX is no
-          // longer delayed ~1 s by a boom read landing right on the slot. Keep Ground Control
+          // itself just fires the radio. The sensors take about 0.6 s: read them once, as
+          // late as that allows, so the dispatch below finds them fresh and the packet
+          // carries the newest data. Keep Ground Control
           // alive by sending the $NFW frame (short) up to ~300 ms before the slot - without
           // this the interface froze for the whole wait. sch_tickTime() after each blocking
           // call keeps the slot maths honest.
-          if (nearestMs > sch_sysMs + 1000UL && (millis() - sch_lastSensorBoom) > 2000UL) {
+          if (!refreshed && nearestMs > sch_sysMs + 700UL && nearestMs < sch_sysMs + 1300UL) {
             sensorBoomHandler(); sch_lastSensorBoom = millis();
             pressureHandler();   sch_lastPressure   = millis();
             sch_tickTime();
+            refreshed = true;
           }
           if (nearestMs > sch_sysMs + 300UL && (millis() - sch_lastInterface) > 400UL) {
             interfaceHandler(); sch_lastInterface = millis(); sch_tickTime();
@@ -5675,15 +5637,7 @@ void schedulerLoop() {
           #endif
           case 5: morseTx();   sch_tickTime(); sch_nextMorseMs   = sch_nextSlot(sch_sysMs, morseTimeSyncSeconds,   morseTimeSyncOffsetSeconds);   break;
         }
-        // A transmission blocks for seconds, during which the GPS UART fills with a
-        // backlog of NAV-PVT frames. Reading those FIFO would feed the clock timestamps
-        // that are already seconds old, making it lurch (the large-adj oscillation and
-        // late transmissions). Discard the backlog and reset the parser so the next read
-        // gets a current fix, keeping the clock locked.
-        if (gpsOperationMode != 0) {
-          while (gpsSerial.available()) gpsSerial.read();
-          gps.resetParse();
-        }
+        gpsDropBacklog();   // keeps the clock locked: old timestamps made it lurch
 
         if (xdataPortMode == 1) {
           const char* modeNames[] = {"PIP","HorusV3","HorusV2","APRS","RTTY","Morse"};
@@ -5784,200 +5738,204 @@ void interfaceHandler() {
   auto put = [&](const char* p) __attribute__((noinline)) {
     while (*p && pos < sizeof(g_txScratch.nfwFrame) - 5) { buf[pos++] = *p; chk ^= (uint8_t)*p++; }
   };
-  #define NW_S(s)   put(s)
-  #define NW_D()    put("|")
-  #define NW_I(v)   do { char _t[16]; snprintf(_t,sizeof(_t),"%ld",(long)(v)); put(_t); } while(0)
-  #define NW_F(v,d) do { char _t[24]; dtostrf((float)(v),1,(d),_t); put(_t); } while(0)
+  // One field each, with the separator in front of it. Functions for the same reason.
+  auto fieldS = [&](const char* v) __attribute__((noinline)) { put("|"); put(v); };
+  auto fieldI = [&](long v) __attribute__((noinline)) { char t[16]; snprintf(t, sizeof(t), "%ld", v); fieldS(t); };
+  auto fieldF = [&](float v, uint8_t digits) __attribute__((noinline)) { char t[20]; fieldS(floatToText(t, v, digits)); };
 
   buf[pos++] = '$';
-  NW_S("NFW");
-  NW_D(); NW_I(nfw_seq++);
+  put("NFW");
+  fieldI(nfw_seq++);
   // 1 - System
-  NW_D(); NW_I(rsm4x2);
-  NW_D(); NW_I(rsm4x4);
-  NW_D(); NW_S(NFW_VERSION);
-  NW_D(); NW_I(millis());
-  NW_D(); NW_I(autoResetEnable);
-  NW_D(); NW_I(buttonMode);
-  NW_D(); NW_I(ledStatusEnable);
-  NW_D(); NW_I(ledAutoDisableHeight);
+  fieldI(rsm4x2);
+  fieldI(rsm4x4);
+  fieldS(NFW_VERSION);
+  fieldI(millis());
+  fieldI(autoResetEnable);
+  fieldI(buttonMode);
+  fieldI(ledStatusEnable);
+  fieldI(ledAutoDisableHeight);
   // 2 - GPS
-  NW_D(); NW_I(ubloxGpsAirborneMode);
-  NW_D(); NW_I(gpsTimeoutWatchdog);
-  NW_D(); NW_I(improvedGpsPerformance);
-  NW_D(); NW_I(disableGpsImprovementInFlight);
-  NW_D(); NW_I(gpsOperationMode);
-  NW_D(); NW_F(gpsLat,  6);
-  NW_D(); NW_F(gpsLong, 6);
-  NW_D(); NW_F(gpsAlt,  2);
-  NW_D(); NW_I(gpsSats);
-  NW_D(); NW_I(gpsHours);
-  NW_D(); NW_I(gpsMinutes);
-  NW_D(); NW_I(gpsSeconds);
-  NW_D(); NW_F(gpsSpeedKph, 2);
-  NW_D(); NW_F(gpsHdop,     2);
-  NW_D(); NW_F(vVCalc,      2);
-  NW_D(); NW_I(gpsStatus);
-  NW_D(); NW_I(gpsJamWarning);
+  fieldI(ubloxGpsAirborneMode);
+  fieldI(gpsTimeoutWatchdog);
+  fieldI(improvedGpsPerformance);
+  fieldI(disableGpsImprovementInFlight);
+  fieldI(gpsOperationMode);
+  fieldF(gpsLat,  6);
+  fieldF(gpsLong, 6);
+  fieldF(gpsAlt,  2);
+  fieldI(gpsSats);
+  fieldI(gpsHours);
+  fieldI(gpsMinutes);
+  fieldI(gpsSeconds);
+  fieldF(gpsSpeedKph, 2);
+  fieldF(gpsHdop,     2);
+  fieldF(vVCalc,      2);
+  fieldI(gpsStatus);
+  fieldI(gpsJamWarning);
   // 3 - Radio General
-  NW_D(); NW_I(radioEnablePA);
-  NW_D(); NW_S(CALLSIGN);
-  NW_D(); NW_F(readRadioTemp(), 2);
+  fieldI(radioEnablePA);
+  fieldS(CALLSIGN);
+  fieldF(readRadioTemp(), 2);
   // 4 - PIP
-  NW_D(); NW_I(pipEnable);
-  NW_D(); NW_F(pipFrequencyMhz, 3);
-  NW_D(); NW_I(pipTimeSyncSeconds);
-  NW_D(); NW_I(pipTimeSyncOffsetSeconds);
-  NW_D(); NW_I(pipRadioPower);
+  fieldI(pipEnable);
+  fieldF(pipFrequencyMhz, 3);
+  fieldI(pipTimeSyncSeconds);
+  fieldI(pipTimeSyncOffsetSeconds);
+  fieldI(pipRadioPower);
   // 5 - Horus V2
-  NW_D(); NW_I(horusEnable);
-  NW_D(); NW_F(horusFreqTable[0], 3);
-  NW_D(); NW_I(horusTimeSyncSeconds);
-  NW_D(); NW_I(horusTimeSyncOffsetSeconds);
-  NW_D(); NW_I(horusPayloadId);
-  NW_D(); NW_I(horusRadioPower);
+  fieldI(horusEnable);
+  fieldF(horusFreqTable[0], 3);
+  fieldI(horusTimeSyncSeconds);
+  fieldI(horusTimeSyncOffsetSeconds);
+  fieldI(horusPayloadId);
+  fieldI(horusRadioPower);
   // 5.1 - Horus V3
-  NW_D(); NW_I(horusV3Enable);
-  NW_D(); NW_F(horusFreqTable[0], 3);
-  NW_D(); NW_I(horusTimeSyncSeconds);
-  NW_D(); NW_I(horusTimeSyncOffsetSeconds);
-  NW_D(); NW_S(HORUS_V3_CALLSIGN);
-  NW_D(); NW_I(horusV3RadioPower);
+  fieldI(horusV3Enable);
+  fieldF(horusV3FreqTable[0], 3);
+  fieldI(horusV3TimeSyncSeconds);
+  fieldI(horusV3TimeSyncOffsetSeconds);
+  fieldS(HORUS_V3_CALLSIGN);
+  fieldI(horusV3RadioPower);
   // 6 - APRS
-  NW_D(); NW_I(aprsEnable);
-  NW_D(); NW_F(aprsFreqTable[0], 3);
-  NW_D(); NW_I(aprsTimeSyncSeconds);
-  NW_D(); NW_I(aprsTimeSyncOffsetSeconds);
-  NW_D(); NW_S(aprsCall);
-  NW_D(); NW_S(aprsComment.c_str());
-  NW_D(); NW_I(aprsSsid);
-  NW_D(); NW_I(aprsOperationMode);
-  NW_D(); NW_I(aprsRadioPower);
-  NW_D(); NW_I(aprsToneCalibrationMode);
+  fieldI(aprsEnable);
+  fieldF(aprsFreqTable[0], 3);
+  fieldI(aprsTimeSyncSeconds);
+  fieldI(aprsTimeSyncOffsetSeconds);
+  fieldS(aprsCall);
+  fieldS(aprsComment.c_str());
+  fieldI(aprsSsid);
+  fieldI(aprsOperationMode);
+  fieldI(aprsRadioPower);
+  fieldI(aprsToneCalibrationMode);
   // 7 - RTTY
-  NW_D(); NW_I(rttyEnable);
-  NW_D(); NW_F(rttyFrequencyMhz, 3);
-  NW_D(); NW_I(rttyTimeSyncSeconds);
-  NW_D(); NW_I(rttyTimeSyncOffsetSeconds);
-  NW_D(); NW_I(rttyRadioPower);
+  fieldI(rttyEnable);
+  fieldF(rttyFrequencyMhz, 3);
+  fieldI(rttyTimeSyncSeconds);
+  fieldI(rttyTimeSyncOffsetSeconds);
+  fieldI(rttyRadioPower);
   // 7.1 - Morse
-  NW_D(); NW_I(morseEnable);
-  NW_D(); NW_F(morseFrequencyMhz, 3);
-  NW_D(); NW_I(morseTimeSyncSeconds);
-  NW_D(); NW_I(morseTimeSyncOffsetSeconds);
-  NW_D(); NW_I(morseRadioPower);
+  fieldI(morseEnable);
+  fieldF(morseFrequencyMhz, 3);
+  fieldI(morseTimeSyncSeconds);
+  fieldI(morseTimeSyncOffsetSeconds);
+  fieldI(morseRadioPower);
   // 8 - Power
-  NW_D(); NW_F(readBatteryVoltage(), 2);
-  NW_D(); NW_F(vBatWarnValue,        2);
-  NW_D(); NW_F(batteryCutOffVoltage, 2);
-  NW_D(); NW_I(ultraPowerSaveAfterLanding);
+  fieldF(readBatteryVoltage(), 2);
+  fieldF(vBatWarnValue,        2);
+  fieldF(batteryCutOffVoltage, 2);
+  fieldI(ultraPowerSaveAfterLanding);
   // 9 - Flight stats
-  NW_D(); NW_I(maxAlt);
-  NW_D(); NW_I(maxSpeed);
-  NW_D(); NW_I(maxAscentRate);
-  NW_D(); NW_I(maxDescentRate);
-  NW_D(); NW_I(maxMainTemperature);
-  NW_D(); NW_I(minMainTemperature);
-  NW_D(); NW_I(maxInternalTemp);
-  NW_D(); NW_I(minInternalTemp);
-  NW_D(); NW_I(beganFlying);
-  NW_D(); NW_I(burstDetected);
-  NW_D(); NW_I(hasLanded);
-  NW_D(); NW_I(flightStartClimbThreshold);
-  NW_D(); NW_I(burstDetectionThreshold);
-  NW_D(); NW_I(lowAltitudeFastTxThreshold);
+  fieldI(maxAlt);
+  fieldI(maxSpeed);
+  fieldI(maxAscentRate);
+  fieldI(maxDescentRate);
+  fieldI(maxMainTemperature);
+  fieldI(minMainTemperature);
+  fieldI(maxInternalTemp);
+  fieldI(minInternalTemp);
+  fieldI(beganFlying);
+  fieldI(burstDetected);
+  fieldI(hasLanded);
+  fieldI(flightStartClimbThreshold);
+  fieldI(burstDetectionThreshold);
+  fieldI(lowAltitudeFastTxThreshold);
   // 10 - Sensor boom & heating
-  NW_D(); NW_I(sensorBoomEnable);
-  NW_D(); NW_F(readThermistorTemp(), 2);
-  NW_D(); NW_F(mainTemperatureValue, 2);
-  NW_D(); NW_F(extHeaterTemperatureValue, 2);
-  NW_D(); NW_F(humidityValue, 1);
-  NW_D(); NW_F(pressureValue, 2);
-  NW_D(); NW_F(mainTemperatureCorrectionC, 2);
-  NW_D(); NW_F(extHeaterTemperatureCorrectionC, 2);
-  NW_D(); NW_I(autoTemperatureCalibration);
-  NW_D(); NW_I(autoTemperatureCalibrationMethod);
-  NW_D(); NW_F(environmentStartupAirTemperature, 2);
-  NW_D(); NW_I(autoHumidityModuleTemperatureCorrection);
-  NW_D(); NW_I(humidityModuleEnable);
-  NW_D(); NW_I(zeroHumidityCalibration);
-  NW_D(); NW_F(humidityCapacitanceRangeDelta, 2);
-  NW_D(); NW_F(zeroHumidityCapacitance, 2);
-  NW_D(); NW_I(calibrationError);
-  NW_D(); NW_I(extHeaterPwmStatus);
-  NW_D(); NW_I(referenceHeaterStatus);
-  NW_D(); NW_I(referenceAreaTargetTemperature);
-  NW_D(); NW_I(humidityModuleHeating);
-  NW_D(); NW_I(sensorBoomMainTempError);
-  NW_D(); NW_I(sensorBoomHumidityModuleError);
+  fieldI(sensorBoomEnable);
+  fieldF(readThermistorTemp(), 2);
+  fieldF(mainTemperatureValue, 2);
+  fieldF(extHeaterTemperatureValue, 2);
+  fieldF(humidityValue, 1);
+  fieldF(pressureValue, 2);
+  fieldF(mainTemperatureCorrectionC, 2);
+  fieldF(extHeaterTemperatureCorrectionC, 2);
+  fieldI(autoTemperatureCalibration);
+  fieldI(autoTemperatureCalibrationMethod);
+  fieldF(environmentStartupAirTemperature, 2);
+  fieldI(autoHumidityModuleTemperatureCorrection);
+  fieldI(humidityModuleEnable);
+  fieldI(zeroHumidityCalibration);
+  fieldF(humidityCapacitanceRangeDelta, 2);
+  fieldF(zeroHumidityCapacitance, 2);
+  fieldI(calibrationError);
+  fieldI(extHeaterPwmStatus);
+  fieldI(referenceHeaterStatus);
+  fieldI(referenceAreaTargetTemperature);
+  fieldI(humidityModuleHeating);
+  fieldI(sensorBoomMainTempError);
+  fieldI(sensorBoomHumidityModuleError);
   // Measurement mode + MCU temperature + factory-mode self-check diagnostics
-  NW_D(); NW_I(FACTORY_CAL_ACTIVE ? 2 : 1);   // measurementMode: 1 = NFW, 2 = Vaisala factory
-  NW_D(); NW_F(readMcuTemperature(), 1);       // MCU die temperature (°C)
-  NW_D(); NW_I(temperatureCheckError);
-  NW_D(); NW_I(humidityCheckError);
-  NW_D(); NW_S(boomSerialNumber.c_str());       // measurement-boom serial (factory mode); empty otherwise
-  NW_D(); NW_F(humidityCapacitance, 2);        // kept: used by the NFW humidity-range calibration window
+  fieldI(FACTORY_CAL_ACTIVE ? 2 : 1);   // measurementMode: 1 = NFW, 2 = Vaisala factory
+  fieldF(readMcuTemperature(), 1);       // MCU die temperature (°C)
+  fieldI(temperatureCheckError);
+  fieldI(humidityCheckError);
+  fieldS(boomSerialNumber.c_str());       // measurement-boom serial (factory mode); empty otherwise
+  fieldF(humidityCapacitance, 2);        // kept: used by the NFW humidity-range calibration window
   // Pressure & RPM411
-  NW_D(); NW_I(pressureMode);
-  NW_D(); NW_F(rpm411InternalTemperature, 2);
-  NW_D(); NW_S(RPM411SerialNumber);
-  NW_D(); NW_I(rpm411Error);
-  NW_D(); NW_F(seaLevelPressure, 2);
+  fieldI(pressureMode);
+  fieldF(rpm411InternalTemperature, 2);
+  fieldS(RPM411SerialNumber);
+  fieldI(rpm411Error);
+  fieldF(seaLevelPressure, 2);
   // 12 - Recorder
-  NW_D(); NW_I(dataRecorderEnable);
-  NW_D(); NW_I(dataRecorderInterval);
-  NW_D(); NW_I(dataRecorderFlightNoiseFiltering);
-  NW_D(); NW_I(recorderInitialized);
+  fieldI(dataRecorderEnable);
+  fieldI(dataRecorderInterval);
+  fieldI(dataRecorderFlightNoiseFiltering);
+  fieldI(recorderInitialized);
   // 13 - Status + stage  (warn field kept at 0 for frame compatibility; status is only ok/err now)
-  NW_D(); NW_I(err);
-  NW_D(); NW_I(0);
-  NW_D(); NW_I(ok);
-  NW_D(); NW_S(nfwCurrentStage);
+  fieldI(err);
+  fieldI(0);
+  fieldI(ok);
+  fieldS(nfwCurrentStage);
   // 14 - XDATA / OIF411 ozone
-  NW_D(); NW_I(xdataPortMode);
-  NW_D(); NW_F(xdataOzonePumpTemperature, 2);
-  NW_D(); NW_F(xdataOzoneCurrent,         4);
-  NW_D(); NW_F(xdataOzoneBatteryVoltage,  2);
-  NW_D(); NW_F(xdataOzonePumpCurrent,     1);
-  NW_D(); NW_F(xdataOzoneExtVoltage,      2);
-  NW_D(); NW_I(xdataOzoneDiagnostics);
-  NW_D(); NW_I(xdataOzoneFwVersion);
-  NW_D(); NW_S(xdataOzoneSerial);
-  NW_D(); NW_F(xdataOzonePartialPressure, 4);
-  NW_D(); NW_F(xdataOzonePpb,             2);
-  NW_D(); NW_F(ozone_P0,                  2);
-  NW_D(); NW_I(ozoneConnectionError);    // 142 - OIF411 connection timeout flag
-  NW_D(); NW_I(ozoneDbgLen);             // 143 - last raw frame length (0=none received yet)
-  NW_D(); NW_S(ozoneDbgRaw);             // 144 - last raw xdata= frame content (hex ASCII)
-  NW_D(); NW_I(ozoneRxByteTotal);        // 145 - total bytes received on xdata RX
-  NW_D(); NW_I(ozoneFrameTotal);         // 146 - OIF411 frames successfully parsed
+  fieldI(xdataPortMode);
+  fieldF(xdataOzonePumpTemperature, 2);
+  fieldF(xdataOzoneCurrent,         4);
+  fieldF(xdataOzoneBatteryVoltage,  2);
+  fieldF(xdataOzonePumpCurrent,     1);
+  fieldF(xdataOzoneExtVoltage,      2);
+  fieldI(xdataOzoneDiagnostics);
+  fieldI(xdataOzoneFwVersion);
+  fieldS(xdataOzoneSerial);
+  fieldF(xdataOzonePartialPressure, 4);
+  fieldF(xdataOzonePpb,             2);
+  fieldF(ozone_P0,                  2);
+  fieldI(ozoneConnectionError);    // 142 - OIF411 connection timeout flag
+  fieldI(ozoneDbgLen);             // 143 - last raw frame length (0=none received yet)
+  fieldS(ozoneDbgRaw);             // 144 - last raw xdata= frame content (hex ASCII)
+  fieldI(ozoneRxByteTotal);        // 145 - total bytes received on xdata RX
+  fieldI(ozoneFrameTotal);         // 146 - OIF411 frames successfully parsed
   // 15 - GPS diagnostics (v68 native UBX). Appended at the end so existing field
   // positions stay put. Keep this list in sync with NFW_FIELDS in the Ground
   // Control page (same order).
-  NW_D(); NW_I(gps.fixType);                    // 0 none, 2 2D, 3 3D
-  NW_D(); NW_F((float)gps.hAccMm / 1000.0, 1);  // horizontal accuracy (m)
-  NW_D(); NW_F((float)gps.vAccMm / 1000.0, 1);  // vertical accuracy (m)
-  NW_D(); NW_F((float)gps.sAccMmS / 1000.0, 2); // speed accuracy (m/s)
-  NW_D(); NW_I(gps.jamIndicator);               // 0..255 CW jamming indicator
-  NW_D(); NW_I(gps.spoofState);                 // 0 unknown,1 none,2 spoofing,3 multiple
-  NW_D(); NW_I(gpsCfgNakCount);                 // GPS config messages rejected
-  NW_D(); NW_I(gpsUpdateRateHz);
-  NW_D(); NW_I(gpsDynamicModel);
-  NW_D(); NW_I(gpsTrackingProfile);
-  NW_D(); NW_I(gpsSecondaryGnss);   // 0 BeiDou B1C + GLONASS, 1 BeiDou B1I only, 2 GLONASS only
-  NW_D(); NW_I(gpsQzssEnable);
-  NW_D(); NW_I(gpsSbasEnable);
+  fieldI(gps.fixType);                    // 0 none, 2 2D, 3 3D
+  fieldF((float)gps.hAccMm / 1000.0f, 1);  // horizontal accuracy (m)
+  fieldF((float)gps.vAccMm / 1000.0f, 1);  // vertical accuracy (m)
+  fieldF((float)gps.sAccMmS / 1000.0f, 2); // speed accuracy (m/s)
+  fieldI(gps.jamIndicator);               // 0..255 CW jamming indicator
+  fieldI(gps.spoofState);                 // 0 unknown,1 none,2 spoofing,3 multiple
+  fieldI(gpsCfgNakCount);                 // GPS config messages rejected
+  fieldI(gpsUpdateRateHz);
+  fieldI(gpsDynamicModel);
+  fieldI(gpsTrackingProfile);
+  fieldI(gpsSecondaryGnss);   // 0 BeiDou B1C + GLONASS, 1 BeiDou B1I only, 2 GLONASS only
+  fieldI(gpsQzssEnable);
+  fieldI(gpsSbasEnable);
   // 16 - satellites used per constellation (NAV-SAT) + UBX frame errors. Both
   // BeiDou and GLONASS are sent; the unused one is 0. Keep in sync with NFW_FIELDS.
-  NW_D(); NW_I(gps.satGps);
-  NW_D(); NW_I(gps.satGal);
-  NW_D(); NW_I(gps.satBds);
-  NW_D(); NW_I(gps.satGlo);
-  NW_D(); NW_I(gps.satSbas);
-  NW_D(); NW_I(gps.frameErrors);
-  NW_D(); NW_I(simultaneousGnssSetup);   // GPS brought up early (during setup/calibration)
-  NW_D(); NW_I(gpsResetCounter);         // GPS module resets (timeout-watchdog recoveries)
-  NW_D(); NW_I(gps.psmState);            // M10 power-save state: 0 off,3 tracking,4 power-optimized,5 inactive
+  fieldI(gps.satGps);
+  fieldI(gps.satGal);
+  fieldI(gps.satBds);
+  fieldI(gps.satGlo);
+  fieldI(gps.satSbas);
+  fieldI(gps.frameErrors);
+  fieldI(simultaneousGnssSetup);   // GPS brought up early (during setup/calibration)
+  fieldI(gpsResetCounter);         // GPS module resets (timeout-watchdog recoveries)
+  fieldI(gps.psmState);            // M10 power-save state: 0 off,3 tracking,4 power-optimized,5 inactive
+  // 17 - Measurement corrections
+  fieldF(solarCorrection, 2);      // K, already subtracted from mainTemperatureValue
+  fieldF(humidityRawValue, 1);     // %RH without the lag correction and limits
+  fieldF(rpm411Pressure, 2);       // hPa, as sent by the RPM411: no factor, no filter
 
   buf[pos++] = '*';
   buf[pos++] = "0123456789ABCDEF"[chk >> 4];
@@ -5986,11 +5944,6 @@ void interfaceHandler() {
   buf[pos++] = '\n';
   xdataSerial.write((const uint8_t*)buf, pos);
   xdataCmdDrain();  // process commands that arrived during blocking frame TX
-
-  #undef NW_S
-  #undef NW_D
-  #undef NW_I
-  #undef NW_F
 }
 
 // [RS41-NFW-SA] Source-Available Module - NOT under GPL-3.0. See LICENSING.md and LICENSE.source-available.
@@ -6000,23 +5953,29 @@ void extHeaterHandler(bool enable, float targetTemp, float currentTemp) {
   static float previousError = 0;
   static unsigned long lastTime = 0;
 
-  if (!enable || sensorBoomFault) {
+  if (!enable) {
     humidityModuleHeaterPowerControl(0);
     integral = 0;
     previousError = 0;
     lastTime = 0;
     return;
   }
+  if (sensorBoomFault) {                // nothing to regulate by: off, and on from here with the next good reading
+    humidityModuleHeaterPowerControl(0);
+    return;
+  }
 
   unsigned long now = millis();
-  float dt = (lastTime == 0) ? 5.0 : (now - lastTime) / 1000.0;
+  // The regulator stands still during a transmission. Taking such a minute for a minute of constant error
+  // would make the power swing between nothing and far too much, so a single step counts as 5 s at most.
+  float dt = (lastTime == 0) ? 5.0f : min((now - lastTime) / 1000.0f, 5.0f);
   lastTime = now;
 
   float error = targetTemp - currentTemp;
 
   // Integral (more headroom!)
   integral += error * dt;
-  if (integral > 1050.0) integral = 1050.0;
+  if (integral > 1050.0f) integral = 1050.0f;
   if (integral < 0) integral = 0;
 
   // Derivative only when far
@@ -6107,260 +6066,171 @@ void humidityDeltaCalibrationDebug() {
   }
 }
 
-void initRPM411() {
-  bool isDataReceived = false;
-  delay(50);
+// ---- RPM411 pressure module (RS41-SGP) ----
+// Protocol worked out from logic-analyzer captures of the factory firmware (three modules):
+//   request   <command> <n> <n data bytes> <CRC-16> 00
+//   answer    <n> <n data bytes> <CRC-16>          (the request itself is echoed first)
+// Command 1 starts a measurement, 2 reads the result, 3 reads the parameter with the given
+// number: 10 version, 30 status, 40 serial number, 100-270 the pressure polynomial, which the
+// module applies by itself. The result is 22 bytes: three counts (reference 0 pF, reference
+// 15 pF, pressure sensor; uint32), a status word (uint16), temperature [C] and pressure [hPa]
+// (float). Everything is little-endian; the CRC is CRC-16/CCITT-FALSE over <n> and the data.
 
-  for (int i = 0; i < 21; i++) {
-
-    for (int j = 0; j < 7; j++) {
-      digitalWrite(CS_SPI, LOW);
-      delayMicroseconds(70);
-
-      RPM411ConfigData[i][j] = SPI_2.transfer(RPM411InitFrame[i][j]);
-
-      if (RPM411ConfigData[i][j] != 0xFF) {
-        isDataReceived = true;
-      }
-
-      digitalWrite(CS_SPI, HIGH);
-      delayMicroseconds(90);
-    }
-
-    delayMicroseconds(450);
-
-    for (int k = 7; k < 33; k++) {
-      digitalWrite(CS_SPI, LOW);
-      delayMicroseconds(70);
-
-      RPM411ConfigData[i][k] = SPI_2.transfer(0x00);
-
-      if (RPM411ConfigData[i][k] != 0xFF) {
-        isDataReceived = true;
-      }
-
-      digitalWrite(CS_SPI, HIGH);
-      delayMicroseconds(90);
-    }
-
-    delay(10);
-  }
-
-  if (!isDataReceived) {
-    rpm411Error = true;
-    if (xdataPortMode == 1 && !lastRpm411ErrorState) {
-      xdataSerial.println("[err]: RPM411 connection error");
-    }
-    lastRpm411ErrorState = true;
-  }
-  else {
-    rpm411Error = false;
-    RPM411ParseConfigData();
-    if (xdataPortMode == 1 && lastRpm411ErrorState) {
-      xdataSerial.println("[info]: RPM411 OK");
-    }
-    lastRpm411ErrorState = false;
-  }
+static uint8_t rpm411Transfer(uint8_t value) {
+  digitalWrite(CS_SPI, LOW);          // every byte has its own chip select pulse
+  delayMicroseconds(100);
+  value = SPI_2.transfer(value);
+  digitalWrite(CS_SPI, HIGH);
+  delayMicroseconds(100);
+  return value;
 }
 
+// Sends a request and, if n > 0, reads the answer into data. True when exactly n bytes came
+// back with a correct checksum.
+static bool rpm411Request(uint8_t command, uint8_t parameter, uint8_t *data, uint8_t n) {
+  uint8_t b[28] = {command, 0, parameter, 0};
+  uint8_t len = 2;
+  if (parameter) {
+    b[1] = 2;
+    len = 4;
+  }
+  uint16_t crc = crc16(b, len);
+  b[len++] = crc;
+  b[len++] = crc >> 8;
+  b[len++] = 0;
+  for (uint8_t i = 0; i < len; i++) rpm411Transfer(b[i]);
+  if (n == 0) return true;
+
+  // The factory firmware gives the module 465 us to prepare the answer. The module runs on the
+  // clock we supply, so on the slower RC oscillator (16 or 8 MHz) it needs up to three times that.
+  delayMicroseconds(rpm411ExternalClock ? 450 : 1500);
+  for (uint8_t i = 0; i < sizeof(b); i++) b[i] = rpm411Transfer(0);
+  crc = crc16(b, n + 1);
+  if (b[0] != n || b[n + 1] != (crc & 0xFF) || b[n + 2] != (crc >> 8)) return false;
+  memcpy(data, b + 1, n);
+  return true;
+}
+
+static void rpm411SetError(bool error) {
+  if (error != rpm411Error && xdataPortMode == 1) {
+    xdataSerial.println(error ? F("[err]: RPM411 connection error") : F("[info]: RPM411 OK"));
+  }
+  rpm411Error = error;
+}
+
+// Looks for the module by reading its serial number.
+void initRPM411(uint8_t attempts) {
+  uint8_t serial[8];
+  bool found = false;
+  while (attempts-- && !(found = rpm411Request(3, 40, serial, sizeof(serial)))) delay(60);
+  if (found) {
+    // Only printable characters: the serial number goes into the $NFW frame.
+    for (uint8_t i = 0; i < 8; i++) RPM411SerialNumber[i] = (serial[i] > 0x20 && serial[i] < 0x7F && serial[i] != '|') ? serial[i] : '?';
+    if (rpm411FactorModule[0] && strcmp(rpm411FactorModule, RPM411SerialNumber)) rpm411PressureFactor = rpm411TypicalFactor;
+  }
+  rpm411SetError(!found);
+}
+
+// One complete measurement. A damaged answer leaves the previous values in place; three in a
+// row count as a fault.
 void readRPM411() {
-  bool isDataReceived = false;
+  static uint8_t failures = 0;
+  uint8_t data[22];
 
-  for (int j = 0; j < 5; j++) {
-    digitalWrite(CS_SPI, LOW);
-    delayMicroseconds(100);
+  delay(10);                                               // pause after a previous request
+  rpm411Request(1, 0, nullptr, 0);
+  delay(rpm411ExternalClock ? 200 : 550);                   // the factory firmware waits 167 ms, see above for the RC oscillator
+  rpm411FrameValid = rpm411Request(2, 0, data, sizeof(data));
 
-    SPI_2.transfer(RPM411PreReadoutFrame[j]);
-
-    digitalWrite(CS_SPI, HIGH);
-    delayMicroseconds(100);
-  }
-
-  delay(250);
-
-  for (int j = 0; j < 5; j++) {
-    digitalWrite(CS_SPI, LOW);
-    delayMicroseconds(100);
-
-    RPM411ReadingsData[j] = SPI_2.transfer(RPM411TriggerReadoutFrame[j]);
-
-    if (RPM411ReadingsData[j] != 0xFF) {
-      isDataReceived = true;
-    }
-
-    digitalWrite(CS_SPI, HIGH);
-    delayMicroseconds(100);
-  }
-
-  delayMicroseconds(450);
-
-  for (int k = 5; k < 33; k++) {
-    digitalWrite(CS_SPI, LOW);
-    delayMicroseconds(100);
-
-    RPM411ReadingsData[k] = SPI_2.transfer(0x00);
-
-    if (RPM411ReadingsData[k] != 0xFF) {
-      isDataReceived = true;
-    }
-
-    digitalWrite(CS_SPI, HIGH);
-    delayMicroseconds(100);
-  }
-
-  if (!isDataReceived) {
-    rpm411Error = true;
-    rpm411FrameValid = false;
-
-    if (xdataPortMode == 1 && !lastRpm411ErrorState) {
-      xdataSerial.println("[err]: RPM411 connection error");
-    }
-    lastRpm411ErrorState = true;
-
-  }
-  else {
-    rpm411Error = false;
-    RPM411ParseReadings();
-
-    if (xdataPortMode == 1 && lastRpm411ErrorState) {
-      xdataSerial.println("[info]: RPM411 OK");
-    }
-    lastRpm411ErrorState = false;
-
-  }
-}
-
-void RPM411ParseConfigData() {
-  // Keep only printable ASCII (0x20-0x7E). The serial goes into the $NFW telemetry
-  // frame, which Ground Control decodes as UTF-8 - any non-ASCII byte (e.g. 0xFF when
-  // the RPM411 is absent or the read failed) would show up as the replacement glyph
-  // and, worse, break the frame checksum so the whole frame is dropped. Stop at the
-  // first non-printable byte, which also trims null/0xFF padding.
-  char tmp[9];
-  int n = 0;
-  for (int i = 0; i < 8; i++) {
-    char c = (char)RPM411ConfigData[1][(41 + i) % 33];
-    if (c < 0x20 || c > 0x7E) break;
-    tmp[n++] = c;
-  }
-  tmp[n] = '\0';
-
-  // Only overwrite the stored serial if we actually decoded one. A disconnected or
-  // garbled read yields an empty string - in that case keep the last known serial so it
-  // does not vanish to "--" in Ground Control on a momentary RPM411 disconnect.
-  if (n > 0) {
-    memcpy(RPM411SerialNumber, tmp, n + 1);
-  }
-}
-
-void RPM411ParseReadings() {
-  if(!rpm411Error) {
-    int totalLength = 33;
-
-    int tempStart = totalLength - 13;     // Index 20
-    int pressureStart = totalLength - 9;  // Index 24
-
-    uint8_t tempBytes[4];
-    tempBytes[0] = RPM411ReadingsData[tempStart];
-    tempBytes[1] = RPM411ReadingsData[tempStart + 1];
-    tempBytes[2] = RPM411ReadingsData[tempStart + 2];
-    tempBytes[3] = RPM411ReadingsData[tempStart + 3];
-    float t;
-    memcpy(&t, tempBytes, 4);
-
-    uint8_t pressureBytes[4];
-    pressureBytes[0] = RPM411ReadingsData[pressureStart];
-    pressureBytes[1] = RPM411ReadingsData[pressureStart + 1];
-    pressureBytes[2] = RPM411ReadingsData[pressureStart + 2];
-    pressureBytes[3] = RPM411ReadingsData[pressureStart + 3];
-    float p;
-    memcpy(&p, pressureBytes, 4);
-
-    // A misaligned or not-yet-ready SPI readout still clears the "not all 0xFF" gate in
-    // readRPM411() (the RPM411 answers with 0x00 or a byte-shifted frame, not 0xFF), but the
-    // temperature/pressure words then decode to garbage: NaN/Inf, a tiny denormal near zero,
-    // or a value far outside anything physical. The old code published that straight into the
-    // globals, so once every few minutes the raw pressure collapsed toward 0 - squeaking past
-    // the "> 0" guard as a denormal and dragging the Kalman estimate down into a visible spike -
-    // while the internal temperature dropped to 0. Validate both words first and, on a bad
-    // frame, keep the last good readings instead of publishing garbage.
-    bool tOk = !isnan(t) && !isinf(t) && t > -100.0f && t < 100.0f;
-    bool pOk = !isnan(p) && !isinf(p) && p >= 0.1f   && p < 1200.0f;  // 0.1 hPa floor
-
-    if (tOk && pOk) {
+  if (rpm411FrameValid) {
+    float t, p;
+    memcpy(&t, data + 14, 4);
+    memcpy(&p, data + 18, 4);
+    rpm411FrameValid = t > -100.0f && t < 100.0f && p > 0.1f && p < 1200.0f;   // false for NaN too
+    if (rpm411FrameValid) {
       rpm411InternalTemperature = t;
       rpm411Pressure = p;
-      rpm411FrameValid = true;
-    } else {
-      rpm411FrameValid = false;   // hold the previous good readings; skip the Kalman update
-      if (xdataPortMode == 1) {
-        static unsigned long _lastBadFrameLog = 0;
-        if (millis() - _lastBadFrameLog >= 10000UL) {
-          _lastBadFrameLog = millis();
-          xdataSerial.println(F("[warn]: RPM411 bad frame dropped"));
-        }
-      }
+      failures = 0;
+      return;
     }
+  }
+  if (++failures >= 3) {
+    failures = 0;
+    rpm411SetError(true);
   }
 }
 
+// Air pressure. Between two calls the value follows the motion of the sonde: a change of
+// altitude through air of known temperature changes the pressure by a known factor
+// (hypsometric equation). In mode 1 that lets the filter smooth the RPM411 without lagging
+// behind a climbing or falling sonde, and keeps the pressure going if the module fails in
+// flight. Mode 2 is the same without the sensor, starting from the standard atmosphere.
 void pressureHandler() {
-  if(pressureMode == 1) {
-    if (rpm411Error) {
-      initRPM411();
-      initRPM411();
-      
-      if(!rpm411Error) {
-        readRPM411();
-      }
+  if (pressureMode == 0) return;
 
-    }
-    else {
+  bool measured = false;
+  if (pressureMode == 1) {
+    if (rpm411Error) initRPM411(1);
+    if (!rpm411Error) {
       readRPM411();
-
-      // Only feed a freshly validated reading into the filter. A dropped/garbage frame
-      // (rpm411FrameValid == false) leaves the last good pressure in place rather than
-      // spiking the estimate.
-      if(rpm411FrameValid && rpm411Pressure < 1200 && rpm411Pressure > 0) {
-        pressureValue = kalmanFilter(rpm411Pressure, pressureKalmanEst, pressureKalmanErrorEst, pressureKalmanError, pressureKalmanQ);
-      }
-
-    }
-
-  }
-  else if (pressureMode == 2) {
-
-    // Barometric pressure from GPS altitude using the ISA layer model. Available on both
-    // boards: kept in single precision (float powf()/expf()), and on the RSM4x2 (F100) the
-    // factory calibration already links expf()/logf(), so the marginal flash cost is small.
-    // float powf()/expf() reproduce the same hPa to far better than 0.1 hPa. The three
-    // inter-layer factors are compile-time constants (verified against the standard
-    // atmosphere: 226.3 / 54.7 / 8.7 hPa base pressures for P0 = 1013.25).
-    const float gMR = 0.0341632f;   // g0*M/R (1/m)
-
-    const float P0  = seaLevelPressure;      // measured MSL pressure (hPa)
-    const float P11 = P0  * 0.22336105f;     // base of the 11-20 km layer
-    const float P20 = P11 * 0.24190845f;     // base of the 20-32 km layer
-    const float P32 = P20 * 0.15854540f;     // base of the 32+ km layer
-
-    float Pb, Tb, Lb, hb;
-    if (gpsAlt < 11000.0f)      { Pb = P0;  Tb = 288.15f; Lb = -0.0065f; hb = 0.0f;     }
-    else if (gpsAlt < 20000.0f) { Pb = P11; Tb = 216.65f; Lb = 0.0f;     hb = 11000.0f; }
-    else if (gpsAlt < 32000.0f) { Pb = P20; Tb = 216.65f; Lb = 0.0010f;  hb = 20000.0f; }
-    else                        { Pb = P32; Tb = 228.65f; Lb = 0.0028f;  hb = 32000.0f; }
-
-    if (Lb == 0.0f) {
-      pressureValue = Pb * expf(-gMR * (gpsAlt - hb) / Tb);
-    } else {
-      float term = 1.0f + Lb * (gpsAlt - hb) / Tb;
-      pressureValue = (term > 0.0f) ? Pb * powf(term, -gMR / Lb) : 0.0f;  // clamp below the model
+      measured = rpm411FrameValid;
     }
   }
-  else {
-    pressureValue = 0;
+
+  static float lastAltitude, lastTemperature;
+  static bool  lastKnown = false;                          // the two above belong to the previous call
+  const float  age       = gps.altitude.age() * 0.001f;    // s since the last fix, huge if there was none
+  const bool   known     = gpsOperationMode == 0 || age < 10.0f;
+  const bool   followed  = known && lastKnown;
+  const bool   inFlight  = sondeInFlight();
+
+  if (known) {
+    float altitude = gpsOperationMode == 0 ? gpsAlt : (float)gps.altitude.meters() + gps.verticalVelocity * age;
+    altitude = geopotentialAltitude(altitude, gpsLat);
+    // The measured air temperature, kept as a difference from the standard atmosphere: when the boom
+    // fails, the last known difference holds much longer than the last temperature would.
+    static float offset = 0;
+    float temperature = isaTemperature(altitude);          // K
+    if (sensorBoomEnable && !sensorBoomMainTempError && mainTemperatureValue > -100 && mainTemperatureValue < 60) {
+      offset = virtualTemperature(mainTemperatureValue, 0.01f * humidityValue * factoryVaporSatP(mainTemperatureValue),
+                                  pressureValue > 0 ? pressureValue : 1000.0f) - temperature;
+    }
+    temperature += offset;
+    if (pressureMode == 2 && !pressureStarted) {
+      pressureValue   = isaPressure(altitude, seaLevelPressure);
+      pressureStarted = true;
+    } else if (followed && (inFlight || !measured)) {
+      pressureValue = hypsometricPressure(pressureValue, lastAltitude, altitude, 0.5f * (lastTemperature + temperature));
+    }
+    lastAltitude    = altitude;
+    lastTemperature = temperature;
+    lastKnown       = true;
+  } else if (measured) {
+    lastKnown = false;                                     // the readings cover the gap, do not add it again
+  } else if (pressureMode == 2 && !pressureStarted) {
+    pressureValue = seaLevelPressure;                      // no fix yet
   }
 
-  if (xdataPortMode == 1 && pressureMode != 0) {
+  if (measured) {
+    float reading = rpm411Pressure * rpm411PressureFactor;
+
+    // On the ground the pressure stands still, so the steps between readings show how noisy this
+    // module is (variance, hPa^2). The filter is set to that, up to a noise of 0.5 hPa.
+    static float lastReading = 0, scatter = 0;
+    const float step = reading - lastReading;
+    lastReading = reading;
+    if (!inFlight && fabsf(step) < 3.0f) scatter += 0.05f * (0.5f * step * step - scatter);
+    const float noise = max(pressureKalmanError, min(scatter, 0.25f));
+
+    // Take the reading as it is when there is nothing to follow: the first one, a sonde moving
+    // without GPS, or a difference that noise cannot explain (over 1 hPa and 4 times the noise).
+    const float diff = reading - pressureValue;
+    if (!pressureStarted || (inFlight && !followed) || !(diff * diff <= max(1.0f, 16.0f * noise))) pressureValue = reading;
+    else kalmanFilter(reading, pressureValue, pressureKalmanErrorEst, noise, pressureKalmanQ);
+    pressureStarted = true;
+  }
+
+  if (xdataPortMode == 1) {
     static unsigned long _lastPresLog = 0;
     if (millis() - _lastPresLog >= 15000UL) {
       _lastPresLog = millis();
@@ -6369,7 +6239,6 @@ void pressureHandler() {
       xdataSerial.println(F(" hPa"));
     }
   }
-
 }
 
 float kalmanFilter(float measurement, float &est, float &err_est, float err_meas, float q) {
@@ -6381,7 +6250,7 @@ float kalmanFilter(float measurement, float &est, float &err_est, float err_meas
 
   // 3. Update Step
   est = est + kalman_gain * (measurement - est);
-  err_est = (1.0 - kalman_gain) * err_est;
+  err_est = (1.0f - kalman_gain) * err_est;
 
   return est;
 }
@@ -6462,11 +6331,14 @@ void setup() {
     xdataSerial.println("[info]: PWM 8bit 1kHz ok");
   }
 
-  if (xdataPortMode == 1) {
-    xdataSerial.println("[info]: MCO init...");
+  // Clock for the RPM411, on PA8. The module counts its pressure oscillator against this
+  // clock, so every wobble of it becomes pressure noise: about 1 hPa with the internal RC
+  // oscillator, below 0.1 hPa with the external 24 MHz one, which is what the factory firmware
+  // supplies. The RC oscillator is only for builds without the latter (clock_override.cpp).
+  if (pressureMode == 1) {
+    rpm411ExternalClock = __HAL_RCC_GET_FLAG(RCC_FLAG_HSERDY);
+    HAL_RCC_MCOConfig(RCC_MCO1, rpm411ExternalClock ? RCC_MCO1SOURCE_HSE : RCC_MCO1SOURCE_HSI, RCC_MCODIV_1);
   }
-
-  HAL_RCC_MCOConfig(RCC_MCO1, RCC_MCO1SOURCE_HSI, RCC_MCODIV_1); // MCO1 with divider 1 from HSI clock source, output on PA8
 
   SPI_2.begin();
   digitalWrite(CS_RADIO_SPI, HIGH);  // Deselect the SI4432 CS pin
@@ -6532,13 +6404,8 @@ void setup() {
 
   selectSensorBoom(0, 0);  //turn off all sensor boom measurement circuits
 
-  if(pressureMode == 1) {
-    initRPM411();
-    readRPM411();
-    pressureKalmanEst = pressureValue;
-
-  }
-  pressureHandler();
+  if (pressureMode == 1) initRPM411(10);
+  for (uint8_t i = 0; i < 3 && !pressureStarted; i++) pressureHandler();   // the first answer may come damaged
 
   orangeLed();
 

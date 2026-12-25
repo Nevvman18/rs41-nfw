@@ -134,7 +134,7 @@ XDATA_TX(PB10)  | o   o |  +3V_MCU                             3  XDATA_TX(PB10)
 ```
 
 ### Internal expansion connector
-In the new revisions, connector pinout is left the same, desciription can be found in the *radiosonde_hardware*. The pressure sensor (`RPM411` module) is the only known one to use it, and has only one revision, wihtout changes over time, so far.
+In the new revisions, connector pinout is left the same, description can be found in the *radiosonde_hardware*. The pressure sensor (`RPM411` module) is the only known one to use it, and has only one revision, without changes over time, so far.
 
 The Vaisala **RPM411** is the original BARO-CAP pressure add-on board (as fitted to the RS41-SGP). It plugs into this internal connector on the rear of the sonde; RS41-NFW reads it when `pressureMode = 1`.
 
@@ -148,6 +148,23 @@ The Vaisala **RPM411** is the original BARO-CAP pressure add-on board (as fitted
 <td align="center"><img src="./photos/rpm411_back.jpg" alt="Vaisala RPM411 pressure board - rear photo" width="100%"/></td>
 </tr>
 </table>
+
+**How it works.** The big round can on the rear is the pressure sensor (BAROCAP): a capacitor that changes with the air pressure. Three analog switches connect it, a 15 pF reference capacitor (the smaller can) and an empty position in turn to a ring oscillator, the same idea as in the sensor boom. The microcontroller under the shield, an STM32F100C8, counts the oscillations, works out the temperature and the pressure with its own factory coefficients and hands them over by SPI. The schematic was drawn by TjarkG: [RPM411](https://github.com/TjarkG/RPM411).
+
+**The clock comes from the sonde.** The module counts against a clock that the sonde puts out on `PA8` (MCO). The factory firmware supplies the external 24 MHz clock of the board, and so does RS41-NFW. With the internal RC oscillator of the sonde's MCU instead, the readings scatter by about 1 hPa and a measurement takes longer.
+
+**Protocol**, worked out from logic-analyzer captures of a factory sonde. SPI2 (`PB13` SCK, `PB14` MISO, `PB15` MOSI), chip select `PB2`, pulsed for every byte. All numbers are little-endian, the checksum is CRC-16/CCITT-FALSE over everything before it.
+
+```
+request:  <command> <n> <n data bytes> <CRC-16> 00
+answer:   <n> <n data bytes> <CRC-16>        (the factory firmware reads it 0.5 ms after the request)
+```
+
+| Command | Meaning | Answer |
+| --- | --- | --- |
+| `1` | start a measurement | none; the factory firmware asks for the result 167 ms later and repeats it all every second |
+| `2` | read the result | 22 bytes: oscillation counts of the empty reference, the 15 pF reference and the sensor (`uint32` each), status (`uint16`), temperature in C and pressure in hPa (`float` each) |
+| `3` | read the parameter with the given number (2 bytes) | `40` = serial number, `100`-`270` = 18 coefficients of the pressure polynomial, `10` = probably the version, `30` = probably the status |
 
 ### NFC interface
 Besides the lack of the `C604` capacitor (but the footprint is still there?) the circuit looks the same as the one before. <br>

@@ -47,7 +47,7 @@ typedef unsigned long long uint64_t;
 #endif
 
 #ifndef FP_WORD_SIZE
-#define FP_WORD_SIZE	8
+#define FP_WORD_SIZE	4	// RS41-NFW: all the values sent are floats anyway; saves flash and 4 bytes of air time per value
 #endif
 
 #ifndef NO_OF_BITS_IN_BYTE

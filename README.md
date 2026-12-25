@@ -27,28 +27,27 @@ This project is an approach for reusing [all revisions](./hw/README.md#older-vs-
 * [RS41-NFW Sounding Software](#rs41-nfw-sounding-software)
 * [RSM425 and RSM414 hardware](#rsm425-and-rsm414-hardware)
 * [Firmware changelog](#firmware-changelog)
-* [Authors and contributors to this branch](#authors-and-contributors-to-this-branch)
+* [People responsible for this project](#people-responsible-for-this-project)
 * [References](#references)
-* [Final notes](#final-notes)
 
 ## RS41-NFW Firmware features
 * **Full support for ALL** RS41 versions (eg. `RSM421`, `RSM412`, `RSM414`, `RSM424`, `RSM425`), including the old and new ones with the '4' at the end of the PCB model
-* **For current, up-to-date list of featurse, please refer to the [firmware builder at nfw.flada.ovh](nfw.flada.ovh), which lists all available features, together with guides and descriptions.**
+* **For current, up-to-date list of features, please refer to the [firmware builder at nfw.flada.ovh](https://nfw.flada.ovh), which lists all available features, together with guides and descriptions.**
 * Multiple, customizable transmission modes
     * [**Horus Binary 4FSK v3**](https://github.com/xssfox/horusbinaryv3)
         * One of the most efficient radio modes for HAB and other simple telemetry designs, allows for decoding of very weak signals
-        * Multi-QRG operation (ability to specify second Horus one, user can modify the code easily to get as much QRGs as wanted on every mode)
+        * Multi-QRG operation (a list of frequencies, every packet is sent on each of them)
         * User can specify any payload callsign without requesting for ID number, additional sensor fields can be sent easily. Encoder provided by Mark VK5QI.
     * [**Horus Binary 4FSK v2**](https://github.com/projecthorus/horusdemodlib/wiki)
         * One of the most efficient radio modes for HAB and other simple telemetry designs, allows for decoding of very weak signals
-        * Multi-QRG operation (ability to specify second Horus one, user can modify the code easily to get as much QRGs as wanted on every mode)
+        * Multi-QRG operation (a list of frequencies, every packet is sent on each of them)
     * **APRS**
       * 1200 baud, with 1200Hz and 2200Hz tones, achieved by FSK switching in a precisely tuned loop (very good performance)
-      * Many config options, including HAB (PSTVC structure compliant with RS41ng) and WX station reporting formats, overlay symbol modifier, SSID, destination (`APZNFW` supported and decoded by SondeHub), digi, etc.
+      * Many config options, including HAB tracker and WX station reporting formats, symbol and overlay, SSID, digi, several frequencies etc. The destination address is `APRNFW`, the tocall registered for this firmware
     * RTTY
         * Customizable 45, 75 and 100 baud rates, also other available
-        * Customizable tone spacing as a multiplication of 270Hz, default 570Hz
-        * Data bits and stop bits customizable (default 7N2)
+        * Customizable tone spacing as a multiple of 270Hz, default 540Hz
+        * Data bits (7 or 8) and stop bits (1, 1.5 or 2) customizable (default 7N2)
         * Compliant with UKHAS format. Provided by OM3BC
     * Morse code (CW)
         * Customizable wpm speed and dot length
@@ -58,9 +57,10 @@ This project is an approach for reusing [all revisions](./hw/README.md#older-vs-
 * Thorough support of RS41 hardware, including GPS, radio, power circuitry, heaters etc., timers ...and:
 * **Precise atmospheric measurements from the original silver sensor boom** - external air **temperature** and **relative humidity**, read through hardware timers with custom correction algorithms, using **factory calibration** data, for fast, low-noise output!
 * **Usage of original Vaisala sensor stalk calibration data** - allows to reproduce readings 1:1 of what you see when you receive one! There is also a legacy NFW calibration mode which doesn't use Vaisala calibration data
+* **Corrections known from professional soundings** - heating of the temperature sensor by sunlight, slow response of the humidity sensor in the cold, dependence of the humidity sensor on air pressure and the ground-check factor of the RPM411
 * **Simple usage** of sensor boom - just type in the serial number in the sounding software and the firmware will be compiled ready-to-launch, without the need for any hard calibration procedures!
 * Automatic calibration modes - **temperature check**, **humidity check** and reconditioning - all automatic to ensure best accuracy
-* **Onboard pressure sensing** via the original Vaisala **RPM411** BARO-CAP board (RS41-SGP), or a built-in pressure estimation when no sensor is fitted (RS41-SG approach)
+* **Onboard pressure sensing** via the original Vaisala **RPM411** BARO-CAP board (RS41-SGP), or pressure computed from the GPS altitude and the measured air temperature when no sensor is fitted (RS41-SG approach)
 * **Intelligent GPS management** - automatic constellation, power and tracking optimisation, u-blox Super-S, and a radio-silence cold-start booster on all boards. RSM4x4, together with NFW algorithms, provides on of the best performance in these type of GPS trackers
 * **GPS-clock synchronised scheduler** - every transmission mode fires on a precise, configurable time slot aligned to the top of the hour
 * Detailed in-built **debugging** features via LED status and serial messages
@@ -193,9 +193,21 @@ See: [hw/README.md](./hw/README.md)
 
 
 ## Firmware changelog
-* **Unreleased** - security and robustness.
-  * **Sounding Software.** Calibration data from SondeHub is validated on the server and shown as plain text (it could carry HTML that ran in the browser). Settings of one build no longer leak into the next one. Firmware can't be replaced while a build is running. Build ids are long and random, one rating per build, limits on request sizes, queue use and memory, optional log retention. Leaflet and Tailwind are served locally, with a Content-Security-Policy on top. Pinned dependencies and `arduino-cli`. New [self-hosting](#self-hosting) docs.
-  * **Firmware.** Fixed a one-byte stack overflow in every RTTY / Morse telemetry frame (time string), and buffers that long callsigns and comments (Ground Station frame) or out-of-range values could overrun. The build is also about 2.8 KB smaller (RSM4x2 default config: 97% -> 92% of flash).
+* **Unreleased** - more accurate sensors, security and a lot of fixes.
+  * **Temperature.** Sunlight warms the temperature sensor above the air by 0.1 C near the ground and up to about 1 C at 35 km. The firmware now computes this from the sun's elevation, the pressure and the vertical speed, and subtracts it (`solarRadiationCorrection`, on by default).
+  * **Humidity.** The factory dependence on air pressure (`corHp`, `corHt`) replaces an approximate formula. A new correction removes the delay of the sensor in the cold (`humidityLagCorrection`, on by default): on 39 official flights the rms difference fell from 4.8 to 2.8 %RH below -60 C. With the factory calibration the sensor is heated 5 K above the air, like in the factory firmware, without the -40 C floor that magnified its errors. The dry-sensor check compares the humidity at the sensor, not at the air temperature.
+  * **Pressure.** The RPM411 now gets the external 24 MHz clock, like in a factory sonde, instead of the internal RC oscillator that made it noisy. New driver with checksums, written from logic-analyzer captures of the factory firmware. The filter follows the motion of the sonde, so it does not lag, and adapts to the noise of the module. The ground-check factor comes with the calibration data. If the module fails in flight, the pressure is carried on from the GPS altitude, even when the sensor boom fails too. `pressureMode = 2` uses the measured air temperature: about 0.4 hPa rms from the RPM411 on 31 official flights, up to 5 hPa before.
+  * **Broken sensors are reported.** A failed reading could be sent as -273 C without an error flag (as about -116 C with the NFW calibration), a broken humidity sensor passed for 0 or 100 %RH, and a single bad value could stay in the filters for good. A channel that jumps is now measured again until two readings agree, so a disturbed one reaches neither the telemetry nor the start-up checks. A torn-off boom no longer holds the sonde up: the firmware waited about 0.5 s (RSM4x2) or 0.15 s (RSM4x4) for every missing signal, with the clock and the GPS reception stopped; now it waits 10 ms.
+  * **After the flight.** Low-altitude fast-TX worked only with Horus V2 enabled; now it sends Horus V3, V2 and APRS, whichever are on, **so with the default settings it is active from now on**. The post-landing power save left the humidity heater on, and together with the Data Recorder it ignored the private landing frequencies. Positions could come from GPS data piled up during a transmission.
+  * **Radio modes.** *APRS:* positions are rounded instead of cut, a callsign over 6 characters no longer breaks the packet, the symbol table works, and an empty digipeater means none. *RTTY:* 1.5 stop bits were sent as 1, altitudes below sea level as 0. *Morse:* minus signs, dots and slashes were skipped (so southern and western positions looked northern and eastern), and the gaps between characters and words follow the standard now. *All modes:* the frequency is rounded to the nearest step of the transmitter, so it is at most 170 Hz off instead of 270.
+  * **Transmission timing.** Transmissions started 0.7-1.4 s after their time slot: the GPS time was taken as if it had just arrived, although it waited in the buffer while the sensors were measured, the clock stood still during a part of that measurement, and the sensors were often read again right at the slot. Now they start within about 0.2 s of it.
+  * **Data recorder on RSM4x2.** Its two switches in the Sounding Software did nothing, the recorder was always on.
+  * **LEDs and flight detection.** LEDs really turn off above `ledAutoDisableHeight` (`0` = never). A GPS altitude jump on the ground no longer counts as a burst. With `dataRecorderFlightNoiseFiltering` off, burst and landing were never detected.
+  * **Ozone.** The pump efficiency table is the one for 3.0 cm3 of cathode solution (it was an average of two columns), and the preparation guide follows the Vaisala and WMO/ASOPOS documents.
+  * **Heating** of the humidity module stops when the sensor boom fails, and no longer swings by up to 20 C after long transmissions (Morse, RTTY). **Removed settings** that did nothing: `horusV3Bdr`, `oif411MsgWaitTime`.
+  * **Documentation** and all option descriptions checked against the code.
+  * **Sounding Software.** Calibration data from SondeHub is validated on the server and shown as plain text (it could carry HTML that ran in the browser). Settings of one build no longer leak into the next one. Firmware can't be replaced while a build is running. On a slow connection the defaults arriving late no longer overwrite what you have already entered. Build ids are long and random, one rating per build, limits on request sizes, queue use and memory, optional log retention. Leaflet and Tailwind are served locally, with a Content-Security-Policy on top. Pinned dependencies and `arduino-cli`. New [self-hosting](#self-hosting) docs.
+  * **Firmware.** Fixed a one-byte stack overflow in every RTTY / Morse telemetry frame (time string), and buffers that long callsigns and comments (Ground Station frame) or out-of-range values could overrun. All the maths is single-precision now, so the build is 5.7 KB smaller (RSM4x2 default config: 97% -> 88% of flash) and all the radio modes fit together with room to spare. It also leaves 640 bytes of RAM more.
 * `v77` - GPS-disabled fixes and a power-draw estimator in the Firmware Builder.
   * **GPS disabled no longer enters radio-quiet mode.** With the GNSS set to disabled (mode 0) the satellite count is always 0, which tricked the radio-quiet acquisition helper into thinking it was waiting for a fix - so the sonde went silent for the whole quiet window and held the status LED orange, for a receiver that was intentionally off. Quiet mode is now skipped entirely when the GNSS is disabled.
   * **Status LED goes green when GPS is disabled.** As a direct result of the above, with the GNSS off and no faults detected the LED now shows green (all-OK) instead of being stuck orange (as if searching for a fix).

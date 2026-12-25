@@ -6,7 +6,7 @@
  * instead of the internal HSI.  No changes to variant/board-manager
  * files are needed - the linker automatically prefers a non-weak symbol.
  *
- * Enabled only when USE_EXTERNAL_CRYSTAL is defined in CONFIG.h.
+ * Enabled only when USE_EXTERNAL_CRYSTAL is defined (below).
  * Board detection uses ARDUINO_GENERIC_* defines from the STM32duino variant.
  *
  * RSM4x4 (STM32L412RBTxP): 24 MHz crystal on PH0/PH1 → PLL → 80 MHz SYSCLK
@@ -50,9 +50,8 @@ extern "C" void SystemClock_Config(void)
   //   VCOin  = 24 / 3  =  8 MHz  (spec: 4-16 MHz)  ✓
   //   VCO    =  8 × 20 = 160 MHz (spec: 64-344 MHz) ✓
   //   SYSCLK = 160 / 2 =  80 MHz                    ✓
-  // HSI must stay on: MCO1 on PA8 sources from HSI to clock the RPM411 sensor.
-  // On L412, HSI is off after reset and the variant's SystemClock_Config() is
-  // the one that enables it - our override must do it explicitly.
+  // The RPM411 pressure module gets the HSE clock too, on PA8 (MCO1, see setup()).
+  // HSI is only its backup. On L412 it is off after reset, so it is enabled here.
   RCC_OscInitStruct.OscillatorType      = RCC_OSCILLATORTYPE_HSE | RCC_OSCILLATORTYPE_HSI;
   RCC_OscInitStruct.HSEState            = RCC_HSE_ON;
   RCC_OscInitStruct.HSIState            = RCC_HSI_ON;

@@ -33,7 +33,7 @@
 #include <limits.h>
 
 #define _GPS_VERSION        "2.0.0-RS41-UBX"
-#define _GPS_FEET_PER_METER 3.2808399
+#define _GPS_FEET_PER_METER 3.2808399f
 
 class UbxGnss;   // forward declaration for friendship
 
@@ -67,17 +67,36 @@ private:
   }
 };
 
+// --- UTC calendar date ------------------------------------------------------
+struct GpsDate : GpsField {
+  friend class UbxGnss;
+public:
+  uint16_t year()  { updated = false; return y; }
+  uint8_t  month() { updated = false; return m; }
+  uint8_t  day()   { updated = false; return d; }
+private:
+  uint16_t y = 0;
+  uint8_t  m = 0, d = 0;
+  void set(uint16_t year, uint8_t month, uint8_t day) {
+    if (year < 2024 || month < 1 || month > 12 || day < 1 || day > 31) return;   // not resolved yet
+    y = year; m = month; d = day;
+    touch();
+  }
+};
+
 // --- geodetic position (decimal degrees) -----------------------------------
 struct GpsLocation : GpsField {
   friend class UbxGnss;
 public:
-  double lat() { updated = false; return latDeg; }
-  double lng() { updated = false; return lngDeg; }
+  float lat() { updated = false; return latDeg; }
+  float lng() { updated = false; return lngDeg; }
 private:
-  double latDeg = 0, lngDeg = 0;
+  float latDeg = 0, lngDeg = 0;
+  // Whole degrees and the rest apart, so that single precision loses nothing on the way
+  static float fromE7(int32_t v) { return (float)(v / 10000000) + (float)(v % 10000000) / 1e7f; }
   void set(int32_t lat1e7, int32_t lng1e7) {           // UBX lat/lon are 1e-7 deg
-    latDeg = lat1e7 / 1.0e7;
-    lngDeg = lng1e7 / 1.0e7;
+    latDeg = fromE7(lat1e7);
+    lngDeg = fromE7(lng1e7);
     touch();
   }
 };
@@ -86,8 +105,8 @@ private:
 struct GpsAltitude : GpsField {
   friend class UbxGnss;
 public:
-  double meters() { updated = false; return mm / 1000.0; }
-  double feet()   { updated = false; return _GPS_FEET_PER_METER * mm / 1000.0; }
+  float meters() { updated = false; return mm / 1000.0f; }
+  float feet()   { updated = false; return _GPS_FEET_PER_METER * mm / 1000.0f; }
 private:
   int32_t mm = 0;
   void setMillimeters(int32_t v) { mm = v; touch(); }
@@ -97,8 +116,8 @@ private:
 struct GpsSpeed : GpsField {
   friend class UbxGnss;
 public:
-  double mps()  { updated = false; return mmps / 1000.0; }
-  double kmph() { updated = false; return mmps * 3.6 / 1000.0; }
+  float mps()  { updated = false; return mmps / 1000.0f; }
+  float kmph() { updated = false; return mmps * 3.6f / 1000.0f; }
 private:
   int32_t mmps = 0;                                    // mm/s
   void setMillimetersPerSec(int32_t v) { mmps = v; touch(); }
@@ -118,7 +137,7 @@ private:
 struct GpsDop : GpsField {
   friend class UbxGnss;
 public:
-  double hdop() { updated = false; return raw / 100.0; }   // name kept; value is pDOP
+  float hdop() { updated = false; return raw / 100.0f; }   // name kept; value is pDOP
 private:
   uint16_t raw = 0;
   void setRaw(uint16_t v) { raw = v; touch(); }
@@ -139,6 +158,7 @@ public:
 
   // Value holders (names/methods kept from the old API)
   GpsTime     time;
+  GpsDate     date;
   GpsLocation location;
   GpsAltitude altitude;
   GpsSpeed    speed;

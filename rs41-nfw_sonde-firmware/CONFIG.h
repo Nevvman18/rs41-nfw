@@ -10,7 +10,7 @@
  *  Please read every comment carefully before changing values.
  *  Up-to-date documentation:  https://github.com/Nevvman18/rs41-nfw
  *
- *  Version 69  |  GPL-3.0 (see LICENSING.md)  |  Franek Łada (nevvman, SP5FRA)
+ *  GPL-3.0 (see LICENSING.md)  |  Franek Łada (nevvman, SP5FRA)
  * ============================================================
  */
 
@@ -53,8 +53,8 @@
        GPS-clock-synced slots and offsets back (e.g. to interleave several
        sondes on one frequency, or land packets on exact times).
 
-       To DISABLE a mode use its Enable switch above - in fast mode a 0 interval
-       means quickest, not off. (A short Pip interval alone does not trigger
+       To DISABLE a mode use the Enable switch in its own section (4-9) - in fast
+       mode a 0 interval means quickest, not off. (A short Pip interval alone does not trigger
        fast mode, as Pip is only a beacon; Pip=0 still disables Pip. Pip is
        still sent each cycle when fast mode is on for another mode.)
 
@@ -124,21 +124,12 @@ constexpr int8_t   pipRadioPower = 7;
    No external payload ID needed - callsign is in the packet.
    See: https://github.com/xssfox/horusbinaryv3
 
-   horusV3ExtraSensorsEnable adds extra telemetry fields to each standard packet:
-     temperatures.custom1   - humidity-module heater temperature (extHeaterTemperatureValue)
-     extraSensors "gpspwr"  - GPS power/operation mode (gpsStatus). Its meaning
-                              depends on the board revision:
-       RSM4x4 / RSM4x5 (M10) - the NFW Intelligent GPS tier (active in GPS mode 3):
-         1 = weak fix (<=10 sats): all/optimized constellations, continuous tracking (fastest acquisition)
-         2 = moderate fix (11-15 sats): continuous or cyclic power-save tracking
-         3 = strong fix (>=15 sats): cyclic power-save tracking (lowest power)
-         (in GPS mode 1 it stays 1 - always max performance)
-       RSM4x2 / RSM4x1 (older u-blox) - the GPS power state:
-         0 = not set yet (e.g. GPS disabled, mode 0)
-         1 = max-performance / continuous tracking
-         2 = power-save tracking
-         (in GPS mode 2 it alternates between 1 and 2 with the satellite count)
-   Leaving it false gives the same payload fields as Horus V2.
+   horusV3ExtraSensorsEnable adds telemetry fields to each standard packet:
+     temperatures.custom1     - temperature of the humidity module (extHeaterTemperatureValue)
+     extraSensors p3, o3ppb   - ozone partial pressure (mPa) and mixing ratio (ppbv), only with
+                                an OIF411 ozone sonde (xdataPortMode 3)
+   GNSS, flight and heater diagnostics are not in the standard packet: the Data Recorder
+   sends them (Section 24). Leaving this false gives the same payload fields as Horus V2.
    ============================================================ */
 
 constexpr bool horusV3Enable = true;   // Enable Horus V3 TX
@@ -151,13 +142,12 @@ constexpr float horusV3FreqTable[] = {437.6};
 #define HORUS_V3_CALLSIGN "4FSKTEST-V3"
 // Payload callsign - each character adds 6 bits to the packet.
 
-constexpr uint16_t horusV3Bdr        = 100;  // Baudrate (bps), default 100
 constexpr int8_t   horusV3RadioPower  = 5;    // TX power (see Pip section for key)
 constexpr bool     horusV3ExtraSensorsEnable = true; // Include extended telemetry fields (see above)
 
 // Shared Horus V2/V3 settings:
-constexpr uint16_t horusBdr          = 100;   // Baudrate (bps)
-constexpr int8_t   horusPreambleLength = 8;   // Preamble length (bits); default 16
+constexpr uint16_t horusBdr          = 100;   // Symbol rate (baud), default 100. Two bits per symbol.
+constexpr int8_t   horusPreambleLength = 8;   // Preamble length (bytes, 4 symbols each); default 8 = 0.32 s at 100 baud
 
 
 /* ============================================================
@@ -194,14 +184,19 @@ constexpr char aprsSsid          = 11;       // Callsign SSID
 constexpr char aprsDigi[]        = "WIDE2";  // Digipeater callsign
 constexpr char aprsDigiSsid      = 1;        // Digipeater SSID
 constexpr char aprsSymbolOverlay = 'O';      // 'O' = balloon icon, '_' = WX station
-constexpr char aprsSymTable      = 'a';      // Symbol table
+constexpr char aprsSymTable      = '/';      // Symbol table: '/' = primary (balloon, WX station and most others);
+                                             // a digit or a capital letter = alternate table, with that character drawn on the icon
 
 /* APRS operation mode:
-   1 - Standard NFW HAB tracker format. Fields in comment:
-         F=frame  S=sats  V=batt(V)  C=ascent_rate(m/s)  I=temp
-         T=ext_temp  H=humidity  P=pressure(hPa)
-         J=jam_warning  R=PCB_revision
-   2 - Weather station format (APRS WX report) */
+   1 - Standard NFW HAB tracker format. Fields in the comment, all whole numbers:
+         F = packet number                 S = satellites used
+         V = battery (mV)                  C = climb rate (cm/s)
+         I = temperature on the PCB (C)    T = air temperature (C)
+         H = humidity (%RH)                P = pressure (0.1 hPa, so 10132 = 1013.2 hPa)
+         J = GNSS interference warning (0/1)
+         R = board: 4 = RSM4x4/4x5, 2 = RSM4x2/4x1
+   2 - Weather station format (APRS WX report): temperature, humidity and, with
+       pressureMode 1, pressure; the battery voltage follows as text */
 constexpr int8_t aprsOperationMode = 1;
 constexpr int8_t aprsRadioPower    = 7;   // TX power (see Pip section for key)
 
@@ -217,7 +212,7 @@ constexpr bool rttyEnable        = false;  // Enable RTTY TX
 constexpr float  rttyFrequencyMhz  = 434.6; // TX frequency (MHz)
 constexpr uint16_t rttyBitDelay   = 10000;  // Bit period (µs): 22000≈45 Bd, 13333≈75 Bd, 10000≈100 Bd
 constexpr uint8_t  rttyBits       = 7;      // Character bit width (7 or 8)
-constexpr uint8_t  rttyStopBits   = 2;      // Stop bits (1, 1.5, or 2)
+constexpr float    rttyStopBits   = 2;      // Stop bits (1, 1.5, or 2)
 #define RTTY_RADIO_MARK_OFFSET  0x03        // Radio register value for mark tone
 #define RTTY_RADIO_SPACE_OFFSET 0x01        // Radio register value for space tone
 constexpr int8_t   rttyRadioPower = 7;      // TX power (see Pip section for key)
@@ -225,6 +220,7 @@ constexpr int8_t   rttyRadioPower = 7;      // TX power (see Pip section for key
 
 /* ============================================================
    SECTION 9 - MORSE MODE
+   Sends letters, digits and - . / = ? - any other character becomes a pause.
    ============================================================ */
 
 constexpr bool morseEnable        = false;  // Enable Morse TX
@@ -241,8 +237,9 @@ constexpr uint8_t morseBeaconRepeat = 1;    // Times the text is repeated per TX
 /* ============================================================
    SECTION 10 - FOX-HUNT MODE
    Separate from HAB operation. Transmits FM melody and/or a
-   Morse marker on a fixed frequency. Minimises power consumption
-   between transmission bursts.
+   Morse marker on a fixed frequency. The GNSS receiver and the
+   sensors stay off; foxHuntTransmissionDelay adds pauses that
+   save the battery.
 
    LED behaviour in fox-hunt mode:
      Green blinking - OK
@@ -269,7 +266,7 @@ constexpr int8_t   foxHuntRadioPower        = 7;     // TX power (see Pip sectio
 
    LED meanings during normal operation:
      Solid Green           - all OK, GPS fix held, no warnings. Ready / flying normally.
-     Solid Orange          - running OK but no GPS fix yet.
+     Solid Orange          - running OK but no solid GPS fix yet (fewer than 5 satellites).
      Solid Red             - an error is active (sensor-boom fault, RPM411 fault,
                               calibration error or battery warning).
      Off                   - LEDs disabled, or above ledAutoDisableHeight.
@@ -284,7 +281,7 @@ constexpr int8_t   foxHuntRadioPower        = 7;     // TX power (see Pip sectio
    ============================================================ */
 
 bool           ledStatusEnable      = true;   // Enable status LEDs
-constexpr int16_t ledAutoDisableHeight = 1000; // Altitude (m) above which LEDs turn off
+constexpr int16_t ledAutoDisableHeight = 1000; // Altitude (m) above which LEDs turn off; 0 = never
 
 
 /* ============================================================
@@ -299,7 +296,6 @@ constexpr int16_t ledAutoDisableHeight = 1000; // Altitude (m) above which LEDs 
    ============================================================ */
 
 constexpr uint8_t  xdataPortMode     = 1;    // XDATA port mode (see above)
-constexpr uint16_t oif411MsgWaitTime = 1100; // OIF411 response timeout (ms)
 
 
 /* ============================================================
@@ -310,17 +306,21 @@ constexpr uint16_t oif411MsgWaitTime = 1100; // OIF411 response timeout (ms)
    and ppbv internally.
 
    For accurate results:
-   • Use RPM411 for pressure (pressureMode 1) - required for Cef and Ibg correction.
-   • Fill the cathode with exactly 3.0 cm³ of 1 % KI solution.
-   • Fill the anode with exactly 3.0 cm³ of half-saturated KBr + KHCO₃ solution.
-   • Measure your specific pump time (T100) before launch and set ozonePumpTime.
-   • Let I0 stabilise through the ozone-destruction filter and record it as
-     ozoneBackgroundCurrent before launch.
+   • Use the RPM411 for pressure (pressureMode 1): the pump efficiency and the background
+     current are corrected with it.
+   • Prepare the solutions as the manual of your ozone sensor says. The usual ones (WMO/ASOPOS)
+     are 1 % KI with full buffer for the SPC-6A and 0.5 % KI with half buffer for the EN-SCI.
+     The anode solution is the same cathode solution saturated with KI.
+   • Fill the cathode with exactly 3.0 cm³ of its solution first, wait 2 minutes, then the
+     anode with 1.5 cm³ of the anode solution.
+   • Measure the pump time (T100) of your sensor before launch and set ozonePumpTime.
+   • Let the background current settle while the sensor draws air through the ozone-destruction
+     filter and enter it as ozoneBackgroundCurrent. WMO/ASOPOS recommends below 0.05 μA.
    • The Data Recorder is very strongly recommended to log full OIF411 telemetry.
    ============================================================ */
 
-constexpr float ozonePumpTime          = 28.5f;   // Pump time for 100 ml of air [s]; measure with filter before launch
-constexpr float ozoneBackgroundCurrent = 0.015f;  // I0 background current [μA]; measure through ozone-destruction filter
+constexpr float ozonePumpTime          = 28.5f;   // Pump time for 100 ml of air [s]; measure it with a bubble flow meter before launch
+constexpr float ozoneBackgroundCurrent = 0.015f;  // Background current I0 [μA]; measure it through the ozone-destruction filter
 
 
 /* ============================================================
@@ -333,7 +333,7 @@ float batteryCutOffVoltage = 0;
 // Useful for NiMH (damage below 0.8 V/cell). Set 0 for Li or maximum runtime.
 
 constexpr bool ultraPowerSaveAfterLanding = false;
-// 20 min after landing: GPS off, sensors off, TX every 5 min (Horus+APRS only).
+// RSM4x4/4x5 only. 20 min after landing: GPS, sensors and heaters off, TX every 3 min (Horus+APRS only).
 // Useful for maximising battery life before recovery.
 
 
@@ -356,8 +356,9 @@ uint8_t gpsOperationMode = 2;
    m10ConstellationOptimization - auto-shed constellations by fix strength: drops only
                                   Galileo at a strong fix (keeps GPS + BeiDou/GLONASS + SBAS),
                                   a modest ~5% GNSS-power saving. Off by default.
-   m10AggressiveOpt             - maximise power saving (also drops the secondary GNSS at a
-                                  moderate fix and shortens duty cycles; may reduce tracking quality)
+   m10AggressiveOpt             - save more: with the option above, drops Galileo and the secondary
+                                  GNSS already at a moderate fix (11-15 satellites), and cyclic
+                                  tracking starts there too. May reduce tracking quality.
    m10CyclicTracking            - cyclic power-save tracking once the fix is strong: the
                                   receiver sleeps between fixes (~40-70% less GNSS power,
                                   scaling with the cyclic period).
@@ -382,8 +383,9 @@ constexpr bool     m10CyclicTracking            = false;  // OFF by default: the
 constexpr uint8_t  m10CyclicPeriodSec           = 10;   // cyclic-tracking period (s)
 constexpr bool     m10SuperS                    = true;
 
-/* Airborne 1G dynamic model - required for tracking above 18 km altitude.
-   Set false only for stationary use below 18 km (marginally better accuracy). */
+/* Set the dynamic model chosen below (gpsDynamicModel). Required above 12 km: that is the
+   altitude limit of the receiver's own default model (Portable). Set false only for
+   stationary use on the ground. */
 constexpr bool ubloxGpsAirborneMode = true;
 
 /* ---- Native UBX data path (v68: the GPS is driven entirely in binary UBX,
@@ -404,8 +406,8 @@ constexpr uint8_t gpsUpdateRateHz = 2;
    WX station. */
 constexpr uint8_t gpsDynamicModel = 6;
 
-/* Secondary GNSS (RSM4x4 / M10 only). GPS + Galileo + SBAS always run; this picks what
-   else the single-band M10 tracks. gpsSecondaryGnss:
+/* Secondary GNSS (RSM4x4 / M10 only). Besides GPS, Galileo and SBAS (gpsSbasEnable), this
+   picks what else the single-band M10 tracks. gpsSecondaryGnss:
      0 - BeiDou (B1C) + GLONASS. BeiDou's modern B1C signal shares the 1575.42 MHz L1
          centre with GPS/Galileo, so the single-band receiver CAN process it together with
          GLONASS - the most satellites (GPS + Galileo + BeiDou-3 + GLONASS). Default.
@@ -512,7 +514,7 @@ unsigned long sensorBoomPowerSavingInterval = 10000; // Boom read interval in po
 
      1 - NFW calibration. The in-house calibration and compensation algorithms
          (computed from reference-resistor ratio + PT1000 curve, capacitance + zero-humidity
-         range and passed through extensive correction scripts). Works on every board.
+         range and passed through extensive correction scripts). RSM4x4 / RSM4x5 only.
 
      2 - Factory (Vaisala) calibration (default). Uses the sonde's original
          factory coefficients, reproducing the Vaisala / rs1729 conversion for
@@ -560,6 +562,13 @@ float factoryCalibU1 = 0;
 // Humidity calibration matrix matrixU (7 rows x 6 cols, row-major). Filled per-boom serial.
 const float factoryMatrixU[42] = {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
 
+// Pressure dependence of the humidity sensor: corHp[3] and corHt (3 rows x 4 cols, row-major).
+// Matters most below ~200 hPa and -40 °C. Unlike everything above, these were identical in
+// every RS41 checked (SG, SGP, NG), so they are filled in already. The Sounding Software still
+// overwrites them with the values of the loaded serial.
+const float factoryCorHp[3]  = {0.080465, 0.000219, 0.000155};
+const float factoryCorHt[12] = {-0.02246, 0.448416, -0.6039, 0.427445, -14.5324, 53.8334, -21.3466, -24.9524, 11.92114, -51.0216, 17.46508, 30.52477};
+
 /* --- Factory-mode startup self-checks (mode 2 only) ---
    These replace the NFW startup calibrations (which are disabled in factory mode,
    because the Vaisala coefficients are absolute and need no per-flight tuning).
@@ -570,12 +579,35 @@ const float factoryMatrixU[42] = {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
        temperature agree within 3 °C. A larger gap flags a temperature-check error.
 
    factoryHumidityCheck (runs after the temperature check):
-       Reconditions the humidity sensor (heats it to ~140 °C for one minute), then,
-       while holding ~140 °C, reads humidity. A bone-dry sensor must read < 5 %RH; a
-       higher reading, or failure to exceed 115 °C within the minute, flags an error. */
+       Reconditions the humidity sensor (30 s at ~138 °C) and then reads it while holding
+       ~135 °C. So hot, it must read below 3 %RH; a higher reading, or failure to exceed
+       115 °C within one minute of heating, flags an error. */
 bool factoryTemperatureCheck = true;
 bool factoryHumidityCheck    = true;
 #endif  // RSM4x4 factory-calibration block (Section 15b)
+
+/* --- Solar radiation correction (both calibration modes) ---
+   Sunlight warms the temperature sensor above the air temperature: by about 0.1 °C near
+   the ground, 0.2-0.3 °C at the tropopause and 0.8-1.1 °C at 35 km, and nothing at night.
+   With this on, the excess is computed from the sun's elevation (GPS date, time and
+   position), pressure and vertical speed, and subtracted. The Vaisala ground station does
+   the same with a factory sonde. The humidity calculation benefits too.
+     - Works only in flight and needs a GPS fix. On the ground the readings stay untouched.
+     - The subtracted value is sent in the $NFW telemetry, so the raw reading is never lost.
+   Sources: Lee et al. 2022 (doi 10.5194/amt-15-1107-2022), von Rohden et al. 2022
+   (GRUAN, doi 10.5194/amt-15-383-2022). Remaining error: about 0.2 °C at 35 km. */
+constexpr bool solarRadiationCorrection = true;
+
+/* --- Humidity lag correction (factory calibration only) ---
+   In the cold the humidity sensor needs time to follow the air: about 10 s at -40 °C and 45 s at
+   -60 °C (sensor temperature), so a climbing sonde shows the humidity of the layers below. With
+   this on, the true value is worked out from how fast the reading changes, using the time
+   constant stored in every RS41. The Vaisala ground station does the same. In warm air the
+   sensor is fast and the correction disappears by itself.
+   Compared with the official profiles of 39 flights, the rms difference fell from 4.8 to
+   2.8 %RH below -60 °C and from 2.6 to 1.6 %RH between -50 and -60 °C.
+   The uncorrected value is sent in the $NFW telemetry as well. */
+constexpr bool humidityLagCorrection = true;
 
 
 /* ============================================================
@@ -664,21 +696,39 @@ constexpr uint8_t       humidityCalibrationMeasurementTemperature = 125;  // Min
    pressureMode:
      0 - Pressure disabled (the field is left out of Horus v3 frames entirely)
      1 - Vaisala RPM411 BARO-CAP sensor (RS41-SGP required; highly recommended)
-         Plug the RPM411 into the rear connector. No calibration needed.
-     2 - Pressure estimation from altitude (ISA barometric model). Works on both boards.
-         Set seaLevelPressure to the current MSL pressure for your region.
-         Order-of-magnitude accuracy only - use mode 1 (RPM411) when you have the sensor.
+         Plug the RPM411 into the rear connector. No calibration needed. If the module
+         fails in flight, the pressure is carried on as in mode 2.
+     2 - Pressure computed from GPS altitude. Works on both boards.
+         Starts from seaLevelPressure (set it to the current MSL pressure, QNH, of your
+         region) and then follows the climb using the air temperature measured by the
+         sensor boom. If the boom fails in flight, the last known difference from the
+         standard atmosphere is kept. With the boom switched off only the standard
+         atmosphere is left, which can be off by several percent. Mode 1 (RPM411) is
+         still the better choice.
+
+   rpm411PressureFactor, rpm411FactorModule:
+     Before launch every RS41-SGP is compared with a station barometer, and the weather
+     service multiplies its RPM411 readings by the result for the whole flight. The Sounding
+     Software fills in both values when you load the calibration of your sonde. The factor
+     belongs to one module, so it is ignored if a module with another serial number is
+     plugged in, and rpm411TypicalFactor is used instead: the average of 267 sondes, which
+     read 1.4 hPa low (90 % of them 0.7 to 2.0 hPa).
+     Own calibration: divide a barometer reading by the raw RPM411 pressure shown in Ground
+     Control, enter the result and leave rpm411FactorModule empty (used for any module).
    ============================================================ */
 
 constexpr uint8_t pressureMode     = 1;
 constexpr float   seaLevelPressure = 1013.25;  // MSL pressure (hPa) - used only in mode 2
+constexpr float   rpm411TypicalFactor  = 1.0014;
+float             rpm411PressureFactor = 1.0014;
+constexpr char    rpm411FactorModule[] = "";   // serial number of the module the factor belongs to
 
 
 /* ============================================================
    SECTION 19 - HEATING
 
    Reference area heating:
-     Maintains ~20 °C on the PCB cutout where reference resistors are located.
+     Keeps the PCB cutout with the reference resistors at referenceAreaTargetTemperature.
      Improves temperature reading accuracy at the cost of additional current.
      Recommended for flights ≤18 h with 2×AA batteries.
      Disable with 1×AA batteries or when the sensor boom is not installed.
@@ -689,8 +739,11 @@ constexpr float   seaLevelPressure = 1013.25;  // MSL pressure (hPa) - used only
         0 °C - bare PCB (very power-hungry - not recommended)
 
    Humidity module heating:
-     Keeps the sensor above humicapMinimumTemperature and defrostingOffset K
-     above the air temperature to prevent frosting and condensation.
+     Keeps the sensor defrostingOffset K above the air temperature to prevent frosting and
+     condensation, as the factory firmware does. With the NFW calibration it is also kept above
+     humicapMinimumTemperature. With the factory calibration that limit is not used: the
+     calibration covers the cold, and extra heating magnifies the sensor's zero error (a sensor
+     at -40 °C in air of -60 °C sees only a tenth of the humidity).
      Recommended for all flights with the sensor boom installed (≤18 h).
 
    Heaters power optimisation:
@@ -708,24 +761,25 @@ constexpr int8_t referenceAreaTargetTemperature         = 18;  // Target tempera
 
 bool          humidityModuleHeating                     = true;
 constexpr int8_t defrostingOffset                       = 5;   // K above air temp to prevent frost
-constexpr int8_t humicapMinimumTemperature              = -40; // °C - humicap accuracy degrades below this
+constexpr int8_t humicapMinimumTemperature              = -40; // °C - NFW calibration only: its accuracy degrades below this
 constexpr int8_t humidityModuleHeatingTemperatureThreshold = 45; // Heating activates below this °C (upper cap on module heating)
 
 bool          heatersPowerOptimisation                  = true; // Lower heating targets during the fast fall after burst (see above)
 
 
 /* ============================================================
-   SECTION 20 - LOW-ALTITUDE FAST-TX MODE
+   SECTION 20 - LOW-ALTITUDE FAST-TX MODE   (RSM4x4 / RSM4x5 only)
 
    After burst detection, once the sonde descends below
    lowAltitudeFastTxThreshold, it switches to maximum-rate
    Horus + APRS transmissions for lowAltitudeFastTxDuration ms
    to maximise the number of position fixes available for recovery.
+   The threshold is a height above sea level, not above the ground.
 
    Set lowAltitudeFastTxThreshold = 0 to disable this mode.
    ============================================================ */
 
-constexpr uint16_t      lowAltitudeFastTxThreshold = 1000;    // Altitude threshold (m)
+constexpr uint16_t      lowAltitudeFastTxThreshold = 1000;    // Altitude threshold (m above sea level)
 constexpr unsigned long lowAltitudeFastTxDuration  = 480000;  // Active duration (ms); default 8 min
 constexpr uint16_t      lowAltitudeFastTxInterval  = 1;       // Inter-TX delay (ms); 1 = as fast as possible
 
@@ -829,7 +883,7 @@ String boomSerialNumber = "";
      1 - Brief hold = power off  (recommended for most use cases)
      2 - Cycling menu:
            1 blink  = cancel improvedGpsPerformance
-           2 blinks = disable radio PA
+           2 blinks = turn the radio PA off, or on again
            Long hold = power off
          (Release at the desired option - tricky to use in the field)
 
@@ -845,74 +899,60 @@ constexpr int8_t buttonMode = 0;
 /* ============================================================
    SECTION 24 - DATA RECORDER
 
-   Sends 3 consecutive Horus V3 packets per interval. GPS, sensor boom
-   and RPM411 are refreshed between packets so each carries fresh data.
-   ASN.1 hard limit: 4 named fields per packet; 3 packets = 12 fields.
-   (APRS data recorder deprecated due to memory issues - V3 only.)
+   Every dataRecorderInterval sends a series of Horus V3 packets, one per page below. Each
+   also carries the usual position and sensor data, refreshed between the pages. A packet
+   holds at most 4 named fields (limit of the Horus V3 format).
+     RSM4x4 / RSM4x5: pages A-E,        with an OIF411 (xdataPortMode 3) also F and G
+     RSM4x2 / RSM4x1: pages A, D and E, with an OIF411 also F and G
 
-   --- Packet A - GPS diagnostics ---
-   hdop     (float, no unit)  - GPS Dilution of Precision. Since v68 (native UBX)
-                                this field carries pDOP (position DOP) from
-                                NAV-PVT/NAV-SOL - it measures overall 3D fix
-                                geometry (always >= the old hDOP).
-                                <1.0 = excellent, 1-2 = good,
-                                2-5 = moderate, >5 = poor / unreliable.
-   jam      (0 / 1)           - Jamming/spoofing warning flag.
-                                0 = no interference detected.
-                                1 = GPS reports possible interference;
-                                    treat position data with caution.
-   resets   (count)           - GPS module reset counter since power-on.
-                                0 = stable. Rising value = GPS problems
-                                (timeout watchdog firing repeatedly).
-   gpspwr   (mode ID)         - GPS power/operation mode.
-                                RSM4x2: 0=off  1=max-perf  2=powersave.
-                                RSM4x4: 0=off  1=max-perf  2=max-tracking-PS
-                                        3=efficient-tracking-PS.
+   --- Page A - GNSS diagnostics ---
+   gpspwr     GNSS power state.
+              RSM4x4/4x5 (gpsOperationMode 2): 1 = weak fix, up to 10 satellites, continuous
+                tracking; 2 = 11-15 satellites; 3 = strong fix, 16 or more, cyclic tracking
+                if m10CyclicTracking allows it. In mode 1 it stays 1.
+              RSM4x2/4x1: 0 = not set yet, 1 = maximum performance, 2 = power save.
+   pdop       Position dilution of precision, rounded. 1-2 = good, 3-5 = moderate, more = poor.
+   resets     GNSS module resets since power-on. A rising value means GNSS problems.
+   ubxerrs    Settings that the GNSS receiver rejected.
 
-   --- Packet B - Flight statistics ---
-   flying   (0 / 1)           - In-flight flag.
-                                0 = on ground or not yet determined.
-                                1 = ascent detected (speed + altitude
-                                    thresholds both exceeded).
-   burst    (0 / 1)           - Balloon burst detection flag.
-                                0 = ascending or on ground.
-                                1 = altitude dropped more than
-                                    burstDetectionThreshold below maxAlt.
-   hmax     (meters)          - Maximum altitude recorded during flight.
-                                Only updated when dataRecorderFlightNoiseFiltering
-                                is false or when flying=1.
-   vmax     (km/h)            - Maximum horizontal speed recorded.
-                                Useful for estimating jet-stream exposure.
+   --- Page B - GNSS integrity (RSM4x4 / RSM4x5) ---
+   jamlvl     Interference level reported by the receiver, 0-255 (0 = none).
+   spoofing   0 = unknown, 1 = none seen, 2 = spoofing indicated, 3 = several indications.
+   integrity  1 = warning: possible jamming or spoofing, treat the position with caution.
 
-   --- Packet C - Thermal / heater diagnostics ---
-   radiotemp  (deg C, int)    - Radio module (Si4032) die temperature.
-                                Used to monitor PLL lock risk; Si4032
-                                PLL can lose lock below ~-40 C.
-   rpmtemp    (deg C, int)    - RPM411 pressure sensor internal temperature.
-                                Only valid when RPM411 is connected and
-                                initialised without error.
-   extpwr     (0-255 PWM)     - External heater PWM duty cycle.
-                                0 = heater off. 255 = full power.
-                                Proportional to heating applied to the
-                                humidity sensor boom housing.
-   refpwr     (0 / 1 / 2)    - Reference area heater state.
-                                0 = off. 1 = low. 2 = high.
-                                Controls the reference capacitor heating
-                                used for humidity sensor calibration.
+   --- Page C - satellites used, per system (RSM4x4 / RSM4x5) ---
+   gpscount, galcount, beicount, glocount     GPS, Galileo, BeiDou, GLONASS.
+
+   --- Page D - flight ---
+   flying     1 = liftoff detected (flightStartClimbThreshold above the launch place).
+   burst      1 = fell more than burstDetectionThreshold below the highest point.
+   hmax       Highest altitude (m).
+   vmax       Highest ground speed (km/h).
+
+   --- Page E - temperatures and heaters ---
+   radiotemp  Radio chip (Si4032) temperature (C). Its PLL can lose lock below about -40 C.
+   rpmtemp    RPM411 temperature (C), valid with a working RPM411.
+   extpwr     Humidity module heater power, 0-500 (500 = full).
+   refpwr     Reference area heater: 0 = off, 1-3 = low to high power.
+
+   --- Page F - ozone pump (OIF411) ---
+   pumpt      Pump temperature (C).
+   o3c        Cell current (uA).
+   pumpu      Pump battery voltage (V).
+   pumpc      Pump current (mA).
+
+   --- Page G - OIF411 ---
+   oifu       External voltage (V).
+   oiferr     1 = the OIF411 reports a fault.
+   oifver     OIF411 firmware version.
+   o3ppb      Ozone mixing ratio (ppbv).
    ============================================================ */
 
-#ifdef RSM4x4
-bool               dataRecorderEnable              = true;
-bool               dataRecorderFlightNoiseFiltering = true;
-#else
-// dataRecorder is on by default everywhere and transmits on both boards. On the
-// RSM4x2 it fits because that build is compiled with LTO (it rides Horus V3 pages).
 constexpr bool     dataRecorderEnable              = true;
-constexpr bool     dataRecorderFlightNoiseFiltering = true;
-#endif
 constexpr unsigned int dataRecorderInterval        = 300000; // Interval between bursts (ms); default 5 min
-// When true, only data captured during actual flight is included in recordings
-// (filters out noisy ground-level or pre-fix measurements).
+constexpr bool     dataRecorderFlightNoiseFiltering = true;
+// dataRecorderFlightNoiseFiltering: true = the maxima (height, speed, climb and fall rate) are
+// collected only after liftoff; false = also before it, so a GPS error on the ground can get in.
 
 
 /* ============================================================
@@ -922,11 +962,12 @@ constexpr unsigned int dataRecorderInterval        = 300000; // Interval between
    sensor readings or heater control loops.
    ============================================================ */
 
-// Kalman filter - pressure:
-float pressureKalmanError    = 3;
-float pressureKalmanQ        = 2;
-float pressureKalmanEst      = 1013.25;
-float pressureKalmanErrorEst = 3;      // Initialised to pressureKalmanError
+// Kalman filter - RPM411 pressure. Between readings the estimate follows the GPS altitude, so
+// the filter does not lag behind a climbing or falling sonde. Both values are variances in hPa^2:
+float pressureKalmanError    = 0.01;   // noise of one reading (0.1 hPa). The least it is taken for: a noisier
+                                       // module is recognised on the ground and filtered more (up to 0.5 hPa)
+float pressureKalmanQ        = 0.002;  // what the GPS altitude leaves unexplained between readings
+float pressureKalmanErrorEst = 0.01;   // Initialised to pressureKalmanError
 
 // Kalman filter - humidity:
 float humidityKalmanError    = 2;

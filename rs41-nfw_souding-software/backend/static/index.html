@@ -850,17 +850,17 @@ document.addEventListener('DOMContentLoaded', function(){
         <div class="lp-card">
           <span class="lp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.76V5a2 2 0 0 0-4 0v9.76a4 4 0 1 0 4 0z"/></svg></span>
           <h3>Air temperature</h3>
-          <p>The sonde's main temperature sensor, read through the measurement frontend with one- or two-point user calibration and a correction offset for accuracy.</p>
+          <p>The sonde's platinum air temperature sensor, read with the factory calibration of your own boom and corrected for the warmth of the sun.</p>
         </div>
         <div class="lp-card">
           <span class="lp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7l5.7 5.6a8 8 0 1 1-11.4 0z"/></svg></span>
           <h3>Humidity</h3>
-          <p>A capacitive thin-film humidity sensor, driven with a dedicated heating algorithm and corrected for temperature and sensor non-linearity.</p>
+          <p>A capacitive thin-film humidity sensor with its own heater, corrected for temperature, pressure and its slow response in the cold.</p>
         </div>
         <div class="lp-card">
           <span class="lp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.3 19a10 10 0 1 1 17.4 0"/><path d="M12 14l4-4"/><circle cx="12" cy="14" r="1.2" fill="currentColor" stroke="none"/></svg></span>
           <h3>Pressure</h3>
-          <p>A direct readout of the factory Vaisala RPM411 BARO-CAP pressure sensor over the internal expansion connector, for precise pressure at any altitude.</p>
+          <p>A direct readout of the factory Vaisala RPM411 BARO-CAP pressure sensor in the rear connector, for precise pressure at any altitude. Without one, the pressure is computed from the GPS altitude.</p>
         </div>
         <div class="lp-card">
           <span class="lp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a7.3 7.3 0 0 0 10 10z"/><path d="m9 15 3-3"/><path d="M17 13a6 6 0 0 0-6-6"/><path d="M21 13A10 10 0 0 0 11 3"/></svg></span>
@@ -1004,7 +1004,7 @@ document.addEventListener('DOMContentLoaded', function(){
             <div class="gc-badge w-6 h-6 rounded-full bg-slate-300 text-white text-[11px] font-black flex items-center justify-center flex-shrink-0 mt-0.5">1</div>
             <div class="flex-1 min-w-0">
               <div class="font-semibold text-xs text-slate-700">Connect Serial Port</div>
-              <div class="text-[10px] text-slate-400 mt-0.5 leading-relaxed">Click <strong>Connect</strong> in the header or the card on the right and select the sonde's COM port from the browser dialog. Select baud rate first: <strong>115200</strong> for mode 1/2, <strong>9600</strong> for mode 3 (OIF411 ozone sonde).</div>
+              <div class="text-[10px] text-slate-400 mt-0.5 leading-relaxed">Click <strong>Connect</strong> in the header or the card on the right and select the sonde's COM port from the browser dialog. Select baud rate first: <strong>115200</strong> for mode 1, <strong>9600</strong> for mode 3 (OIF411 ozone sonde).</div>
               <div id="gc-s1" class="mt-1.5 text-[10px] font-semibold text-slate-400 flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-slate-300 flex-shrink-0"></span>Not connected</div>
             </div>
           </div>
@@ -1149,7 +1149,7 @@ document.addEventListener('DOMContentLoaded', function(){
             <div class="grid grid-cols-1 gap-2">
               <button data-on-click="sendCommand('CMD:HUMCHECK')" class="py-1.5 bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold rounded-lg transition-colors">Humidity Check</button>
             </div>
-            <p class="text-[10px] text-slate-400 mt-1 leading-relaxed">The humidity check runs a one-minute reconditioning phase (~138 °C) then verifies a dry reading. The temperature check runs once at start-up only - it cannot be repeated here, because by then the boom may be warm from the humidity check.</p>
+            <p class="text-[10px] text-slate-400 mt-1 leading-relaxed">The humidity check heats the sensor to ~138 °C (reconditioning) and then verifies that it reads dry; it takes about a minute. The temperature check runs once at start-up only - it cannot be repeated here, because by then the boom may be warm from the humidity check.</p>
           </div>
         </div>
         <div id="cmd-confirm" class="hidden mt-3 p-3 rounded-lg border-2 border-red-400 bg-red-50">
@@ -1187,11 +1187,11 @@ document.addEventListener('DOMContentLoaded', function(){
         <!-- Pre-flight checklist -->
         <div class="rounded-lg border border-violet-100 bg-violet-50 px-3 py-2 mb-3 text-[10px] text-violet-800 leading-relaxed space-y-1">
           <div class="font-semibold text-[10px] text-violet-600 uppercase tracking-wide mb-1">Pre-Flight Checklist</div>
-          <div>✔ Fill cathode with <strong>3.0 cm³ KI solution</strong> (potassium iodide)</div>
-          <div>✔ Fill anode with <strong>3.0 cm³ KBr + KHCO₃ solution</strong></div>
-          <div>✔ Connect RPM411 pump module</div>
+          <div>✔ Fill the cathode with <strong>3.0 cm³ of cathode solution</strong> (KI with buffer, as the manual of your ozone sensor says)</div>
+          <div>✔ Wait 2 minutes, then fill the anode with <strong>1.5 cm³ of anode solution</strong> (cathode solution saturated with KI)</div>
+          <div>✔ Plug in the RPM411 pressure sensor</div>
           <div>✔ Measure t₁₀₀ (pump time) - enter in FW Builder § 12b</div>
-          <div>✔ Measure I₀ (background current) with O₃-destruction filter - enter as <em>ozoneBackgroundCurrent</em></div>
+          <div>✔ Measure I₀ (background current) with O₃-destruction filter - enter in FW Builder § 12b</div>
         </div>
         <!-- Live values -->
         <div class="grid grid-cols-2 gap-2 text-xs mb-2">
@@ -1389,6 +1389,7 @@ document.addEventListener('DOMContentLoaded', function(){
         <div class="nfw-only"><div class="text-[10px] text-slate-400">Environment Startup Temperature</div><div id="environmentStartupAirTemperature" class="font-mono font-semibold text-slate-700">--</div></div>
         <div><div class="text-[10px] text-slate-400">Main Temp. Correction (°C)</div><div id="mainTemperatureCorrectionC" class="font-mono font-semibold text-slate-700">--</div></div>
         <div><div class="text-[10px] text-slate-400">Ext. Heater Temp. Correction (°C)</div><div id="extHeaterTemperatureCorrectionC" class="font-mono font-semibold text-slate-700">--</div></div>
+        <div title="Heating of the temperature sensor by the sun. Already subtracted from the main temperature. Zero on the ground and at night."><div class="text-[10px] text-slate-400">Solar Heating, removed (°C)</div><div id="solarCorrection" class="font-mono font-semibold text-slate-700">--</div></div>
       </div>
     </div>
     <div class="data-card bg-white rounded-xl border border-slate-200 shadow-sm p-4 md:col-span-2 xl:col-span-3">
@@ -1397,7 +1398,9 @@ document.addEventListener('DOMContentLoaded', function(){
         <div class="nfw-only"><div class="text-[10px] text-slate-400">Zero Humidity Calibration</div><div id="zeroHumidityCalibration" class="font-mono font-semibold text-slate-700">--</div></div>
         <div class="nfw-only"><div class="text-[10px] text-slate-400">Zero Humidity Capacitance</div><div id="zeroHumidityCapacitance" class="font-mono font-semibold text-slate-700">--</div></div>
         <div class="nfw-only"><div class="text-[10px] text-slate-400">Humidity Capacitance Range Delta</div><div id="humidityCapacitanceRangeDelta" class="font-mono font-semibold text-slate-700">--</div></div>
+        <div class="vaisala-only" style="display:none" title="The reading before the lag correction. Above 100 % means a wet or iced sensor."><div class="text-[10px] text-slate-400">Humidity, uncorrected (%RH)</div><div id="humidityRawValue" class="font-mono font-semibold text-slate-700">--</div></div>
         <div><div class="text-[10px] text-slate-400">Pressure (hPa)</div><div id="pressureValue" class="font-mono font-semibold text-slate-700">--</div></div>
+        <div title="As sent by the module, before the correction factor and the filter. Divide the pressure of a trusted barometer by this value to get the factor for your module."><div class="text-[10px] text-slate-400">RPM411 Raw Reading (hPa)</div><div id="rpm411Pressure" class="font-mono font-semibold text-slate-700">--</div></div>
         <div><div class="text-[10px] text-slate-400">Pressure Source</div><div id="pressureMode" class="font-mono font-semibold text-slate-700">--</div></div>
         <div><div class="text-[10px] text-slate-400">Sea-Level Pressure Reference (hPa)</div><div id="seaLevelPressure" class="font-mono font-semibold text-slate-700">--</div></div>
       </div>
@@ -1764,7 +1767,7 @@ document.addEventListener('DOMContentLoaded', function(){
         <li>RS41 <strong>XDATA_RX</strong> <span class="text-slate-400">(pin 2)</span> &rarr; adapter <strong>TX</strong></li>
         <li>RS41 <strong>XDATA_TX</strong> <span class="text-slate-400">(pin 3)</span> &rarr; adapter <strong>RX</strong></li>
       </ul>
-      <p>Power the sonde from its own <strong>batteries</strong> (2&times;AA) - it can briefly draw a large current during the reconditioning phase, so do not rely on adapter power. Then choose the baud rate (<strong>115200</strong> for modes 1/2, <strong>9600</strong> for mode 3 / OIF411 ozone) and click <strong>Connect</strong>.</p>
+      <p>Power the sonde from its own <strong>batteries</strong> (2&times;AA) - it can briefly draw a large current during the reconditioning phase, so do not rely on adapter power. Then choose the baud rate (<strong>115200</strong> for mode 1, <strong>9600</strong> for mode 3 / OIF411 ozone) and click <strong>Connect</strong>.</p>
       <pre style="overflow-x:auto;white-space:pre;font-family:'IBM Plex Mono',monospace;font-size:.72rem;line-height:1.35;background:#0f172a;color:#e2e8f0;padding:12px 14px;border-radius:10px;">Pinout of XDATA connector                                    Pinout of connected ribbon cable
                  -------
            GND  | o   o |  XDATA_RX(PB11)                    &gt; 1  GND
@@ -2034,7 +2037,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
       <p class="field-desc">3rd-generation 4FSK protocol from Project Horus (encoder by Mark Jessop VK5QI). No external payload ID needed - the callsign is in the packet. See github.com/xssfox/horusbinaryv3.</p></div>
     </div>
     <div><label class="field-label">Frequencies (MHz)</label><input type="text" class="input-base font-mono" id="cfg-horusV3FreqTable" value="437.6" data-on-change="cfgChanged()" placeholder="437.6, 434.714">
-      <p class="field-desc">One or more frequencies, comma-separated. The sonde cycles through them all, one per TX window (e.g. <span class="font-mono">437.6, 434.714</span> for Poland + most of Europe). Low-altitude fast-TX and the data recorder always use the first one.</p></div>
+      <p class="field-desc">One or more frequencies, comma-separated. In every TX window the packet is sent on each of them in turn (e.g. <span class="font-mono">437.6, 434.714</span> for Poland + most of Europe). Low-altitude fast-TX and the data recorder always use the first one.</p></div>
     <div><label class="field-label">Payload callsign</label><input type="text" class="input-base font-mono" id="cfg-HORUS_V3_CALLSIGN" value="4FSKTEST-V3" maxlength="32" data-on-change="cfgChanged()">
       <p class="field-desc">Each character adds 6 bits to the packet.</p></div>
     <div><label class="field-label">TX power</label><select class="input-base" id="cfg-horusV3RadioPower" data-on-change="horusPowerChanged('cfg-horusV3RadioPower')">
@@ -2051,15 +2054,15 @@ PAY ATTENTION TO THE CUT-OUT</pre>
     <div class="flex items-start gap-3 md:col-span-2">
       <label class="toggle mt-1"><input type="checkbox" id="cfg-horusV3ExtraSensorsEnable" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
       <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-horusV3ExtraSensorsEnable')">Extra sensors in packet</span>
-      <p class="field-desc">Adds humidity-module heater temp and cut-out thermistor temp to each packet. False gives the same fields as Horus V2.</p></div>
+      <p class="field-desc">Adds the temperature of the humidity module to each packet and, with an OIF411, the ozone partial pressure and mixing ratio. Off gives the same fields as Horus V2.</p></div>
     </div>
     <div class="md:col-span-2 mode-box">
       <div class="mode-head"><span class="text-emerald-300">🔗</span> Shared Horus V2 + V3 radio settings</div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div><label class="field-label">Baud rate</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-horusBdr" value="100" min="1" data-on-change="cfgChanged()"><span class="unit-label">bps</span></div>
-          <p class="field-desc">Symbol rate for both Horus V2 and V3. Default 100. Applied to both modes.</p></div>
-        <div><label class="field-label">Preamble length</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-horusPreambleLength" value="8" min="1" data-on-change="cfgChanged()"><span class="unit-label">bits</span></div>
-          <p class="field-desc">Leading tones that let receivers lock onto the carrier before the data. Shared by V2 and V3.</p></div>
+        <div><label class="field-label">Baud rate</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-horusBdr" value="100" min="1" data-on-change="cfgChanged()"><span class="unit-label">baud</span></div>
+          <p class="field-desc">Symbols per second for both Horus V2 and V3, two bits each. Default 100.</p></div>
+        <div><label class="field-label">Preamble length</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-horusPreambleLength" value="8" min="1" data-on-change="cfgChanged()"><span class="unit-label">bytes</span></div>
+          <p class="field-desc">Leading tones that let receivers lock onto the carrier before the data. Shared by V2 and V3. 8 bytes take 0.32 s at 100 baud.</p></div>
       </div>
     </div>
   </div>
@@ -2080,7 +2083,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
       <p class="field-desc"><strong class="text-amber-300">Not recommended.</strong> Horus V2 is kept only for compatibility with old receiver installs. It scales poorly (fixed field set, a globally-allocated payload ID you must request from github.com/projecthorus/horusdemodlib/issues) and receives no forward-looking support. <strong>Use Horus V3 instead</strong> - same modem, better packet, no ID needed, actively developed.</p></div>
     </div>
     <div><label class="field-label">Frequencies (MHz)</label><input type="text" class="input-base font-mono" id="cfg-horusFreqTable" value="437.6" data-on-change="cfgChanged()" placeholder="437.6, 434.714">
-      <p class="field-desc">Comma-separated; the sonde cycles through every entry, one per TX window.</p></div>
+      <p class="field-desc">Comma-separated; in every TX window the packet is sent on each of them in turn.</p></div>
     <div><label class="field-label">Payload ID</label><input type="number" class="input-base" id="cfg-horusPayloadId" value="256" min="0" data-on-change="cfgChanged()"></div>
     <div><label class="field-label">TX power</label><select class="input-base" id="cfg-horusRadioPower" data-on-change="horusPowerChanged('cfg-horusRadioPower')">
             <option value="0">0 - -1 dBm (~0.8 mW)</option>
@@ -2108,8 +2111,8 @@ PAY ATTENTION TO THE CUT-OUT</pre>
       <p class="field-desc">AFSK 1200-baud AX.25 packet radio - the sonde transmits standard position/telemetry packets that any APRS receiver or i-gate can pick up and relay. This is one of the more robust APRS implementations available for the RS41: clean tone generation and correct AX.25 framing mean packets decode reliably on common receivers.</p></div>
     </div>
     <div><label class="field-label">Frequencies (MHz)</label><input type="text" class="input-base font-mono" id="cfg-aprsFreqTable" value="432.5" data-on-change="cfgChanged()" placeholder="432.5, 144.8">
-      <p class="field-desc">Comma-separated; the sonde cycles through every entry, one per TX window. Use the APRS frequency that is standard for your region. The data recorder and low-altitude fast-TX use the first entry only.</p></div>
-    <div><label class="field-label">Callsign</label><input type="text" class="input-base font-mono" id="cfg-aprsCall" value="N0CALL" maxlength="10" data-on-input="uppercaseInput(this)" data-on-change="cfgChanged()"><p class="field-desc">The station callsign the packet is sent from. Shown as the tracked object on the map. Automatically forced to <strong>UPPERCASE</strong> (APRS callsigns must be uppercase).</p></div>
+      <p class="field-desc">Comma-separated; in every TX window the packet is sent on each of them in turn. Use the APRS frequency that is standard for your region. Low-altitude fast-TX uses the first entry only.</p></div>
+    <div><label class="field-label">Callsign</label><input type="text" class="input-base font-mono" id="cfg-aprsCall" value="N0CALL" maxlength="6" data-on-input="aprsCallInput(this)" data-on-change="cfgChanged()"><p class="field-desc">The station callsign the packet is sent from. Shown as the tracked object on the map. Up to 6 letters and digits, always <strong>UPPERCASE</strong>. The SSID goes into the next field.</p></div>
     <div><label class="field-label">SSID</label><input type="number" class="input-base" id="cfg-aprsSsid" value="11" min="0" max="15" data-on-change="cfgChanged()"><p class="field-desc">Number appended to the callsign (CALL-11). By convention 11 means a balloon / high-altitude tracker.</p></div>
     <div class="md:col-span-2"><label class="field-label">Comment</label><input type="text" class="input-base font-mono" id="cfg-aprsComment" value=" NFWv77" maxlength="64" data-on-change="cfgChanged()"><p class="field-desc">Free text added to the end of every packet (visible next to the station on the map).</p></div>
     <div><label class="field-label">Map icon</label>
@@ -2120,15 +2123,15 @@ PAY ATTENTION TO THE CUT-OUT</pre>
       </select>
       <input type="text" class="input-base font-mono mt-2 hidden" id="cfg-aprsSymbolOverlay" value="O" maxlength="1" data-on-change="cfgChanged()" placeholder="symbol code">
       <p class="field-desc">Icon shown for your station on APRS maps. Balloon = <span class="font-mono">O</span>, weather station = <span class="font-mono">_</span>. Custom lets you type any APRS symbol code.</p></div>
-    <div><label class="field-label">Symbol table</label><input type="text" class="input-base font-mono" id="cfg-aprsSymTable" value="a" maxlength="1" data-on-change="cfgChanged()"><p class="field-desc">APRS symbol table the icon is taken from. <span class="font-mono">a</span> is the primary table; leave as-is unless you know you need the alternate (<span class="font-mono">/</span>) table.</p></div>
-    <div><label class="field-label">Digipeater path</label><input type="text" class="input-base font-mono" id="cfg-aprsDigi" value="WIDE2" maxlength="6" data-on-change="cfgChanged()"><p class="field-desc">Relay path requested for the packet. <span class="font-mono">WIDE2</span> with SSID 1 (next field) is the usual airborne setting.</p></div>
+    <div><label class="field-label">Symbol table</label><input type="text" class="input-base font-mono" id="cfg-aprsSymTable" value="/" maxlength="1" data-on-input="uppercaseInput(this)" data-on-change="cfgChanged()"><p class="field-desc"><span class="font-mono">/</span> is the standard table with the balloon, the weather station and most other icons. A digit or a letter picks the alternate table and is drawn on the icon.</p></div>
+    <div><label class="field-label">Digipeater path</label><input type="text" class="input-base font-mono" id="cfg-aprsDigi" value="WIDE2" maxlength="6" data-on-input="aprsCallInput(this)" data-on-change="cfgChanged()"><p class="field-desc">Relay path requested for the packet. <span class="font-mono">WIDE2</span> with SSID 1 (next field) is the usual airborne setting. Empty = ask for no relaying.</p></div>
     <div><label class="field-label">Digipeater SSID</label><input type="number" class="input-base" id="cfg-aprsDigiSsid" value="1" min="0" max="15" data-on-change="cfgChanged()"><p class="field-desc">Hop count for the path above (the "n" in WIDEn-N). 1 is typical for flights.</p></div>
     <div class="md:col-span-2"><label class="field-label">Operation mode</label>
       <select class="input-base" id="cfg-aprsOperationMode" data-on-change="cfgChanged()">
         <option value="1" selected>1 - NFW HAB tracker</option>
         <option value="2">2 - Weather station (APRS WX report)</option>
       </select>
-      <p class="field-desc">Mode 1 (tracker) packs telemetry into the comment as: <span class="font-mono">F</span>=frame, <span class="font-mono">S</span>=sats, <span class="font-mono">V</span>=battery(V), <span class="font-mono">C</span>=ascent rate(m/s), <span class="font-mono">I</span>=int. temp, <span class="font-mono">T</span>=ext. temp, <span class="font-mono">H</span>=humidity, <span class="font-mono">P</span>=pressure(hPa), <span class="font-mono">J</span>=jamming warning, <span class="font-mono">R</span>=PCB revision. Mode 2 sends a standard APRS weather report instead.</p></div>
+      <p class="field-desc">Mode 1 (tracker) packs telemetry into the comment as whole numbers: <span class="font-mono">F</span>=packet number, <span class="font-mono">S</span>=satellites, <span class="font-mono">V</span>=battery (mV), <span class="font-mono">C</span>=climb rate (cm/s), <span class="font-mono">I</span>=PCB temperature (°C), <span class="font-mono">T</span>=air temperature (°C), <span class="font-mono">H</span>=humidity (%), <span class="font-mono">P</span>=pressure (0.1 hPa), <span class="font-mono">J</span>=interference warning, <span class="font-mono">R</span>=board (4 or 2). Mode 2 sends a standard APRS weather report instead.</p></div>
     <div><label class="field-label">TX power</label><select class="input-base" id="cfg-aprsRadioPower" data-on-change="cfgChanged()">
             <option value="0">0 - -1 dBm (~0.8 mW)</option>
             <option value="1">1 - 2 dBm (~1.6 mW)</option>
@@ -2203,7 +2206,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
         <p class="field-desc">When on, Morse transmits the fixed text below instead of live telemetry. Timing and TX power above still apply.</p></div>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div class="sm:col-span-2"><label class="field-label">Beacon text</label><input type="text" class="input-base font-mono" id="cfg-morseBeaconText" value="N0CALL BEACON" maxlength="60" data-on-change="cfgChanged()"><p class="field-desc">Sent each TX window. Letters A-Z, digits and spaces are supported.</p></div>
+        <div class="sm:col-span-2"><label class="field-label">Beacon text</label><input type="text" class="input-base font-mono" id="cfg-morseBeaconText" value="N0CALL BEACON" maxlength="60" data-on-change="cfgChanged()"><p class="field-desc">Sent each TX window. Letters, digits, spaces and - . / = ? are supported; anything else becomes a pause.</p></div>
         <div><label class="field-label">Repeat count</label><input type="number" class="input-base" id="cfg-morseBeaconRepeat" value="1" min="1" max="20" data-on-change="cfgChanged()"><p class="field-desc">Times the text is repeated each window.</p></div>
       </div>
     </div>
@@ -2232,7 +2235,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
     <div class="flex items-start gap-3 md:col-span-2">
       <label class="toggle mt-1"><input type="checkbox" id="cfg-foxHuntMode" data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
       <div><span class="text-white font-bold cursor-pointer" data-on-click="toggleCheck('cfg-foxHuntMode')">Enable fox-hunt mode</span>
-      <p class="field-desc"><strong>Turns the sonde into a radio direction-finding beacon</strong> (amateur "fox hunt" / ARDF, and handy for physically recovering a landed sonde with a Yagi). When enabled the sonde does <strong>not</strong> do HAB operation at all - GPS is shut down and it just loops, transmitting an FM melody and/or a Morse (CW) marker on one fixed frequency, sleeping between bursts to save battery. Decode the CW marker on an SSB/CW receiver.</p></div>
+      <p class="field-desc"><strong>Turns the sonde into a radio direction-finding beacon</strong> (amateur "fox hunt" / ARDF, and handy for physically recovering a landed sonde with a Yagi). When enabled the sonde does <strong>not</strong> do HAB operation at all - GPS is shut down and it just loops, transmitting an FM melody and/or a Morse (CW) marker on one fixed frequency. Decode the CW marker on an SSB/CW receiver.</p></div>
     </div>
     <div class="flex items-start gap-3"><label class="toggle mt-1"><input type="checkbox" id="cfg-foxHuntFmMelody" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label><span class="field-label cursor-pointer mt-1" data-on-click="toggleCheck('cfg-foxHuntFmMelody')">Transmit FM melody</span></div>
     <div class="flex items-start gap-3"><label class="toggle mt-1"><input type="checkbox" id="cfg-foxHuntCwTone" data-on-change="cfgChanged()"><span class="toggle-slider"></span></label><span class="field-label cursor-pointer mt-1" data-on-click="toggleCheck('cfg-foxHuntCwTone')">10 s CW tone instead of melody</span></div>
@@ -2268,13 +2271,13 @@ PAY ATTENTION TO THE CUT-OUT</pre>
       <p class="field-desc">On-board green/red LEDs that show what the sonde is doing at a glance.</p></div>
     </div>
     <div><label class="field-label">Auto-disable altitude</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-ledAutoDisableHeight" value="1000" data-on-change="cfgChanged()"><span class="unit-label">m</span></div>
-      <p class="field-desc">LEDs switch off above this altitude to save power (and avoid drawing attention to a landed sonde). Set 0 to keep them on the whole flight.</p></div>
+      <p class="field-desc">LEDs switch off above this altitude (above sea level) to save power. Set 0 to keep them on the whole flight.</p></div>
 
     <div class="md:col-span-2 mode-box">
       <div class="mode-head"><span class="text-lime-300">🟢</span> Normal operation (after boot)</div>
       <ul class="help-list">
         <li><strong class="text-emerald-300">Solid green</strong> - running OK, a GPS fix is held and there are no warnings. Ready / flying normally.</li>
-        <li><strong class="text-amber-300">Solid orange</strong> - running OK, waiting for a GPS fix, searching for satellites.</li>
+        <li><strong class="text-amber-300">Solid orange</strong> - running OK, waiting for a solid GPS fix (at least 5 satellites).</li>
         <li><strong class="text-red-400">Solid red</strong> - on-board diagnostics have detected an error (sensor-boom fault, RPM411 fault, calibration error, battery warning, etc.). See Ground Control diagnostics / serial log.</li>
         <li><strong>Off</strong> - LEDs disabled, or the sonde climbed above the auto-disable altitude.</li>
       </ul>
@@ -2307,7 +2310,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
     <div class="mt-3 space-y-2 text-xs text-slate-300">
       <div class="flex gap-2 items-baseline"><span class="font-mono text-slate-400 w-16 shrink-0 font-bold">Mode 0</span><span>Port disabled. Nothing is transmitted or read - use when no instrument is connected and the XDATA port is unused.</span></div>
       <div class="flex gap-2 items-baseline"><span class="font-mono text-cyan-400 w-16 shrink-0 font-bold">Mode 1</span><span><strong class="text-white">115200 bps - the standard Ground Control link.</strong> Outputs human-readable <code>[info]</code>/<code>[warn]</code>/<code>[err]</code> diagnostics <em>and</em> compact <code>$NFW</code> telemetry frames that Ground Control decodes, and accepts commands back. The everyday choice for bench work, calibration and pre-flight: connect a USB-UART adapter and open Ground Control at 115200 bps.</span></div>
-      <div class="flex gap-2 items-baseline"><span class="font-mono text-violet-400 w-16 shrink-0 font-bold">Mode 3</span><span><strong class="text-white">9600 bps - OIF411 ozone + Ground Control together.</strong> The firmware reads OIF411 xdata frames and sends <code>$NFW</code> telemetry extended with ozone data (fields 130-146). The XDATA UART is full-duplex, so <strong class="text-white">Ground Control is fully supported the whole time</strong> alongside the instrument - just set the ground-station baud rate to <strong>9600</strong> (a one-click change in Ground Control) and you get the live dashboard, the OIF411 card and the full command set, exactly like Mode 1.</span></div>
+      <div class="flex gap-2 items-baseline"><span class="font-mono text-violet-400 w-16 shrink-0 font-bold">Mode 3</span><span><strong class="text-white">9600 bps - OIF411 ozone + Ground Control together.</strong> The firmware reads OIF411 xdata frames and sends <code>$NFW</code> telemetry with the ozone data. The XDATA UART is full-duplex, so <strong class="text-white">Ground Control is fully supported the whole time</strong> alongside the instrument - just set the ground-station baud rate to <strong>9600</strong> (a one-click change in Ground Control) and you get the live dashboard, the OIF411 card and the full command set, exactly like Mode 1.</span></div>
     </div>
   </div>
 </div>
@@ -2322,9 +2325,9 @@ PAY ATTENTION TO THE CUT-OUT</pre>
   <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-5">
     <div class="md:col-span-2">
       <div class="rounded-xl border border-violet-700/50 bg-violet-950/30 px-4 py-3 text-xs text-violet-200 leading-relaxed space-y-1.5">
-        <div><strong>t₁₀₀</strong> is the time for the OIF411's <em>internal</em> pump to push 100 ml of air through the electrochemical cell cathode. Measure it with a stopwatch and a calibrated flow meter - no ozone-destruction filter is needed for this measurement. A value of 28.5 s is typical for a well-maintained OIF411; replace with your measured value for best accuracy.</div>
-        <div><strong>I₀ (background current)</strong> is the residual cell current in ozone-free air at ground level. Supply zero-O₃ air using an ozone-destruction filter, run the pump at its nominal rate, and read the stabilised current. The firmware uses I₀ to compute the pressure-dependent background Ibg(P) throughout the flight.</div>
-        <div><strong>RPM411</strong> is the Vaisala pressure sensor board - not a pump. It connects to the rear connector of the sonde and supplies ambient pressure P, which the firmware uses for Cef interpolation in the ozone partial-pressure calculation.</div>
+        <div><strong>t₁₀₀</strong> is the time in which the pump of the ozone sensor pushes 100 ml of air through the cell. Measure it with the cell already filled, with a bubble flow meter and a stopwatch: take three runs and enter the average. It is usually close to 28 s.</div>
+        <div><strong>I₀ (background current)</strong> is the residual cell current in ozone-free air at ground level. Supply zero-O₃ air using an ozone-destruction filter, run the pump at its nominal rate, and read the stabilised current. The firmware uses I₀ to compute the pressure-dependent background Ibg(P) throughout the flight. WMO recommends sensors below 0.05 μA; Vaisala's limit is 0.2 μA.</div>
+        <div><strong>RPM411</strong> is the Vaisala pressure sensor board - not a pump. It connects to the rear connector of the sonde and supplies ambient pressure P, needed for the pump efficiency, the background current and the mixing ratio in ppbv.</div>
         <div><strong>Data Recorder is strongly recommended</strong> - it adds the full raw OIF411 readings (pumpT, I, pumpU, pumpI, extV, diagnostics) alongside the flight data, so you capture the complete ozone picture for later analysis.</div>
       </div>
     </div>
@@ -2334,7 +2337,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
         <input type="number" step="0.1" class="input-base" id="cfg-ozonePumpTime" value="28.5" min="1" max="120" data-on-change="cfgChanged()">
         <span class="unit-label">s</span>
       </div>
-      <p class="field-desc">Time for the OIF411's internal pump to push 100 ml of air through the cathode cell. Measure with a stopwatch and a calibrated flow meter (no ozone-destruction filter needed here). Default 28.5 s is typical for a well-maintained OIF411.</p>
+      <p class="field-desc">Time in which the pump of the ozone sensor pushes 100 ml of air. Enter your own measurement: 1 % too much gives 1 % too much ozone.</p>
     </div>
     <div>
       <label class="field-label">Background current I₀ <span class="text-slate-400 font-normal">(with O₃ destruction filter)</span></label>
@@ -2363,7 +2366,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
       <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-ultraPowerSaveAfterLanding')">🔋 Ultra power save after landing</span>
         <span class="badge bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 ml-1 align-middle">RSM4x4 only</span>
         <span class="badge bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 ml-1 align-middle">Recommended for recovery</span>
-      <p class="field-desc">20 minutes after landing the sonde powers down the GPS and sensors and transmits only its last known position (Horus + APRS) every 3 minutes. This <strong class="text-emerald-300">lowers power consumption significantly</strong>, so the sonde keeps beaconing far longer on its remaining battery - giving you the best chance to find and recover it.</p></div>
+      <p class="field-desc">20 minutes after landing the sonde powers down the GPS, the sensors and the heaters and transmits only its last known position (Horus + APRS) every 3 minutes. This <strong class="text-emerald-300">lowers power consumption significantly</strong>, so the sonde keeps beaconing far longer on its remaining battery - giving you the best chance to find and recover it.</p></div>
     </div>
 
     <!-- Estimated power draw (RSM4x4 only). Recomputed from the current settings by
@@ -2441,7 +2444,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
       <div class="flex items-start gap-3 mb-3">
         <label class="toggle mt-1"><input type="checkbox" id="cfg-ubloxGpsAirborneMode" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
         <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-ubloxGpsAirborneMode')">Set a custom dynamic model</span>
-        <p class="field-desc">Tells the navigation engine what kind of usage to expect. For HAB flight, it is recommended to use an Airborne dynamic model. Note that only the airborne model allows the GNSS to operate above 18km altitude. For other use cases, consider selecting others.</p></div>
+        <p class="field-desc">Tells the navigation engine what kind of usage to expect. For HAB flight, it is recommended to use an Airborne dynamic model. Only the Airborne models work above 12 km: that is the altitude limit of the receiver's own default model (Portable). For other use cases, consider selecting others.</p></div>
       </div>
       <div class="ml-12">
         <label class="field-label">Model (applied when the switch above is on)</label>
@@ -2462,7 +2465,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
     <!-- Constellations (RSM4x4 / M10) -->
     <div class="md:col-span-2 mode-box rsm4x4-only">
       <div class="mode-head"><span class="text-sky-300">🌐</span> Constellations (RSM4x4 / M10)</div>
-      <p class="field-desc mb-3">GPS, Galileo and SBAS are always on. This picks the secondary GNSS the single-band M10 adds, plus optionally QZSS.</p>
+      <p class="field-desc mb-3">The receiver always starts with GPS and Galileo; SBAS has its own switch below. This picks the secondary GNSS the single-band M10 adds, plus optionally QZSS.</p>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
           <label class="field-label">Secondary GNSS</label>
@@ -2471,7 +2474,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
             <option value="1">BeiDou (B1I) only</option>
             <option value="2">GLONASS only</option>
           </select>
-          <p class="field-desc">Which secondary GNSS the single-band M10 adds (GPS + Galileo are always on):</p>
+          <p class="field-desc">What the single-band M10 tracks besides GPS and Galileo:</p>
           <ul class="field-desc list-disc pl-5 space-y-1 mt-1">
             <li><strong>BeiDou (B1C) + GLONASS</strong> (default, recommended): uses BeiDou's modern <strong>B1C</strong> signal together with GLONASS. This gives accurate positioning, the <strong>largest number of satellites</strong> (GPS + Galileo + BeiDou-3 + GLONASS all at once), and GLONASS improves tracking at <strong>higher latitudes</strong> thanks to its steeper orbits. B1C sits on the slightly higher 1575.42 MHz L1 centre it shares with GPS/Galileo, which is what lets the single-band receiver run all four together. The best all-round choice for practically every flight.</li>
             <li><strong>BeiDou (B1I) only</strong>: worth choosing only in strong-interference conditions. The older B1I signal is on its own frequency (1561 MHz), further from the crowded L1 band, so it is more resilient to jamming centred there - but GLONASS already adds similar frequency diversity, so <strong>B1C + GLONASS together is usually the better pick</strong> anyway. B1I cannot run alongside GLONASS.</li>
@@ -2503,12 +2506,12 @@ PAY ATTENTION TO THE CUT-OUT</pre>
         <div class="flex items-start gap-3 rsm4x4-only">
           <label class="toggle mt-1"><input type="checkbox" id="cfg-gpsSpoofingDetection" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
           <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-gpsSpoofingDetection')">Spoofing detection</span>
-          <p class="field-desc">Communicates with the receiver to monitor spoofing detection algorithms and reports them to the user.</p></div>
+          <p class="field-desc">Asks the receiver whether it suspects a false (spoofed) signal and reports it in telemetry.</p></div>
         </div>
         <div class="flex items-start gap-3">
           <label class="toggle mt-1"><input type="checkbox" id="cfg-gpsHardwareJammingMonitor" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
           <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-gpsHardwareJammingMonitor')">Hardware jamming monitor</span>
-          <p class="field-desc">Performs spectrum analysis to detect unwanted jamming signals and interference, and reports the interference strength and diagnosis.</p></div>
+          <p class="field-desc">Reads the interference level seen by the receiver (0-255) and reports it in telemetry, with a warning when it is high.</p></div>
         </div>
       </div>
     </div>
@@ -2550,7 +2553,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
         <div class="flex items-start gap-3"><label class="toggle mt-1"><input type="checkbox" id="cfg-m10ConstellationOptimization" data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
           <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-m10ConstellationOptimization')">Constellation optimization</span><p class="field-desc">Drops only Galileo at a strong fix (keeps GPS, BeiDou/GLONASS and SBAS) for a modest ~5% power saving. Off by default.</p></div></div>
         <div class="flex items-start gap-3 md:col-span-2"><label class="toggle mt-1"><input type="checkbox" id="cfg-m10AggressiveOpt" data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
-          <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-m10AggressiveOpt')">Aggressive GNSS power saving</span><p class="field-desc">Sheds Galileo and the secondary GNSS sooner and shortens duty cycles for the lowest power, at the cost of weaker tracking. Suggested for power-budget-limited flights where no interference is expected.</p></div></div>
+          <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-m10AggressiveOpt')">Aggressive GNSS power saving</span><p class="field-desc">Makes both options above act already at a moderate fix (11-15 satellites): cyclic tracking starts there, and constellation optimization drops Galileo together with the secondary GNSS. Lowest power, at the cost of weaker tracking. Suggested for power-budget-limited flights where no interference is expected.</p></div></div>
       </div>
     </div>
     <div class="md:col-span-2">
@@ -2626,8 +2629,22 @@ PAY ATTENTION TO THE CUT-OUT</pre>
           <div class="flex items-start gap-3">
             <label class="toggle mt-1"><input type="checkbox" id="cfg-factoryHumidityCheck" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
             <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-factoryHumidityCheck')">Humidity check</span>
-            <p class="field-desc">Runs a one-minute "reconditioning" phase, then checks the dry reading of the humidity sensor.</p></div>
+            <p class="field-desc">Heats the humidity sensor to ~138 °C ("reconditioning"), then checks that it reads dry (below 3 %RH). Takes about a minute.</p></div>
           </div>
+        </div>
+      </div>
+
+      <div class="mt-4 pt-3 border-t border-slate-700/60">
+        <div class="text-[11px] font-semibold text-slate-300 uppercase tracking-wider mb-2">Measurement corrections</div>
+        <div class="flex items-start gap-3 mb-2">
+          <label class="toggle mt-1"><input type="checkbox" id="cfg-solarRadiationCorrection" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+          <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-solarRadiationCorrection')">Solar radiation correction</span>
+          <p class="field-desc">Sunlight warms the temperature sensor by about 0.1 °C near the ground and up to 1 °C at 35 km. The excess is computed from the sun's position, pressure and climb rate, and subtracted. Works only in flight, with a GPS fix.</p></div>
+        </div>
+        <div class="flex items-start gap-3" id="lag-correction-row">
+          <label class="toggle mt-1"><input type="checkbox" id="cfg-humidityLagCorrection" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+          <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-humidityLagCorrection')">Humidity lag correction</span>
+          <p class="field-desc">In the cold the humidity sensor reacts slowly: it needs about 45 s at -60 °C. This works out the true value from how fast the reading changes. In warm air it does nothing.</p></div>
         </div>
       </div>
     </div>
@@ -2646,7 +2663,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
       <div><strong class="text-white">Method 1 - Known ambient temperature (±0-1.5 °C, most accurate).</strong> Enter the precise temperature of the environment where you will power on the sonde (e.g. your room, measured with a calibrated thermometer). The firmware compares the sensor reading to that reference and stores the offset. The sonde <em>must</em> be powered on in that exact environment for the calibration to be valid.</div>
       <div><strong class="text-white">Method 2 - PCB thermal model (±0-3 °C, no reference needed).</strong> The firmware averages the onboard PCB temperature sensors and applies a self-heating polynomial correction to estimate air temperature. For this to work the sonde must have acclimatised to the air for at least 30 min before power-on (in the same room or outside, whichever is your launch environment). Accurate when PCB is fully stabilised.</div>
       <div><strong class="text-white">Manual offset (most precise - same accuracy as Method 1).</strong> Power the sonde on, wait for readings to stabilise, then hold a calibrated reference thermometer next to the sensor hook. Calculate: <code class="bg-slate-800 px-1 rounded">mainTemperatureCorrectionC = (reference) - (sonde reading)</code>. Valid for this boom only. If the correction exceeds ±25 °C the sensor may be faulty.</div>
-      <div class="text-slate-400">Successful calibration is signalled by <strong class="text-green-400">3 green LED blinks</strong>. After calibration completes you can also read the resulting <em>Temp. Calibration Factor</em> on the Sensors tab and paste it as the manual offset to skip the calibration step in future builds.</div>
+      <div class="text-slate-400">A failed calibration is signalled by <strong class="text-red-400">red LED blinks</strong>. After calibration completes you can read the resulting <em>Temp. Calibration Factor</em> on the Sensors tab and paste it as the manual offset to skip the calibration step in future builds.</div>
     </div>
     <!-- MAIN TEMPERATURE: auto-cal toggle, then either method+ambient OR manual offset -->
     <div class="flex items-start gap-3 md:col-span-2">
@@ -2737,13 +2754,16 @@ PAY ATTENTION TO THE CUT-OUT</pre>
   <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-5">
     <div><label class="field-label">Pressure mode</label>
       <select class="input-base" id="cfg-pressureMode" data-on-change="pressureModeChanged()">
-        <option value="0">0 - Disabled (reported as 0)</option>
+        <option value="0">0 - Disabled (left out of Horus V3)</option>
         <option value="1" selected>1 - Vaisala RPM411 BARO-CAP (RS41-SGP)</option>
         <option value="2" id="pressmode-opt-2">2 - Estimated from altitude</option>
       </select>
-      <p class="field-desc">Mode 1 needs the RPM411 in the rear connector; no calibration required. Mode 2 estimates pressure from GPS altitude (order-of-magnitude only) and works on both boards.</p></div>
+      <p class="field-desc">Mode 1 reads the RPM411 in the rear connector. Mode 2 needs no sensor: it starts from the standard atmosphere and follows the measured temperature and humidity as the sonde climbs. Replayed on 31 real soundings, with the right sea-level pressure entered, it stayed within about 0.4 hPa (rms).</p></div>
     <div><label class="field-label">Sea-level pressure (mode 2 only)</label><div class="unit-wrap"><input type="number" step="0.01" class="input-base" id="cfg-seaLevelPressure" value="1013.25" data-on-change="cfgChanged()"><span class="unit-label">hPa</span></div>
-      <p class="field-desc">Current MSL pressure for your region.</p></div>
+      <p class="field-desc">Current MSL pressure for your region. Any error here carries over to the result: 1% too much stays 1% too much all the way up.</p></div>
+    <div class="md:col-span-2"><label class="field-label">RPM411 correction factor (mode 1 only)</label><div class="md:w-1/2"><input type="number" step="0.00001" min="0.95" max="1.05" class="input-base" id="cfg-rpm411PressureFactor" value="1.0014" data-on-change="rpm411FactorEdited()"></div>
+      <input type="hidden" id="cfg-rpm411FactorModule" value="">
+      <p class="field-desc" id="rpm411-factor-note"></p></div>
   </div>
 </div>
 
@@ -2772,7 +2792,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
     <div class="flex items-start gap-3 md:col-span-2">
       <label class="toggle mt-1"><input type="checkbox" id="cfg-humidityModuleHeating" checked data-on-change="heatingToggle('cfg-humidityModuleHeating')"><span class="toggle-slider"></span></label>
       <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-humidityModuleHeating')">Humidity module heating</span>
-      <p class="field-desc">Automatically (via a <strong>PID algorithm</strong>) <strong>heats the humidity module slightly</strong> to keep it above air temperature so condensation and frost cannot form on it, and also holds the sensor's silicon out of the unfavourable temperature range where its response efficiency and precision drop sharply - <strong>so you get noticeably better readings in extreme conditions.</strong> <strong class="text-emerald-300">Recommended</strong>: it improves accuracy (cloud, icing, high humidity), draws very little power, and runs fully autonomously and intelligently.</p></div>
+      <p class="field-desc">Automatically (via a <strong>PID algorithm</strong>) <strong>heats the humidity module slightly</strong> to keep it above air temperature so condensation and frost cannot form on it - <strong>so you get noticeably better readings in extreme conditions.</strong> With the NFW calibration it is also kept above -40 °C, where that calibration loses accuracy. <strong class="text-emerald-300">Recommended</strong>: it improves accuracy (cloud, icing, high humidity), draws very little power, and runs fully autonomously and intelligently.</p></div>
     </div>
     <div class="flex items-start gap-3 md:col-span-2">
       <label class="toggle mt-1"><input type="checkbox" id="cfg-heatersPowerOptimisation" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
@@ -2792,7 +2812,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
   <div class="p-5">
     <label class="field-label">Activation altitude threshold</label>
     <div class="unit-wrap md:w-1/2"><input type="number" class="input-base" id="cfg-lowAltitudeFastTxThreshold" value="1000" data-on-change="cfgChanged()"><span class="unit-label">m</span></div>
-    <p class="field-desc">After burst, once the sonde descends below this altitude it switches to maximum-rate Horus + APRS transmissions to maximise recovery fixes. Set 0 to disable.</p>
+    <p class="field-desc">After burst, once the sonde descends below this altitude (above sea level, not above the ground), it transmits at maximum rate and power for 8 minutes, in every enabled Horus and APRS mode, to maximise recovery fixes. Set 0 to disable.</p>
   </div>
 </div>
 
@@ -2885,19 +2905,19 @@ PAY ATTENTION TO THE CUT-OUT</pre>
   </div>
   <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-5">
     <div class="md:col-span-2 rounded-xl border border-teal-700/50 bg-teal-950/30 px-4 py-3 text-xs text-teal-200 leading-relaxed">
-      <strong>Strongly recommended - well worth it.</strong> Every interval the Data Recorder transmits a short burst of extra Horus V3 packets ("pages"), each carrying four named fields that normal telemetry does not include: GNSS diagnostics and integrity, the full flight envelope, thermal/heater state, per-constellation satellite counts, and - in XDATA Mode 3 - the complete raw OIF411 ozone readings. It costs only a little extra power and air-time, yet the data is genuinely useful for post-flight analysis.
+      <strong>Strongly recommended - well worth it.</strong> Every interval the Data Recorder transmits a short burst of extra Horus V3 packets ("pages"), each carrying up to four named fields that normal telemetry does not include: GNSS diagnostics and integrity, the full flight envelope, thermal/heater state, per-constellation satellite counts, and - in XDATA Mode 3 - the complete raw OIF411 ozone readings. It costs only a little extra power and air-time, yet the data is genuinely useful for post-flight analysis.
       <details class="mt-2">
         <summary class="cursor-pointer font-semibold text-teal-100">What each page contains</summary>
         <table class="mt-2 w-full text-left border-collapse">
           <thead><tr class="text-teal-100"><th class="pr-3 py-1 align-top font-semibold">Page</th><th class="py-1 font-semibold">Fields</th></tr></thead>
           <tbody class="align-top">
-            <tr class="border-t border-teal-700/40"><td class="pr-3 py-1 font-semibold whitespace-nowrap">A - GNSS diagnostics</td><td class="py-1">gpspwr (power/tier), pdop, resets, ubxerrs (rejected config messages / NAKs)</td></tr>
-            <tr class="border-t border-teal-700/40"><td class="pr-3 py-1 font-semibold whitespace-nowrap">B - GNSS integrity <span class="text-[10px] text-indigo-300">(RSM4x4)</span></td><td class="py-1">jamlvl (0-255 CW indicator), spoofing, integrity</td></tr>
+            <tr class="border-t border-teal-700/40"><td class="pr-3 py-1 font-semibold whitespace-nowrap">A - GNSS diagnostics</td><td class="py-1">gpspwr (power/tier), pdop (rounded), resets, ubxerrs (rejected config messages / NAKs)</td></tr>
+            <tr class="border-t border-teal-700/40"><td class="pr-3 py-1 font-semibold whitespace-nowrap">B - GNSS integrity <span class="text-[10px] text-indigo-300">(RSM4x4)</span></td><td class="py-1">jamlvl (0-255), spoofing (0 unknown, 1 none, 2 indicated, 3 several), integrity (1 = warning)</td></tr>
             <tr class="border-t border-teal-700/40"><td class="pr-3 py-1 font-semibold whitespace-nowrap">C - Satellite counts <span class="text-[10px] text-indigo-300">(RSM4x4)</span></td><td class="py-1">gpscount, galcount, beicount, glocount (satellites used in the fix per constellation)</td></tr>
-            <tr class="border-t border-teal-700/40"><td class="pr-3 py-1 font-semibold whitespace-nowrap">D - Flight statistics</td><td class="py-1">flying, burst, hmax (max altitude), vmax (max speed)</td></tr>
-            <tr class="border-t border-teal-700/40"><td class="pr-3 py-1 font-semibold whitespace-nowrap">E - Thermal / heater</td><td class="py-1">radiotemp, rpmtemp, extpwr, refpwr</td></tr>
-            <tr class="border-t border-teal-700/40"><td class="pr-3 py-1 font-semibold whitespace-nowrap">F - Ozone pump</td><td class="py-1">pumpt, o3c, pumpu, pumpc (XDATA Mode 3)</td></tr>
-            <tr class="border-t border-teal-700/40"><td class="pr-3 py-1 font-semibold whitespace-nowrap">G - OIF411</td><td class="py-1">oifu, oiferr, oifver, o3ppb (XDATA Mode 3)</td></tr>
+            <tr class="border-t border-teal-700/40"><td class="pr-3 py-1 font-semibold whitespace-nowrap">D - Flight statistics</td><td class="py-1">flying, burst, hmax (max altitude, m), vmax (max ground speed, km/h)</td></tr>
+            <tr class="border-t border-teal-700/40"><td class="pr-3 py-1 font-semibold whitespace-nowrap">E - Thermal / heater</td><td class="py-1">radiotemp, rpmtemp (°C), extpwr (humidity module heater, 0-500), refpwr (reference area heater, 0-3)</td></tr>
+            <tr class="border-t border-teal-700/40"><td class="pr-3 py-1 font-semibold whitespace-nowrap">F - Ozone pump</td><td class="py-1">pumpt (°C), o3c (cell current, μA), pumpu (V), pumpc (mA) (XDATA Mode 3)</td></tr>
+            <tr class="border-t border-teal-700/40"><td class="pr-3 py-1 font-semibold whitespace-nowrap">G - OIF411</td><td class="py-1">oifu (external voltage, V), oiferr (1 = fault), oifver, o3ppb (XDATA Mode 3)</td></tr>
           </tbody>
         </table>
       </details>
@@ -2912,7 +2932,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
     <div class="flex items-start gap-3 md:col-span-2">
       <label class="toggle mt-1"><input type="checkbox" id="cfg-dataRecorderFlightNoiseFiltering" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
       <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-dataRecorderFlightNoiseFiltering')">In-flight noise filtering</span>
-      <p class="field-desc">Only include data captured during actual flight (filters noisy ground-level/pre-fix measurements).</p></div>
+      <p class="field-desc">Collects the maxima (height, speed, climb and fall rate) only after liftoff, so a GPS error on the ground cannot get into them.</p></div>
     </div>
   </div>
 </div>
@@ -3171,6 +3191,7 @@ function wireUiEvents() {
 
 function hideModal(id) { document.getElementById(id).classList.add('hidden'); }
 function uppercaseInput(el) { el.value = el.value.toUpperCase(); }
+function aprsCallInput(el) { el.value = el.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); }
 function factorySerialInput(el) { uppercaseInput(el); factoryCalDirty(); }
 function captchaKeydown(e) { if (e.key === 'Enter') submitCaptcha(); }
 function serialHelpBackdrop(e) { if (e.target === e.currentTarget) hideSerialHelp(); }
@@ -3437,6 +3458,10 @@ const NFW_FIELDS = [
   "simultaneousGnssSetup",            // 163 - GPS started early (during setup/calibration)
   "gpsResetCounter",                  // 164 - GPS module resets (timeout-watchdog recoveries)
   "gpsPsmState",                      // 165 - M10 power-save state (0 off,3 tracking,4 power-optimized,5 inactive)
+  // 17 - measurement corrections
+  "solarCorrection",                  // 166 - solar heating (K), already subtracted from mainTemperatureValue
+  "humidityRawValue",                 // 167 - %RH without the lag correction and limits
+  "rpm411Pressure",                   // 168 - hPa as sent by the RPM411: no factor, no filter
 ];
 
 const STAGE_MAP = {
@@ -3451,8 +3476,8 @@ const STAGE_MAP = {
   "15": ["Humidity Module Temp. Correction",   "Automatic temperature offset correction for the humidity module sensor. Keep the sonde in a stable environment and wait."],
   "20": ["Reconditioning - DO NOT TOUCH",      "Humidity module reconditioning active. Module heats to ~135 °C. Keep clear of the sensor boom and away from flammable materials."],
   "21": ["Zero Humidity Check - DO NOT TOUCH", "Zero-humidity reference measurement in progress. Module heats to ~135 °C. Environment must remain stable: 0-30 °C, 0-60 %RH."],
-  "22": ["Humidity Check - Reconditioning",    "Running the reconditioning phase for the humidity module - the sensor reaches ~138 °C, please keep clear of the boom. The phase lasts one minute."],
-  "23": ["Humidity Check - Measurement",       "After reconditioning: a zero-humidity check that the reading is definitely <= 2 %RH. Keep clear of the sensor boom."],
+  "22": ["Humidity Check - Reconditioning",    "Running the reconditioning phase for the humidity module - the sensor reaches ~138 °C, please keep clear of the boom. It takes about a minute."],
+  "23": ["Humidity Check - Measurement",       "After reconditioning: a zero-humidity check that the hot sensor reads below 3 %RH. Keep clear of the sensor boom."],
   "25": ["Humidity Range Cal. - Starting",     "Preparing humidity range (delta) calibration session. Please wait."],
   "26": ["Humidity Range Cal. - In Progress",  "Place the sensor boom in a 100 %RH environment (saturated salt solution or humidity chamber). Observe humidityCapacitanceRangeDelta in the Sensors tab until stable."],
   "27": ["Humidity Range Cal. - Complete",     "Calibration done. Sonde powering off - record the final humidityCapacitanceRangeDelta value from the Sensors tab and reprogram CONFIG.h before flight."],
@@ -4460,7 +4485,7 @@ let currentPlatform = 'RSM4x4';
 let currentJobId = null;
 let loadedFwVersion = null;   // e.g. 'v68' - the firmware version currently loaded in the builder
 let pollTimer = null;
-let configDirty = false;
+let configDirty = false;   // the user has changed something since the settings were loaded
 
 function setPlatform(p) {
   currentPlatform = p;
@@ -4761,7 +4786,7 @@ function pressureModeChanged() {
       cancelText: 'Use the RPM411 (mode 1)',
       html: 'Pressure is a valuable atmospheric channel and easy to add. Consider '
           + '<strong>mode 2 - estimated pressure</strong> (from GPS altitude - free, no extra hardware, '
-          + 'order-of-magnitude accuracy), or best of all the <strong>Vaisala RPM411 BARO-CAP sensor '
+          + 'usually within a hectopascal), or best of all the <strong>Vaisala RPM411 BARO-CAP sensor '
           + '(mode 1)</strong>, a precise barometric add-on that plugs into the rear connector and needs '
           + 'no calibration. Only leave pressure disabled if you specifically do not want it.',
       onCancel: () => { el.value = '1'; cfgChanged(); }
@@ -4959,6 +4984,7 @@ function updateSensorCalVisibility() {
   const factoryActive = sel.value === '2';   // always true on RSM4x2 / RSM4x1
   const box = document.getElementById('factory-cal-box');
   if (box) box.style.display = factoryActive ? '' : 'none';
+  document.getElementById('lag-correction-row').style.display = factoryActive ? '' : 'none';
   // In factory (Vaisala) mode the NFW temperature/humidity calibration sections do not apply.
   document.querySelectorAll('.nfw-cal-card').forEach(el => { el.style.display = factoryActive ? 'none' : ''; });
 }
@@ -4966,6 +4992,34 @@ function updateSensorCalVisibility() {
 function sensorCalModeChanged() {
   updateSensorCalVisibility();
   cfgChanged();
+}
+
+// The factor of an RPM411 belongs to that one module, so its serial number goes with it: the
+// firmware uses the average factor when it finds a different module. A factor typed in by hand
+// carries no serial number and applies to whatever module is fitted.
+const RPM411_TYPICAL_FACTOR = 1.0014;   // rpm411TypicalFactor in CONFIG.h
+
+function updateRpm411Note() {
+  const module = document.getElementById('cfg-rpm411FactorModule').value;
+  document.getElementById('rpm411-factor-note').textContent = module
+    ? `From the ground check of module ${module}, found in the downloaded calibration. With any other module the average ${RPM411_TYPICAL_FACTOR} is used.`
+    : `The reading is multiplied by it. ${RPM411_TYPICAL_FACTOR} is the average of 267 factory modules, good to about 1 hPa. Filled in automatically `
+      + 'when the downloaded calibration comes from a sonde with an RPM411. To find your own, divide the pressure of a trusted barometer by the RPM411 raw reading in Ground Control.';
+}
+
+function rpm411FactorEdited() {
+  document.getElementById('cfg-rpm411FactorModule').value = '';
+  updateRpm411Note();
+  cfgChanged();
+}
+
+// rpm411: { module, factor } of the downloaded calibration, or null. Leaves a factor typed in by hand alone.
+function applyRpm411Factor(rpm411) {
+  const module = document.getElementById('cfg-rpm411FactorModule');
+  if (!rpm411 && !module.value) return;
+  document.getElementById('cfg-rpm411PressureFactor').value = rpm411 ? rpm411.factor : RPM411_TYPICAL_FACTOR;
+  module.value = rpm411 ? rpm411.module : '';
+  updateRpm411Note();
 }
 
 function setFactoryCalStatus(msg, ok) {
@@ -4983,6 +5037,7 @@ function factoryCalDirty() {
   const inp = document.getElementById('factory-serial');
   if (inp && factoryCal.serial && inp.value.trim().toUpperCase() !== factoryCal.serial.toUpperCase()) {
     factoryCal = null;
+    applyRpm411Factor(null);
     const ro = document.getElementById('factory-cal-readout');
     if (ro) ro.classList.add('hidden');
     setFactoryCalStatus('Serial changed - download the calibration again before compiling.', null);
@@ -5017,6 +5072,7 @@ async function fetchSondeCal() {
       const ro0 = document.getElementById('factory-cal-readout'); if (ro0) ro0.classList.add('hidden');
       return;
     }
+    applyRpm411Factor(d.rpm411);
     const bits = [];
     if (d.mainboard) bits.push('board ' + d.mainboard);
     if (t.subtype)   bits.push(t.subtype);
@@ -5035,6 +5091,7 @@ async function fetchSondeCal() {
         ['calT ' + Number(c.factoryCalT).toPrecision(6) + ', calibU0 ' + Number(c.factoryCalibU0).toPrecision(6)],
         ['humidity matrix: ' + c.factoryMatrixU.length + ' coefficients loaded'],
       ];
+      if (d.rpm411) lines.push(['pressure module ' + d.rpm411.module + ': factor ' + d.rpm411.factor]);
       if (bits.length) lines.push([bits.join(' · ')]);
       ro.replaceChildren();
       lines.forEach((parts, i) => {
@@ -5061,7 +5118,7 @@ function setFetchStatus(msg, ok) {
   el.classList.remove('hidden');
 }
 
-// human verification - a 1-hour session unlocked by one captcha solve
+// human verification - one captcha solve unlocks a session of several hours (AUTH_TTL)
 let authToken   = sessionStorage.getItem('nfwAuth') || null;
 let authExpiry  = Number(sessionStorage.getItem('nfwAuthExp')) || 0;
 let captchaToken = null;
@@ -5226,11 +5283,11 @@ function _versionNumber(v) {
   return m ? parseInt(m[1], 10) : null;
 }
 
-async function loadConfig() {
+async function loadConfig(keepEdits = false) {
   try {
     const r = await fetch('/api/config');
     const d = await r.json();
-    if (!d.ok) return;
+    if (!d.ok || (keepEdits && configDirty)) return;
     applyConfigToForm(d.config);
     configDirty = false;
   } catch(e) { console.error('Config load failed', e); }
@@ -5260,6 +5317,7 @@ const FW_BOOL_FIELDS = new Set([
   'humidityModuleEnable','reconditioningEnabled','zeroHumidityCalibration',
   'humidityCalibrationDebug',
   'factoryTemperatureCheck','factoryHumidityCheck',   // RSM4x4 factory-mode self-checks
+  'solarRadiationCorrection','humidityLagCorrection',
   'referenceHeating','humidityModuleHeating','heatersPowerOptimisation',
   'autoResetEnable',
   'dataRecorderEnable','dataRecorderFlightNoiseFiltering',
@@ -5292,12 +5350,16 @@ function applyConfigToForm(cfg) {
     const b = document.getElementById('cfg-horusBdr');
     if (b) b.value = cfg.horusV3Bdr;
   }
+  // up to v77 the symbol table field did nothing and held 'a', which is not an APRS table
+  const symTable = document.getElementById('cfg-aprsSymTable');
+  if (!/^[/0-9A-Z]$/.test(symTable.value)) symTable.value = '/';
   syncAprsSymbolUI();
   updateGpsModeOptions(); // values are now set: hide/snap GPS modes to the board
   updatePressureModeOptions(); // hide/snap estimated-pressure (mode 2) to the board
   updateSensorCalVisibility(); // show/snap the factory-calibration panel to the board
   disableCyclicIfConflict(); // a loaded B1C/SBAS + cyclic combo can't run - reflect the firmware fail-safe (silent)
   syncSharedCallsign(); // push the loaded CALLSIGN into the Morse-card mirror input
+  updateRpm411Note();
   cfgChanged(); // sync conditional sections (e.g. OIF411 visibility) + preset detection
   configDirty = false; // applyConfigToForm is called on load - mark clean after sync
 }
@@ -5319,12 +5381,9 @@ function collectConfig() {
       cfg[key] = el.value;
     }
   });
-  // one baud control drives both Horus modes (they share the same rate)
-  if ('horusBdr' in cfg) cfg.horusV3Bdr = cfg.horusBdr;
-
-  // APRS callsigns must be uppercase; force it here so a loaded/lowercase value can never
-  // reach the firmware (the firmware itself does no case conversion, to save string ops).
-  if (typeof cfg.aprsCall === 'string') cfg.aprsCall = cfg.aprsCall.toUpperCase();
+  // APRS callsigns are 6 uppercase letters or digits at most; force it here so that a loaded
+  // value like "sp5abc-11" can never reach the firmware.
+  if (typeof cfg.aprsCall === 'string') cfg.aprsCall = cfg.aprsCall.toUpperCase().replace(/-.*/, '').replace(/[^A-Z0-9]/g, '').slice(0, 6);
 
   // Sensor calibration. Both boards can use factory (Vaisala) mode 2; RSM4x2 / RSM4x1 are
   // factory-only. When factory is selected and a calibration is downloaded, splice in the
@@ -5566,7 +5625,7 @@ function compileDone(ok, detail) {
     msg.classList.add('compile-fail-anim');
   }
 
-  // The verification is a 1-hour session, not single-use: keep it so the user can
+  // The verification lasts for a whole session, it is not single-use: keep it so the user can
   // build again without re-solving. It expires on its own (client + server); a later
   // build that hits an expired session gets a 401 and re-prompts then.
   refreshVerifyState();
@@ -5906,6 +5965,7 @@ function loadSettingsFile(input) {
       }
 
       applyConfigToForm(cfg);   // applies the board (setPlatform) and every field
+      configDirty = true;
       const verNote = fileV ? ` (firmware v${fileV})` : '';
       setStat(`Loaded ${n} settings from ${file.name}${verNote}.`, true);
     } catch (e) {
@@ -5942,7 +6002,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   refreshVerifyState();
-  // Re-check the session periodically so the captcha reappears when the 10-minute window ends.
+  // Re-check the session periodically so the captcha reappears when it ends.
   setInterval(() => { if (authToken && !authValid()) refreshVerifyState(); }, 20000);
 
   (async function() {
@@ -5961,7 +6021,7 @@ document.addEventListener('DOMContentLoaded', () => {
         setFetchStatus(d.source === 'github'
           ? `✓ Current source: GitHub - firmware ${d.version || '?'} (Nevvman18/rs41-nfw). Click "Fetch latest" to pull newer commits.`
           : `✓ Current source: uploaded ZIP - firmware ${d.version || '?'}.`, true);
-        await loadConfig();
+        await loadConfig(true);   // on a slow connection the user may have started already
       } else {
         setFetchStatus('No firmware loaded yet - fetch from GitHub or upload a ZIP to begin.', null);
       }

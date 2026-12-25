@@ -328,7 +328,7 @@ If the device picker is empty, the OS access step above has not taken effect yet
 If you compiled the firmware locally and just want the IDE to flash it for you:
 
 * Open the Arduino IDE (the 2.x version), with the project set up per the [compilation guide](./COMPILE.md).
-* Select the correct board model (see the [operation manual](./OPERATION_MANUAL.md#sonde-pcb-version)).
+* Select the correct board model (see the [operation manual](./OPERATION_MANUAL.md#board-revision)).
 * Select **(IDE) Tools -> Programmer: -> STMicroelectronics ST-LINK**.
 * With the programmer wired up, click **Upload** (Ctrl-U). The IDE compiles and then flashes through STM32CubeProgrammer. When you see a message like *Start application achieved successfully*, the firmware is running.
 * A factory-new sonde still has to be [unlocked once](#a2-unlock-the-factory-protection-one-time-per-sonde) before the IDE can program it.

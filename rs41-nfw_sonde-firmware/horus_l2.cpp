@@ -485,7 +485,7 @@ int next_prime(int x) {
 }
 
 int choose_interleaver_b(int Nbits) {
-  int b = floor(Nbits / 1.62);
+  int b = Nbits * 100 / 162;   // floor(Nbits / 1.62) without the double-precision library
   b = next_prime(b);
   return b;
 }

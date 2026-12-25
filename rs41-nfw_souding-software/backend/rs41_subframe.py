@@ -21,6 +21,7 @@ import base64
 import codecs
 import json
 import math
+import re
 import struct
 import requests
 
@@ -60,6 +61,14 @@ class RS41Subframe(object):
         self.data['taylorTU'] = self.extract_float_array(0x125, 3)
         self.data['calTU']    = self.extract_float(0x131)
         self.data['polyTrh']  = self.extract_float_array(0x135, 6)
+        # Pressure dependence of the humidity sensor
+        self.data['corHp'] = self.extract_float_array(0x2A6, 3)
+        self.data['corHt'] = self.extract_float_array(0x2BA, 12)     # 3x4
+        # RS41-SGP only: serial number of the RPM411 pressure module, its reading and that of
+        # the station barometer, both from the ground check before the original launch [hPa]
+        self.data['rpm411Reading']   = self.extract_float(0x210)
+        self.data['stationPressure'] = self.extract_float(0x214)
+        self.data['rpm411Serial']    = self.extract_string(0x243, 8).rstrip(b'\x00').decode(errors='replace')
         # MCU temperature-sensor voltage at 25 C (optional, repeatable ~1.424 V)
         self.data['cpuTempSensorVoltageAt25deg'] = self.extract_float(0x255)
         # Board identification (handy for the library / UI)
@@ -137,7 +146,7 @@ def extract_firmware_cal(d):
     cpuV = d.get('cpuTempSensorVoltageAt25deg', 1.424)
     if not (isinstance(cpuV, (int, float)) and math.isfinite(cpuV) and 0.8 <= cpuV <= 2.2):
         cpuV = 1.424   # implausible / missing -> firmware default
-    return {
+    cal = {
         'factoryRefResistorLow':  d['refResistorLow'],
         'factoryRefResistorHigh': d['refResistorHigh'],
         'factoryRefCapLow':       d['refCapLow'],
@@ -160,6 +169,27 @@ def extract_firmware_cal(d):
         # Optional MCU temperature-sensor calibration (firmware variable name).
         'cpuTempSensorVoltageAt25degC': cpuV,
     }
+    # The same in every RS41 seen so far, and already in the firmware as defaults. Taken over
+    # only if both tables are complete, so an odd subframe falls back to those defaults.
+    corHp, corHt = d.get('corHp', []), d.get('corHt', [])
+    if (len(corHp) == 3 and len(corHt) == 12 and _finite(*corHp, *corHt)
+            and any(corHp) and max(map(abs, corHp)) < 1 and max(map(abs, corHt)) < 1000):
+        cal['factoryCorHp'] = list(corHp)
+        cal['factoryCorHt'] = list(corHt)
+    return cal
+
+
+def extract_rpm411(d):
+    """Correction factor of the RPM411 pressure module the sonde was built with: station
+    barometer over module reading at the ground check. The Vaisala ground station applies the
+    same one. None for a sonde without the module, or if the check was not recorded."""
+    serial, reading, station = d.get('rpm411Serial', ''), d.get('rpm411Reading'), d.get('stationPressure')
+    if not re.fullmatch(r'[A-Z][0-9]{7}', serial) or not _finite(reading, station):
+        return None
+    if not (300.0 < reading < 1100.0 and 300.0 < station < 1100.0):
+        return None
+    factor = round(station / reading, 5)
+    return {'module': serial, 'factor': factor} if 0.99 <= factor <= 1.01 else None
 
 
 def _finite(*vals):

@@ -14,6 +14,7 @@ file, and this document wins for the overall structure.
 | --- | --- |
 | Firmware in general (`rs41-nfw_sonde-firmware.ino`, `CONFIG.h`, most helpers) | GPL-3.0, **with a linking exception** (see below) |
 | Sensor boom + GPS readout ("Source-Available Modules") | RS41-NFW Source-Available License (`LICENSE.source-available`) |
+| `atmosphere.h` / `atmosphere.cpp` (sunlight, humidity and pressure physics) | RS41-NFW Source-Available License (`LICENSE.source-available`) |
 | Sounding Software / Firmware Builder (`rs41-nfw_souding-software/`) | GPL-3.0 |
 | `gps.h` / `gps.cpp` (native RS41-NFW UBX GNSS driver) | RS41-NFW Source-Available License (`LICENSE.source-available`) |
 | `horus_l2.*` (Golay FEC) | Free for non-commercial use (R. Morelos-Zaragoza) |
@@ -47,8 +48,9 @@ its definition (grep for `RS41-NFW-SA` to list them all).
 Sensor boom:
 
 - `selectSensorBoom`
-- `getSensorBoomFreq`
+- `getSensorBoomFreq`, `readSensorBoom`
 - `getFactoryTc`, `getFactoryTH`, `getFactoryRH`
+- `removeHumidityLag`, `applySolarCorrection`
 - `calibrateTempSensorBoom`
 - `calculateSensorBoomResistance`
 - `sensorBoomHandler`
@@ -63,7 +65,7 @@ Heating:
 GPS readout / intelligent GPS:
 
 - `GPSManagement`
-- `gpsHandler`
+- `gpsHandler`, `gpsCommitReadings`
 - `startGPS`, `shutdownGPS`, `restartGPS`, `initGPS`
 - `gpsQuietMode`
 
@@ -74,7 +76,8 @@ introduces is source-available. Everything else in the file (including
 The GNSS driver **`gps.h` and `gps.cpp` are source-available in their entirety** (whole
 files, not just marked functions). They are a from-scratch native u-blox UBX driver written
 for RS41-NFW - no longer TinyGPS++ - and each file carries an `[RS41-NFW-SA]` banner at the
-top.
+top. The same goes for **`atmosphere.h` and `atmosphere.cpp`**, the atmospheric physics used by
+the measurement chain.
 
 ## Third-party components
 

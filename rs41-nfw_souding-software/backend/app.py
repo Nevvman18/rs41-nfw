@@ -633,8 +633,8 @@ def apply_config(ino: str, user_cfg: dict, platform: str) -> str:
                     rf'\g<1>{vs}\2', c, flags=re.MULTILINE, count=1)
 
         elif isinstance(value, list):
-            # factory humidity matrix: float factoryMatrixU[42] = { ... };
-            if key == 'factoryMatrixU' and value:
+            # factory calibration table, e.g. float factoryMatrixU[42] = { ... };
+            if key in _CAL_TABLES and value:
                 vs = ', '.join(_fmt_num(x) for x in value)
                 c = re.sub(
                     rf'^((?:const\s+)?float\s+{re.escape(key)}\[\d*\]\s*=\s*\{{)[^}}]*(\}})',
@@ -665,7 +665,22 @@ def apply_config(ino: str, user_cfg: dict, platform: str) -> str:
     return c
 
 
+# Factory calibration tables with their exact lengths in the firmware
+_CAL_TABLES = {'factoryMatrixU': 42, 'factoryCorHp': 3, 'factoryCorHt': 12}
+
 _KEY_RE = re.compile(r'^[A-Za-z_]\w{0,63}$')
+_RPM411_SERIAL_RE = re.compile(r'[A-Z][0-9]{7}')
+
+
+def _is_number(v, lo=-1e38, hi=1e38):
+    # Also rejects NaN, infinity and anything beyond the firmware's 32-bit floats.
+    return (isinstance(v, (int, float)) and not isinstance(v, bool)
+            and abs(v) < 1e38 and lo <= v <= hi)
+
+
+def _is_cal_table(k, v):
+    return isinstance(v, list) and len(v) == _CAL_TABLES[k] and all(_is_number(x) for x in v)
+
 
 def sanitize_config(user_cfg) -> dict:
     """Clean everything coming from the browser before it ever touches the firmware
@@ -691,14 +706,13 @@ def sanitize_config(user_cfg) -> dict:
         elif isinstance(v, str):
             if len(v) > 200 or '"' in v or '\\' in v or any(ord(ch) < 32 for ch in v):
                 continue
+            if k == 'rpm411FactorModule' and v and not _RPM411_SERIAL_RE.fullmatch(v):
+                continue
             clean[k] = v
         elif isinstance(v, list):
-            # Factory humidity matrix: exactly 42 finite floats, any magnitude.
-            if k == 'factoryMatrixU':
-                if len(v) == 42 and all(
-                        isinstance(x, (int, float)) and not isinstance(x, bool)
-                        and float(x) == float(x) and float(x) not in (float('inf'), float('-inf'))
-                        for x in v):
+            # Factory calibration table: the exact number of finite floats, any magnitude.
+            if k in _CAL_TABLES:
+                if _is_cal_table(k, v):
                     clean[k] = [float(x) for x in v]
                 continue
             nums = []
@@ -1122,12 +1136,6 @@ def _cal_text(v, pattern=_CAL_TEXT_RE):
     return v if pattern.fullmatch(v) else None
 
 
-def _is_number(v, lo=-1e38, hi=1e38):
-    # Also rejects NaN, infinity and anything beyond the firmware's 32-bit floats.
-    return (isinstance(v, (int, float)) and not isinstance(v, bool)
-            and abs(v) < 1e38 and lo <= v <= hi)
-
-
 def _clean_sonde_cal(rec, serial):
     """Rebuild a calibration record from known, checked fields only. Descriptive fields
     that look wrong are dropped. A wrong coefficient rejects the whole record (None),
@@ -1137,11 +1145,12 @@ def _clean_sonde_cal(rec, serial):
     for k, v in rec['cal'].items():
         if not _CAL_KEY_RE.fullmatch(k):
             return None
-        if k == 'factoryMatrixU':
-            if not (isinstance(v, list) and len(v) == 42 and all(_is_number(x) for x in v)):
-                return None
-        elif not _is_number(v):
+        if not (_is_cal_table(k, v) if k in _CAL_TABLES else _is_number(v)):
             return None
+
+    rpm = rec.get('rpm411') if isinstance(rec.get('rpm411'), dict) else {}
+    if not (_cal_text(rpm.get('module'), _RPM411_SERIAL_RE) and _is_number(rpm.get('factor'), 0.99, 1.01)):
+        rpm = None
 
     telem = rec.get('telemetry') if isinstance(rec.get('telemetry'), dict) else {}
     snapshot = {
@@ -1154,6 +1163,7 @@ def _clean_sonde_cal(rec, serial):
     return {
         'serial':    _cal_text(rec.get('serial'), _SERIAL_RE) or serial,
         'cal':       rec['cal'],
+        'rpm411':    rpm and {'module': rpm['module'].strip(), 'factor': rpm['factor']},
         'mainboard': _cal_text(rec.get('mainboard')),
         'variant':   _cal_text(rec.get('variant')),
         'telemetry': {k: v for k, v in snapshot.items() if v is not None},
@@ -1184,7 +1194,7 @@ def api_sonde_cal(serial):
     # Import lazily so a missing optional dep never breaks the rest of the app.
     try:
         from rs41_subframe import (download_subframe_data, RS41Subframe,
-                                    extract_firmware_cal, validate_cal)
+                                    extract_firmware_cal, extract_rpm411, validate_cal)
     except Exception as e:
         logging.exception('rs41_subframe import failed')
         return jsonify(ok=False, error='Calibration module unavailable on the server.'), 500
@@ -1230,6 +1240,7 @@ def api_sonde_cal(serial):
     result = _clean_sonde_cal({
         'serial': sub.data.get('serial'),
         'cal': fw_cal,
+        'rpm411': extract_rpm411(sub.data),
         'mainboard': sub.data.get('mainboard_version'),
         'variant': sub.data.get('variant'),
         'telemetry': telem,   # a small sanity snapshot is kept from this frame

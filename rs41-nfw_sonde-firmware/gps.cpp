@@ -119,6 +119,7 @@ bool UbxGnss::dispatch() {
           time.set(p[8], p[9], p[10]);
           timeNano = rdI4(p + 16);             // sub-second fraction (ns, signed)
         }
+        if ((validFlags & 0x03) == 0x03) date.set(rdU2(p + 4), p[6], p[7]);   // validDate + validTime
 
         if (gnssFixOK && fixType >= 3) {        // 3D fix -> trust position/velocity
           location.set(rdI4(p + 28), rdI4(p + 24));   // lat, lon (1e-7 deg)
@@ -178,6 +179,7 @@ bool UbxGnss::dispatch() {
           time.set(p[16], p[17], p[18]);
           timeNano = rdI4(p + 8);               // sub-second fraction (ns, signed)
         }
+        if (p[19] & 0x04) date.set(rdU2(p + 12), p[14], p[15]);   // validUTC only: the date needs it
         return false;
       }
 
