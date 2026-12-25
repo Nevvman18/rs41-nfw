@@ -164,6 +164,7 @@ Notes:
 * `program ... verify reset exit 0x08000000` writes the `.bin`, verifies it, resets the chip so the firmware starts, then exits OpenOCD.
 * The protection-clearing steps are the one-time unlock. Once a sonde is unlocked you only need the final `program` step for future updates.
 * If OpenOCD cannot attach because the chip is running or protected, add `-c "reset_config srst_only srst_nogate"` before the action, or briefly hold the sonde in reset while it connects.
+* RS41-NFW lets the processor sleep whenever it waits. A programmer can still reach it during the first 15 minutes after power-on. If it cannot attach later, switch the sonde off and on, or connect under reset.
 
 
 ## Method B - STM32CubeProgrammer (GUI, Windows / Linux)
@@ -174,7 +175,7 @@ The friendliest GUI option, and a convenient way to change the option bytes by h
 
 * Start STM32CubeProgrammer. By default you should see the [main window](./photos/main_window.png).
 * Power the sonde on, then select **ST-LINK** as the programmer and click **Connect** ([screenshot](./photos/stlink-connection.png)).
-  * If the connection is refused because of read-out protection, set the connection **mode** to **Under reset** (top-right of the ST-LINK panel) and connect again.
+  * If the connection is refused because of read-out protection, or because RS41-NFW has been running for over 15 minutes (its processor sleeps then), set the connection **mode** to **Under reset** (top-right of the ST-LINK panel) and connect again.
 
 ### A.2 Unlock the factory protection (one time per sonde)
 

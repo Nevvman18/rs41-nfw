@@ -429,15 +429,15 @@ It means 37 F (2.8 C), 84 %RH and 1014.8 hPa at sea level; the dots stand for th
 
 The flight computer (Section 21) tracks minima/maxima and detects the flight, burst and landing phases.
 
-Flight is declared once the sonde climbs **`flightStartClimbThreshold`** metres (default 300 m) above the launch altitude for five consecutive fixes. The launch altitude is taken 15 s after the first fix (`flightBaselineSettleTime`), because the first altitudes after a cold start can be 100-200 m off. Because the trigger is relative to the launch baseline, it works at any launch elevation and for any ascent rate, including slow solar / zero-pressure balloons. (This replaces the old fixed `flightDetectionAltitude`.)
+* **Launch:** the sonde is **`flightStartClimbThreshold`** (default 300 m) above the launch site for five consecutive fixes. This works at any elevation and ascent rate, including slow solar / zero-pressure balloons. The altitude of the site is taken 15 s after the first fix (`flightBaselineSettleTime`), because the first altitudes after a cold start can be 100-200 m off, and again whenever the sonde has stayed at one altitude for 5 minutes. So you can switch it on at home and drive to the launch site. If the drive leads over a hill, or the GPS altitude is badly off, a launch may be declared too early. It is called off when the sonde then stays at one altitude, less than 800 m up, for 10 minutes.
+* **Burst:** the altitude is more than `burstDetectionThreshold` (default 800 m) below the highest point of the flight.
+* **Landing:** after the burst, the sonde has stayed at one altitude for 2 minutes, no matter how high the place is. If there is no fix on the ground, it counts as landed when it must have come down: 5 minutes after the last fix, and longer if that was high up. Both heaters then switch off.
 
-Burst is declared when the altitude drops more than `burstDetectionThreshold` (default 800 m) below the maximum recorded altitude.
-
-Landing is declared when, after the burst, the sonde is back below the height that marked the start of the flight (launch altitude + `flightStartClimbThreshold`).
+A sonde that restarts in the air, above 6000 m, continues with the flight. After a landing it is ready for the next one: a climb of 800 m starts it.
 
 ### Low-altitude fast-TX
 
-After a burst, once the sonde descends below `lowAltitudeFastTxThreshold` (default 1000 m), it switches to maximum-rate transmissions at 100 mW for `lowAltitudeFastTxDuration` (default 8 min) to capture as many low-altitude fixes as possible for recovery. It sends every enabled mode out of Horus V3, Horus V2 and APRS, on its first frequency. The threshold is a height above sea level, not above the ground, so raise it if you fly over high terrain. Set it to 0 to disable. Section 20, RSM4x4 / RSM4x5 only.
+After a burst, once the sonde descends below `lowAltitudeFastTxThreshold` (default 1000 m), it switches to maximum-rate transmissions at 100 mW for `lowAltitudeFastTxDuration` (default 8 min) to capture as many low-altitude fixes as possible for recovery. It sends every enabled mode out of Horus V3, Horus V2 and APRS, on its first frequency. The threshold is a height above sea level, not above the ground, so raise it if you fly over high terrain. The sensors, the XDATA port and the flight computing keep working meanwhile. Set it to 0 to disable. Section 20, RSM4x4 / RSM4x5 only.
 
 ### Private landing (RSM4x4 / RSM4x5, off by default)
 
@@ -462,11 +462,13 @@ The Data Recorder runs on **both** board revisions (the older RSM4x2 fits it bec
 ## Power management
 
 * **Battery protection** (Section 13): `vBatWarnValue` raises a warning; `batteryCutOffVoltage` powers the sonde off to protect the cells (important for NiMH, which can be damaged below 0.8 V/cell; set 0 for Li or maximum runtime).
-* **Radio and LED savings:** the radio sleeps between transmissions, and the LEDs turn off above `ledAutoDisableHeight`.
+* **Processor, radio and LEDs:** the processor sleeps whenever it waits, except during a transmission, which takes about 5.5 mA off its consumption. In simulated flights that is 38% of the time with the default settings and 85% with a packet every minute and `sensorBoomPowerSaving`. The radio sleeps between transmissions, and the LEDs turn off above `ledAutoDisableHeight`.
+* **Sensor boom** (`sensorBoomPowerSaving`, Section 15): the boom is read right before every transmission, and in between only when the data is older than `sensorBoomPowerSavingInterval`. If this interval is not shorter than that of the transmissions, it is one reading per packet instead of several, and the packets are just as accurate. While the humidity module is heated the boom is read at least every 30 s, because its heater is regulated by these readings.
 * **GPS savings:** see [GNSS](#gnss), mode 2.
-* **Post-landing ultra power-save** (`ultraPowerSaveAfterLanding`, RSM4x4): 20 minutes after landing the GPS, the sensors and the heaters switch off and the sonde transmits only the last position over Horus + APRS every 3 minutes, maximising battery life before recovery.
+* **After landing** the heaters of the sensor boom switch off.
+* **Post-landing ultra power-save** (`ultraPowerSaveAfterLanding`, RSM4x4): 20 minutes after landing the GPS and all the sensors switch off too, and the sonde transmits only the last position over Horus + APRS every 3 minutes, maximising battery life before recovery.
 * **Auto-reset** (`autoResetEnable`, default 7 days): periodically resets the MCU during long stationary deployments to avoid any long-uptime issues.
-* **Estimated power draw** (Firmware Builder, RSM4x4): the Power Management section shows a rough current draw at 3 V across the factory battery terminals for the current settings - the ~400-600 mA humidity-check / zero-RH calibration spike in the first minute after power-on, and the average in-flight draw built up from the base PCB (~48 mA) plus each enabled subsystem (RPM411, sensor boom, humidity and reference heating, GPS mode). The radio's ~75 mA transmit draw is listed separately, as it is only pulled during each packet. These are guide figures, not a spec.
+* **Estimated power draw** (Firmware Builder, RSM4x4): the Power Management section shows a rough current draw at 3 V across the factory battery terminals for the current settings - the ~400-600 mA humidity-check / zero-RH calibration spike in the first minute after power-on, and the average in-flight draw built up from the base PCB (~48 mA) plus each enabled subsystem (RPM411, sensor boom, humidity and reference heating, GPS mode). The radio's ~75 mA transmit draw is listed separately, as it is only pulled during each packet. These are guide figures, not a spec. They were measured before the processor started to sleep, so the real draw is a few mA lower.
 
 
 ## Final words

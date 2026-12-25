@@ -273,11 +273,10 @@ int currentGPSPowerMode = 0;  // RSM4x2/4x1 GPS power state (sent as Horus "gpsp
 unsigned long lastPowerSaveChange = 0;   // millis() of the last GPS power-mode/tier change (debounce, see gpsPowerSaveDebounce)
 bool gpsPowerModeInitialized = false;    // false until the first power-mode/tier decision has been applied
 unsigned int rttyFrameCounter = 0;
-unsigned long lowAltitudeFastTxModeBeginTime = 0;
 unsigned int gpsResetCounter = 0;
 uint16_t gpsCfgNakCount = 0;   // GPS config messages that failed to ACK (used by the data recorder + diagnostics)
 unsigned long lastDataRecorderTransmission = 0;
-unsigned long landingTimeMillis = 0;
+uint32_t landingTimeMillis = 0;   // realMillis() of the last landing, 0 = none yet
 bool cancelGpsImprovement = false;
 bool gpsJamWarning = false;
 int8_t currentRadioPwrSetting = 0;
@@ -295,12 +294,6 @@ int8_t maxInternalTemp = 0;
 int8_t minInternalTemp = 0;
 bool beganFlying = false;
 bool burstDetected = false;
-// Flight-start detection state (cumulative climb above launch baseline).
-float         flightBaseAlt = 0.0f;         // launch-baseline altitude, captured once the fix has settled
-bool          flightBaselineSet = false;
-float         flightPrevAlt = 0.0f;         // last fix altitude, to count only new fixes
-uint8_t       flightSustainedRise = 0;      // consecutive fixes >= climb threshold (noise rejection)
-unsigned long flightFixAcquiredMillis = 0;  // millis() of the first GPS fix, to time baseline settling
 bool recorderInitialized = false;  //not init by default
 bool hasLanded = false;
 bool lowAltitudeFastTxModeEnd = false;
@@ -705,7 +698,10 @@ void radioSoftReset() {
   writeRegister(0x07, 0x80);
 }
 
+bool radioTransmitting = false;          // the carrier is on, see yield()
+
 void radioEnableTx() {
+  radioTransmitting = true;
   // Modified to set the PLL and Crystal enable bits to high. Not sure if this makes much difference.
   writeRegister(0x07, 0x4B);
 }
@@ -713,10 +709,22 @@ void radioEnableTx() {
 void radioInhibitTx() {
   // Sleep mode, but with PLL idle mode enabled, in an attempt to reduce drift on key-up.
   writeRegister(0x07, 0x43);
+  radioTransmitting = false;
 }
 
 void radioDisableTx() {
   writeRegister(0x07, 0x40);
+  radioTransmitting = false;
+}
+
+// Called by every loop that waits, also by the one inside delay(). The processor sleeps until the
+// next interrupt, the millisecond tick or a received byte, instead of running in circles, which
+// saves about 5.5 mA on both boards (datasheets: 7.3 -> 1.65 mA on the L412, 12.8 -> 7.3 mA on the
+// F100). Not during a transmission: the supply would pulse with every tick and the carrier with it.
+extern "C" void yield(void) {
+  if (radioTransmitting) return;
+  __WFI();
+  __NOP(); __NOP(); __NOP();             // for the programmer, see setup() (STM32L412 errata ES0456, 2.2.12)
 }
 
 //===== Low-Level SPI Communication for Si4032
@@ -1052,7 +1060,7 @@ int buildHorusV3Packet(char* uncoded_buffer){
     // Drop the pressure field entirely when pressure is off, rather than sending a present
     // field reading 0.0 hPa (which a receiver cannot tell from a real sea-level-ish reading).
     // Only mode 0 is "off": the pressure of mode 2 is computed from the GPS altitude, so it is data too.
-    if (pressureMode == 0) {
+    if (pressureMode == 0 || !pressureStarted) {
       asnMessage.exist.pressurehPa_x10 = false;
     }
 
@@ -1280,7 +1288,7 @@ int buildHorusV3PacketDataRecorder(char* uncoded_buffer, uint8_t page){
       asnMessage.exist.humidityPercentage = false;
     }
 
-    if (pressureMode == 0) {
+    if (pressureMode == 0 || !pressureStarted) {
       asnMessage.exist.pressurehPa_x10 = false;
     }
 
@@ -1542,6 +1550,8 @@ void buttonHandler() {
 }
 
 void deviceStatusHandler() {
+  if (millis() > 900000UL) DBGMCU->CR = 0;      // see setup()
+
   // Status model is intentionally simple: only OK or ERR (no 'warn' state).
   vBatWarn = false;
   gpsFixWarn = false;
@@ -1689,6 +1699,7 @@ int8_t ackWaitFor(uint8_t ackCls, uint8_t ackId, uint16_t timeoutMs)
         idx = 0;                                    // not our ACK - keep scanning
       }
     }
+    yield();
   }
   return -1;                                        // timed out
 }
@@ -2251,6 +2262,7 @@ void ozoneHandler() {
       lineLen = 0;  // line overflow without terminator - discard
     }
   }
+  yield();
   } while (millis() - _ozStart < 1150);
 
   if (ozoneLastFrameMs > 0 && (millis() - ozoneLastFrameMs) > 3000UL) {
@@ -2353,6 +2365,7 @@ void gpsHandler() {
         else        sendUbxPoll(UbxGnss::CLS_NAV, UbxGnss::NAV_POSLLH);
         polled = true;
       }
+      yield();
     }
 
     // Per-constellation satellite counts (NAV-SAT, M10 only - u-blox 6 has no such
@@ -2370,6 +2383,7 @@ void gpsHandler() {
       unsigned long t = millis();
       while (millis() - t < 450 && !gps.navSatUpdated) {   // ~730 B multi-GNSS frame + poll latency
         while (gpsSerial.available()) { rxThisCycle++; gps.encode((uint8_t)gpsSerial.read()); }
+        yield();
       }
     }
 
@@ -2559,6 +2573,7 @@ void initGPS() {
     unsigned long t = millis();
     while (millis() - t < 300 && !gps.monGnssSeen) {
       while (gpsSerial.available()) gps.encode((uint8_t)gpsSerial.read());
+      yield();
     }
     if (gps.monGnssSeen) {
       xdataSerial.print(F("[info]: GNSS supported:"));
@@ -3563,11 +3578,8 @@ void bothLedOff() {
 #ifdef RSM4x4
 // Private landing latch: once the sonde has flown, climbed above the threshold
 // and dropped back below it, latch every mode onto its private frequency to keep
-// the landing spot off public maps. Factored out of flightComputing() so it can
-// also run inside the blocking low-altitude fast-TX loop - otherwise a fast-TX
-// window that started before landing would keep broadcasting the descent on the
-// public frequencies (the latch was never re-evaluated during that window).
-void updatePrivateLanding() {
+// the landing spot off public maps.
+static void updatePrivateLanding() {
   if (privateLandingModeEnable && !privateLandingActive && beganFlying) {
     if (gpsAlt > privateLandingAltitudeThreshold) privateLandingArmed = true;
     if (privateLandingArmed && gpsAlt < privateLandingAltitudeThreshold) {
@@ -3577,6 +3589,91 @@ void updatePrivateLanding() {
   }
 }
 #endif
+
+static void flightLog(const __FlashStringHelper* event) {
+  if (xdataPortMode != 1) return;
+  xdataSerial.print(F("[flt]: "));
+  xdataSerial.println(event);
+}
+
+// Follows the flight: launch, burst and landing. Runs in every loop, but counts every fix once.
+static void flightState() {
+  static bool     based = false;           // siteAltitude is known
+  static float    siteAltitude = 0;        // of the launch site, later of the landing site
+  static float    top = 0;                 // highest altitude of this flight
+  static float    spot = 0;                // altitude the sonde stays at
+  static uint32_t spotSince = 0;           // realMillis() since when
+  static uint32_t firstFix = 0;            // realMillis()
+  static uint8_t  high = 0;                // consecutive fixes above the launch threshold: a single wrong one does not count
+  static float    lastAltitude = 0;
+  static uint32_t lastFix = 0;             // to look at each fix once
+  const uint32_t  now    = realMillis();
+  const float     height = gpsAlt - siteAltitude;
+
+  // Lying on the ground, the sonde often has no reception. Then it counts as landed when it must
+  // have come down: at 2 m/s from where it was seen last, and 5 minutes more.
+  bool landed = gps.altitude.age() > 300000UL + (uint32_t)(500.0f * max(height, 0.0f));
+
+  if (gps.gnssFixOK && gps.fixType == 3 && gpsSats >= 4 && gps.altitude.updateTime() != lastFix) {
+    const float previous = lastAltitude;
+    lastAltitude = gpsAlt;
+    lastFix      = gps.altitude.updateTime();
+
+    // For how long it has been standing still: at the same altitude and, unless it is close to that
+    // of the launch site, without drifting. The altitude can be off by tens of metres.
+    const float room = beganFlying && !hasLanded ? 100.0f : 30.0f;
+    if (fabsf(gpsAlt - spot) > room || (gpsSpeedKph > 5.0f && height > flightStartClimbThreshold)) {
+      spot      = gpsAlt;
+      spotSince = now;
+    }
+    const uint32_t still = now - spotSince;
+
+    if (!based) {
+      // The altitude of the first fixes can be 100-200 m off, it settles within seconds
+      if (firstFix == 0) firstFix = now;
+      based        = now - firstFix >= flightBaselineSettleTime;
+      siteAltitude = gpsAlt;
+    } else if (!beganFlying || hasLanded) {
+      if (still > 300000UL) siteAltitude = gpsAlt;                      // brought to the launch site, or a better fix
+      const bool restarted = gpsAlt > 6000.0f;                          // no launch site is that high
+      const float climb = hasLanded ? burstDetectionThreshold : flightStartClimbThreshold;   // the fix can be poor after a landing
+      high = height >= climb || restarted ? high + 1 : 0;
+      if (high >= 5) {
+        high = 0;
+        if (landingTimeMillis == 0) maxAlt = max(gpsAlt, 0.0f);         // a GPS error on the ground is not the top of the flight
+        if (restarted) siteAltitude = 0;
+        top           = gpsAlt;
+        beganFlying   = true;
+        burstDetected = hasLanded = false;
+        flightLog(F("liftoff!"));
+      }
+    } else {
+      top = max(top, min(gpsAlt, previous));                            // of two fixes, in case one is wrong
+      if (!burstDetected && max(gpsAlt, previous) < top - burstDetectionThreshold) {
+        burstDetected = true;
+#ifdef RSM4x4
+        lowAltitudeFastTxModeEnd = false;                               // a second flight gets it again
+#endif
+        flightLog(F("burst!"));
+      }
+      if (burstDetected) {
+        // Falling, it comes down by much more than 100 m in two minutes. High up it is a balloon in calm air.
+        landed |= still > 120000UL && height < 0.5f * (top - siteAltitude);
+      } else if (still > 600000UL && height < burstDetectionThreshold) {
+        // Not a flight, but a hill on the way to the launch site or a GPS error
+        beganFlying = burstDetected = hasLanded = landingTimeMillis != 0;
+        siteAltitude = gpsAlt;
+      }
+    }
+  }
+
+  if (landed && burstDetected && !hasLanded) {
+    hasLanded         = true;
+    landingTimeMillis = now;
+    siteAltitude      = gpsAlt;
+    flightLog(F("landed!"));
+  }
+}
 
 void flightComputing() {
   if (!dataRecorderFlightNoiseFiltering || beganFlying) {
@@ -3612,50 +3709,7 @@ void flightComputing() {
     minInternalTemp = tempInternal;
   }
 
-  // Flight start: climbed flightStartClimbThreshold m above the launch baseline
-  // for 5 consecutive fixes. Works at any ascent rate; the streak rejects GPS spikes.
-  if (gpsSats >= 4) {
-    // Wait flightBaselineSettleTime after the first fix before latching the baseline:
-    // a cold-start GPS altitude can be 100-200 m off and only converges over a few
-    // seconds, and latching it too early caused false liftoffs on the ground.
-    if (flightFixAcquiredMillis == 0) flightFixAcquiredMillis = millis();
-
-    if (!flightBaselineSet && (millis() - flightFixAcquiredMillis) >= flightBaselineSettleTime) {
-      flightBaseAlt     = gpsAlt;
-      flightPrevAlt     = gpsAlt;
-      flightBaselineSet = true;
-    }
-
-    if (flightBaselineSet && !beganFlying && gpsAlt != flightPrevAlt) {   // only act on a fresh fix value
-      if ((gpsAlt - flightBaseAlt) >= (float)flightStartClimbThreshold) {
-        if (flightSustainedRise < 255) flightSustainedRise++;
-      } else {
-        flightSustainedRise = 0;
-      }
-      flightPrevAlt = gpsAlt;
-
-      if (flightSustainedRise >= 5) {
-        beganFlying = true;
-        maxAlt = gpsAlt;         // a GPS jump on the ground must not pass for the top of the flight
-        burstDetected = false;
-        if (xdataPortMode == 1) xdataSerial.println(F("[flt]: liftoff!"));
-      }
-    }
-  }
-
-  if (gpsAlt + burstDetectionThreshold < maxAlt && !burstDetected) {
-    burstDetected = true;
-    if (xdataPortMode == 1) xdataSerial.println(F("[flt]: burst!"));
-  }
-
-  // Landing: after burst, descended back below the climb threshold above baseline.
-  if (beganFlying && burstDetected && !hasLanded) {
-    if ((gpsAlt - flightBaseAlt) < (float)flightStartClimbThreshold) {
-      hasLanded = true;
-      landingTimeMillis = millis();
-      if (xdataPortMode == 1) xdataSerial.println(F("[flt]: landed!"));
-    }
-  }
+  flightState();
 
   if (disableGpsImprovementInFlight && beganFlying) {
     cancelGpsImprovement = true;
@@ -3663,19 +3717,6 @@ void flightComputing() {
 
 #ifdef RSM4x4
   updatePrivateLanding();
-#endif
-
-#ifdef RSM4x4
-  if (beganFlying && burstDetected) {
-    if (lowAltitudeFastTxThreshold != 0 && gpsAlt < lowAltitudeFastTxThreshold) {
-      if (!lowAltitudeFastTxModeEnd && (horusEnable || horusV3Enable || aprsEnable)) {
-        lowAltitudeFastTxModeBeginTime = millis();
-        gpsOperationMode = 1;
-        lowAltitudeFastTxMode();
-        lowAltitudeFastTxModeEnd = true;
-      }
-    }
-  }
 #endif
 
   // Ground-level pressure P0 for ozone calc: average 5 onboard readings, or fall
@@ -3753,15 +3794,28 @@ void transmitPosition(uint8_t power) {
   }
 }
 
-void lowAltitudeFastTxMode() {
-  while (millis() - lowAltitudeFastTxModeBeginTime < lowAltitudeFastTxDuration && !lowAltitudeFastTxModeEnd) {
+// Low on the way down, sends the position as often as possible for lowAltitudeFastTxDuration,
+// outside the schedule (Section 20 of CONFIG.h).
+void lowAltitudeFastTx() {
+  if (!burstDetected || lowAltitudeFastTxModeEnd || lowAltitudeFastTxThreshold == 0 || gpsAlt >= lowAltitudeFastTxThreshold) return;
+  if (!horusEnable && !horusV3Enable && !aprsEnable) return;
+
+  // The GPS runs at full power meanwhile. The first tier of the intelligent mode is the same setting.
+  const uint8_t gpsMode = gpsOperationMode;
+  gpsOperationMode = 1;
+  currentM10IntelligentMode = 1;
+
+  const uint32_t begin = realMillis();
+  while (realMillis() - begin < lowAltitudeFastTxDuration) {
     gpsDropBacklog();         // piled up during the previous transmissions
     sensorBoomHandler();
     gpsHandler();             // after the boom, so the packet carries the newest position
-    updatePrivateLanding();   // keep the private-landing latch live during this blocking window
+    flightComputing();
     pressureHandler();
     ozoneHandler();
     flightHeatingHandler();
+    deviceStatusHandler();
+    if (xdataPortMode != 3) interfaceHandler();   // at 9600 baud it would take as long as a packet
     buttonHandler();
     powerHandler();
 
@@ -3769,8 +3823,12 @@ void lowAltitudeFastTxMode() {
 
     delay(lowAltitudeFastTxInterval);
   }
+
+  gpsOperationMode = gpsMode;
+  currentGPSPowerMode = 0;    // not known any more, mode 1 has to set it again
+  lowAltitudeFastTxModeEnd = true;
 }
-#endif  // RSM4x4 (lowAltitudeFastTxMode)
+#endif  // RSM4x4 (lowAltitudeFastTx)
 
 void autoResetHandler() {
   if (autoResetEnable && millis() >= SYSTEM_RESET_PERIOD) {
@@ -4238,13 +4296,13 @@ void dataRecorderTx() {
                 // no room for it once everything else is enabled.
 void ultraPowerSaveHandler() {
   if (ultraPowerSaveAfterLanding) {
-    if (hasLanded && millis() - landingTimeMillis > 1200000) {  //20 minutes after landing
+    if (hasLanded && realMillis() - landingTimeMillis > 1200000) {  //20 minutes after landing
       gpsOperationMode = 0;
       sensorBoomEnable = false;
       ledStatusEnable = false;
       selectSensorBoom(0, 0);
-      selectReferencesHeater(0);        // nothing regulates the heaters from here on
-      extHeaterHandler(false, 0, 0);
+      HAL_RCC_MCOConfig(RCC_MCO1, RCC_MCO1SOURCE_NOCLOCK, RCC_MCODIV_1);   // the RPM411 stops without its clock
+      pressureStarted = false;                                             // no longer measured: leave it out of the frames
       for (;;) {
         transmitPosition(6);  //NOTE: power save mode changes the power to 50mW, which may not be what a powersave is meant to be. However, sonde laying on the ground has a very poor radio propagation and range, therefore a couple second long transmission won't impact it much
 
@@ -4757,6 +4815,13 @@ void flightHeatingHandler() {
   static unsigned long _lastHeat = 0;
   if (millis() - _lastHeat < 1000UL) return;
   _lastHeat = millis();
+
+  // After the flight there is nothing left to keep warm and dry, the battery has to last until the sonde is found
+  if (hasLanded) {
+    selectReferencesHeater(0);
+    extHeaterHandler(false, 0, 0);
+    return;
+  }
 
   // Heaters power optimisation (heatersPowerOptimisation) - descent-only stages.
   // Right after burst the sonde falls fast through thin air and the airflow strips heat
@@ -5407,6 +5472,13 @@ void schedulerInit() {
   }
 }
 
+// Power saving of the sensor boom: time for a reading between the transmissions? The heater of the
+// humidity module needs one every 30 s to hold its temperature.
+static bool boomReadingDue() {
+  const unsigned long age = millis() - sch_lastSensorBoom;
+  return age >= sensorBoomPowerSavingInterval || (age >= 30000UL && humidityModuleHeating && !hasLanded);
+}
+
 void schedulerLoop() {
 
   if (xdataPortMode == 1) {
@@ -5471,7 +5543,7 @@ void schedulerLoop() {
 
     if (sensorBoomEnable) {
       // Every cycle, unless boom power saving is on - then only every its interval.
-      if (!sensorBoomPowerSaving || (millis() - sch_lastSensorBoom) >= sensorBoomPowerSavingInterval) {
+      if (!sensorBoomPowerSaving || boomReadingDue()) {
         sensorBoomHandler(); sch_lastSensorBoom = millis();
       }
     }
@@ -5495,6 +5567,9 @@ void schedulerLoop() {
     xdataCmdDrain();
     deviceStatusHandler();
     flightComputing();
+    #ifdef RSM4x4
+    lowAltitudeFastTx();
+    #endif
     buttonHandler();
     powerHandler();
     initRecorderData();
@@ -5554,11 +5629,10 @@ void schedulerLoop() {
     //   power saving OFF - CPU/freshness policy: read whenever there is spare time
     //     (between transmissions, as often as possible). If the scheduler has been too
     //     busy to do that, boomStale forces a read once the data is older than 10s.
-    //   power saving ON  - energy policy: read strictly every
-    //     sensorBoomPowerSavingInterval (default 10s), independent of CPU load and TX
-    //     timing. This deliberately accepts older data to spend less on the boom.
+    //   power saving ON  - energy policy: once before every slot, in the pre-TX wait below,
+    //     and in between only when the data gets too old, see boomReadingDue().
     if (sensorBoomPowerSaving) {
-      if (boomAge >= sensorBoomPowerSavingInterval) {
+      if (!txImminent && boomReadingDue()) {
         sensorBoomHandler();
         sch_lastSensorBoom = millis();
       }
@@ -5627,6 +5701,9 @@ void schedulerLoop() {
   xdataCmdDrain();
   deviceStatusHandler();
   flightComputing();
+  #ifdef RSM4x4
+  lowAltitudeFastTx();
+  #endif
   buttonHandler();
   powerHandler();
   initRecorderData();
@@ -5690,7 +5767,7 @@ void schedulerLoop() {
             interfaceHandler(); sch_lastInterface = millis(); sch_tickTime();
           }
           buttonHandler();
-          delayMicroseconds(200);
+          yield();
         }
       }
     }
@@ -5800,6 +5877,7 @@ void schedulerLoop() {
     } while (anyDone);
   }
 
+  yield();      // with the sensors and the GPS switched off nothing above waits
 }
 
 // Answer to a command. The list of values (mode 4) stays free of any other text.
@@ -6490,6 +6568,10 @@ extern "C" void HardFault_Handler(void) {
 }
 
 void setup() {
+  // Lets the programmer connect while the processor sleeps, see yield(). This keeps some of the
+  // clocks running, so it ends after 15 minutes. Later it may have to connect under reset.
+  DBGMCU->CR = DBGMCU_CR_DBG_SLEEP;
+
   pinMode(RED_LED_PIN, OUTPUT);
   pinMode(GREEN_LED_PIN, OUTPUT);
   pinMode(PSU_SHUTDOWN_PIN, OUTPUT);
@@ -6562,10 +6644,13 @@ void setup() {
   // clock, so every wobble of it becomes pressure noise: about 1 hPa with the internal RC
   // oscillator, below 0.1 hPa with the external 24 MHz one, which is what the factory firmware
   // supplies. The RC oscillator is only for builds without the latter (clock_override.cpp).
-  if (pressureMode == 1) {
-    rpm411ExternalClock = __HAL_RCC_GET_FLAG(RCC_FLAG_HSERDY);
+  rpm411ExternalClock = __HAL_RCC_GET_FLAG(RCC_FLAG_HSERDY);
+  if (pressureMode == 1 && !foxHuntMode) {
     HAL_RCC_MCOConfig(RCC_MCO1, rpm411ExternalClock ? RCC_MCO1SOURCE_HSE : RCC_MCO1SOURCE_HSI, RCC_MCODIV_1);
   }
+#ifdef RSM4x4
+  if (rpm411ExternalClock) __HAL_RCC_HSI_DISABLE();   // was only the backup
+#endif
 
   SPI_2.begin();
   digitalWrite(CS_RADIO_SPI, HIGH);  // Deselect the SI4432 CS pin
@@ -6611,6 +6696,9 @@ void setup() {
   // is initialised, because on RSM4x2 the reference heater is switched through the Si4032.
   selectReferencesHeater(0);   //turn off reference heating
   extHeaterHandler(false, 0, 0);
+  selectSensorBoom(0, 0);      //turn off all sensor boom measurement circuits
+
+  if (foxHuntMode) foxHuntModeLoop();   // never returns, and needs neither the GPS nor the sensors
 
   // Now bring the GPS up (heaters are off). simultaneousGnssSetup: on -> acquire during the
   // rest of setup and calibration; off -> it stays on reset and is started after calibration.
@@ -6629,8 +6717,6 @@ void setup() {
     xdataSerial.println("[info]: Boom/RPM411 init...");
   }
 
-  selectSensorBoom(0, 0);  //turn off all sensor boom measurement circuits
-
   if (pressureMode == 1) initRPM411(10);
   for (uint8_t i = 0; i < 3 && !pressureStarted; i++) pressureHandler();   // the first answer may come damaged
 
@@ -6638,11 +6724,6 @@ void setup() {
 
   if (xdataPortMode == 1) {
     xdataSerial.println("[info]: HW init done");
-  }
-
-  if (foxHuntMode) {
-    shutdownGPS();
-    foxHuntModeLoop();
   }
 
   // Factory (Vaisala) mode uses absolute calibration polynomials, so the NFW

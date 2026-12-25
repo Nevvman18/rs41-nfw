@@ -548,12 +548,12 @@ unsigned long     gpsPowerSaveDebounce = 60000;  // Min interval before climbing
    ============================================================ */
 
 bool sensorBoomEnable      = true;   // Enable sensor boom measurements and diagnostics
-constexpr bool sensorBoomPowerSaving = false;  // Power saving: read the boom only every sensorBoomPowerSavingInterval.
-                                               // Recommended: set the interval below to match your transmission interval, so the
-                                               // boom is read once per frame. The data stays as fresh as the telemetry and the
-                                               // measurement circuits sit idle the rest of the time - up to ~50% less measurement
-                                               // power at a 10 s frame versus reading continuously between transmissions.
-unsigned long sensorBoomPowerSavingInterval = 10000; // Boom read interval in power-saving mode (ms), default 10000 = 10 s (match to your TX interval)
+constexpr bool sensorBoomPowerSaving = false;  // Power saving: read the boom right before every transmission, and in between only when
+                                               // the data is older than the interval below. With an interval not shorter than that of
+                                               // your transmissions this is one reading per packet: with a packet every 10 s, 6 instead
+                                               // of 36 readings per minute, and the packets are just as accurate.
+unsigned long sensorBoomPowerSavingInterval = 10000; // Longest time between readings in power-saving mode (ms), default 10 s. While the
+                                                     // humidity module is heated it is at most 30 s, its heater is regulated by them.
 
 
 /* ============================================================
@@ -799,6 +799,8 @@ constexpr char    rpm411FactorModule[] = "";   // serial number of the module th
        descent above 14 m/s - reference target lowered by 3 °C
      At slower descent rates heating is not altered at all, and normal heating
      resumes automatically as the fall slows down. Never changes anything on ascent.
+
+   Both heaters switch off when the sonde has landed (Section 21).
    ============================================================ */
 
 bool          referenceHeating                          = true;
@@ -821,6 +823,7 @@ bool          heatersPowerOptimisation                  = true; // Lower heating
    to maximise the number of position fixes available for recovery.
    The threshold is a height above sea level, not above the ground.
 
+   The sensors, the serial port and the flight computing keep working meanwhile.
    Set lowAltitudeFastTxThreshold = 0 to disable this mode.
    ============================================================ */
 
@@ -870,16 +873,24 @@ constexpr float morsePrivateFreq   = 434.6;  // Morse private frequency (MHz)
 
 /* ============================================================
    SECTION 21 - FLIGHT COMPUTING
+
+   Launch    the sonde is flightStartClimbThreshold above the launch site for 5 fixes in a row.
+             The altitude of the site is taken flightBaselineSettleTime after the first fix, and
+             again whenever the sonde has not moved up or down for 5 minutes, so it can be switched
+             on at home. If it then stays below burstDetectionThreshold for 10 minutes at one
+             altitude, it was not a launch but a hill on the way or a GPS error, and is called off.
+             A sonde that starts up above 6000 m was restarted in flight.
+   Burst     burstDetectionThreshold below the highest point.
+   Landing   at one altitude for 2 minutes after the burst, wherever that is, or no fix for so long
+             that it must be on the ground. The heaters switch off. A climb by
+             burstDetectionThreshold starts the next flight.
    ============================================================ */
 
-constexpr uint16_t flightStartClimbThreshold = 300; // Climb (m) above the launch baseline that marks the start of flight.
-                                                    // Detection is relative to a launch baseline captured after the GPS
-                                                    // altitude has settled (see flightBaselineSettleTime), so it works at
-                                                    // any launch elevation and for any ascent rate (incl. slow solar /
-                                                    // zero-pressure balloons). Replaces previous flightDetectionAltitude.
-constexpr uint16_t flightBaselineSettleTime = 15000; // Time (ms) to wait after the first GPS fix before latching the launch
-                                                     // baseline, so a cold-start altitude (often 100-200 m off) can converge.
-constexpr uint16_t burstDetectionThreshold = 800; // Altitude drop below maxAlt confirming burst (m)
+constexpr uint16_t flightStartClimbThreshold = 300; // Climb (m) above the launch site that marks the start of the flight. Works at any
+                                                    // elevation and ascent rate, also for slow solar / zero-pressure balloons.
+constexpr uint16_t flightBaselineSettleTime = 15000; // Time (ms) from the first GPS fix to taking the altitude of the launch site,
+                                                     // because the first altitudes after a cold start can be 100-200 m off.
+constexpr uint16_t burstDetectionThreshold = 800; // Fall (m) below the highest point that confirms the burst
 
 
 /* ============================================================

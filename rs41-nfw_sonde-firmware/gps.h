@@ -44,6 +44,7 @@ public:
   bool     isValid()   const { return valid; }
   bool     isUpdated() const { return updated; }
   uint32_t age()       const { return valid ? millis() - lastCommitTime : (uint32_t)ULONG_MAX; }
+  uint32_t updateTime() const { return lastCommitTime; }   // millis() of the last update, differs for every one
 protected:
   bool     valid = false, updated = false;
   uint32_t lastCommitTime = 0;

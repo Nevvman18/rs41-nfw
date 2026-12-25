@@ -51,7 +51,8 @@ extern "C" void SystemClock_Config(void)
   //   VCO    =  8 × 20 = 160 MHz (spec: 64-344 MHz) ✓
   //   SYSCLK = 160 / 2 =  80 MHz                    ✓
   // The RPM411 pressure module gets the HSE clock too, on PA8 (MCO1, see setup()).
-  // HSI is only its backup. On L412 it is off after reset, so it is enabled here.
+  // HSI is only its backup. On L412 it is off after reset, so it is enabled here;
+  // setup() switches it off again when it is not needed.
   RCC_OscInitStruct.OscillatorType      = RCC_OSCILLATORTYPE_HSE | RCC_OSCILLATORTYPE_HSI;
   RCC_OscInitStruct.HSEState            = RCC_HSE_ON;
   RCC_OscInitStruct.HSIState            = RCC_HSI_ON;
