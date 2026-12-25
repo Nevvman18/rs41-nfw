@@ -195,8 +195,10 @@ constexpr char aprsSymTable      = '/';      // Symbol table: '/' = primary (bal
          H = humidity (%RH)                P = pressure (0.1 hPa, so 10132 = 1013.2 hPa)
          J = GNSS interference warning (0/1)
          R = board: 4 = RSM4x4/4x5, 2 = RSM4x2/4x1
-   2 - Weather station format (APRS WX report): temperature, humidity and, with
-       pressureMode 1, pressure; the battery voltage follows as text */
+   2 - Weather report (APRS WX format): temperature, humidity and pressure; the battery
+       voltage follows as text. A value that cannot be measured is left out. The pressure is
+       the one at the sonde. A weather station (Section 10b) always uses this format, there
+       with the pressure reduced to sea level. */
 constexpr int8_t aprsOperationMode = 1;
 constexpr int8_t aprsRadioPower    = 7;   // TX power (see Pip section for key)
 
@@ -251,7 +253,7 @@ constexpr uint8_t morseBeaconRepeat = 1;    // Times the text is repeated per TX
 
 constexpr bool foxHuntMode                       = false; // Enable fox-hunt mode
 constexpr bool foxHuntFmMelody                   = true;  // Transmit FM melody
-constexpr bool foxHuntCwTone                     = false; // Transmit a 10 s CW tone instead of melody
+constexpr bool foxHuntCwTone                     = false; // Transmit a 10 s CW tone, after the melody if that is on too
 constexpr bool foxHuntMorseMarker                = true;  // Transmit Morse marker after melody (CW)
 String foxMorseMsg                     = "N0CALL N0CALL FOX";
 constexpr bool foxHuntLowVoltageAdditionalMarker = true;  // Send extra marker when battery is low
@@ -259,6 +261,49 @@ String foxMorseMsgVbat                 = "N0CALL N0CALL FOX 11.123456 12.456789"
 constexpr float    foxHuntFrequency         = 434.5; // TX frequency (MHz)
 constexpr uint16_t foxHuntTransmissionDelay = 0;     // Delay between TX cycles (ms)
 constexpr int8_t   foxHuntRadioPower        = 7;     // TX power (see Pip section for key)
+
+
+/* ============================================================
+   SECTION 10b - WEATHER STATION MODE
+   Separate from HAB operation, for a sonde that stays in one place. It measures the
+   weather and sends an APRS weather report every stationReportInterval. The other radio
+   modes and everything that belongs to a flight stay off. With aprsEnable = false the
+   radio stays silent and the values are available on the cable only (Section 12).
+
+   Position:  With the GNSS receiver on (gpsOperationMode 1 or 2) the station averages its
+              altitude for two minutes and then switches the receiver off until the next
+              start. With gpsOperationMode 0 it uses gpsLat, gpsLong and gpsAlt. Nothing is
+              transmitted before the position is known.
+   Values:    Averages of the last minute before the report. With the cable port on
+              (xdataPortMode 1 or 4) the station measures all the time, otherwise only for
+              two minutes before each report, which saves the battery.
+   Pressure:  Only from an RPM411 (pressureMode 1), reduced to sea level (altimeter setting,
+              QNH), as weather networks expect it. 8 m of altitude error make 1 hPa, so for
+              an exact pressure use gpsOperationMode 0 and take the altitude from a map.
+   Humidity:  A sensor left outside collects water and dirt. The station cleans it like the
+              start-up check does, 30 s at 138 °C: every stationReconditioningHours, and
+              earlier if it stays wet (30 minutes above 102 %RH or 3 hours above 97 %RH;
+              if that does not help, again after 2, 4 and then every 8 hours). The heat disturbs the
+              readings, so the temperature is left out for the next 3 minutes and the
+              humidity for 5.
+   Calibration: use the factory one (Section 15b). With the NFW calibration switch
+              autoTemperatureCalibration off and enter mainTemperatureCorrectionC by hand
+              (Section 16). The automatic one takes the air at power-on for
+              environmentStartupAirTemperature, and a station restarts by itself after a
+              power cut.
+
+   Set your callsign and frequency in Section 7. The usual SSID of a weather station is 13.
+
+   LED, a short flash every 5 seconds:
+     Green  - OK
+     Orange - the position is not known yet
+     Red    - a fault: sensor boom, RPM411, start-up check or low battery
+   ============================================================ */
+
+constexpr bool     weatherStationMode         = false; // Enable weather station mode
+constexpr uint16_t stationReportInterval      = 600;   // Time between reports (s), at least 60. More often than every 5 minutes only loads the channel
+constexpr uint16_t stationReportSpread        = 30;    // Each interval is changed by a random time of up to this many seconds (+ or -), so that two stations do not keep colliding
+constexpr uint16_t stationReconditioningHours = 24;    // Longest time between two cleanings of the humidity sensor (h); 0 = never clean it
 
 
 /* ============================================================
@@ -291,11 +336,17 @@ constexpr int16_t ledAutoDisableHeight = 1000; // Altitude (m) above which LEDs 
    Mode 1 - combined log + telemetry (recommended): human-readable [info]/[warn]/[err] lines
             AND periodic compact $NFW telemetry frames readable by Ground Control Software at nfw.flada.ovh
    Mode 3 - OIF411 ozone sonde (9600 bps) - see Section 12b for OIF411 settings
+   Mode 4 - simple list of values (115200 bps) for data loggers and your own projects: one line
+            about every xdataListInterval in a weather station, every few seconds in flight
+              Tair=20.1C; Trh=25.2C; RH=45.3%; Prpm=1003.25hPa; ... Ubat=3.02V; ... state=ok
+            A value that is not available is left out. All the names are explained in the
+            Operation Manual.
    (Mode 2, the old raw-NMEA GPS bridge, was removed in v68: the GPS now runs
     the binary UBX protocol, so there is no NMEA stream to echo.)
    ============================================================ */
 
 constexpr uint8_t  xdataPortMode     = 1;    // XDATA port mode (see above)
+constexpr uint16_t xdataListInterval = 1000; // Mode 4: time between two lines (ms), at least 100. A measurement takes 0.4 s, with an RPM411 0.6 s
 
 
 /* ============================================================
@@ -514,7 +565,7 @@ unsigned long sensorBoomPowerSavingInterval = 10000; // Boom read interval in po
 
      1 - NFW calibration. The in-house calibration and compensation algorithms
          (computed from reference-resistor ratio + PT1000 curve, capacitance + zero-humidity
-         range and passed through extensive correction scripts). RSM4x4 / RSM4x5 only.
+         range and passed through extensive correction scripts).
 
      2 - Factory (Vaisala) calibration (default). Uses the sonde's original
          factory coefficients, reproducing the Vaisala / rs1729 conversion for
@@ -522,19 +573,13 @@ unsigned long sensorBoomPowerSavingInterval = 10000; // Boom read interval in po
          Software fetches them per serial number from SondeHub and pastes them
          in below.
 
-   BOARD SUPPORT:
-     - RSM4x4 / RSM4x5 (newer boards): both modes are available; this setting
-       chooses between them (default 2 = factory / Vaisala).
-     - RSM4x2 / RSM4x1 (older boards): factory (Vaisala) calibration ONLY. The NFW
-       calibration path is no longer built for the F100; the factory chain now fits
-       because its maths is single-precision (no double-precision libm), so this
-       setting is effectively fixed at 2 there.
+   Both modes work on all boards.
 
    NOTE: Leave the coefficients at 0 when unused - the Sounding Software fills them
    when you load a serial number.
    ============================================================ */
 #if defined(RSM4x4) || defined(RSM4x2)
-uint8_t sensorCalibrationMode = 2;   // 1 = NFW, 2 = factory (Vaisala). RSM4x4/4x5: selectable. RSM4x2/4x1: factory only.
+constexpr uint8_t sensorCalibrationMode = 2;   // 1 = NFW, 2 = factory (Vaisala)
 
 // --- Factory calibration coefficients (filled per-serial from SondeHub) ---
 // Reference resistors (Ohm) / capacitors (pF):
@@ -584,7 +629,7 @@ const float factoryCorHt[12] = {-0.02246, 0.448416, -0.6039, 0.427445, -14.5324,
        115 °C within one minute of heating, flags an error. */
 bool factoryTemperatureCheck = true;
 bool factoryHumidityCheck    = true;
-#endif  // RSM4x4 factory-calibration block (Section 15b)
+#endif  // factory-calibration block (Section 15b)
 
 /* --- Solar radiation correction (both calibration modes) ---
    Sunlight warms the temperature sensor above the air temperature: by about 0.1 °C near
@@ -985,16 +1030,7 @@ float extHeaterDerivativeK   = 0.49;  // Derivative gain
    In factory mode the NFW startup calibrations (temperature offset / zero-humidity)
    are skipped, because the factory polynomials are absolute - applying an NFW
    offset on top of them would corrupt the readings.*/
-#if defined(RSM4x4)
-// RSM4x4 / RSM4x5: the mode is user-selectable (1 = NFW, 2 = factory).
 #define FACTORY_CAL_ACTIVE (sensorCalibrationMode == 2)
-#elif defined(RSM4x2)
-// RSM4x2 / RSM4x1: factory (Vaisala) calibration only - the NFW calibration chain is
-// no longer built here, so the factory path is always active.
-#define FACTORY_CAL_ACTIVE (1)
-#else
-#define FACTORY_CAL_ACTIVE (0)
-#endif
 
 
 #endif  // NFW_CONFIG_H

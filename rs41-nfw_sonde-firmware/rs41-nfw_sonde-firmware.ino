@@ -2,7 +2,7 @@
 RS41-NFW - versatile, feature-rich and user-friendly custom firmware for ALL revisions of Vaisala RS41 radiosondes
 Authors: Franek Łada (nevvman, SP5FRA)
 
-Version 71 (public, stable)
+The version number is in NFW_VERSION, a few lines below.
 
 All code and dependencies used or modified here that don't origin from me are described in code comments and repo details.
 https://github.com/Nevvman18/rs41-nfw
@@ -95,11 +95,16 @@ NfwTxScratch g_txScratch;
  */
 #include "CONFIG.h"
 
+static_assert(!(weatherStationMode && foxHuntMode), "Choose one: weatherStationMode or foxHuntMode");
+static_assert(stationReportInterval >= 60 && stationReportSpread <= stationReportInterval / 2, "stationReportInterval is at least 60 s, stationReportSpread at most half of it");
+static_assert(!weatherStationMode || xdataPortMode != 3, "A weather station does not read an ozone sonde: xdataPortMode 0, 1 or 4");
+static_assert(xdataListInterval >= 100, "xdataListInterval is at least 100 ms");
+
 // Number to text, rounded to the given number of decimals (at most 6). String(float) and
 // dtostrf() do the same with the double-precision library, which takes 2 KB of flash on the F100.
 // buf: at least 20 characters. Returns buf.
 static char* floatToText(char* buf, float v, uint8_t decimals) {
-  const char* sign = v < 0 ? "-" : "";
+  const bool negative = v < 0;
   v = fabsf(v);
   if (!(v < 4.29e9f)) v = 0;                                      // not a number, or too big for the integer
   uint32_t scale = 1;
@@ -107,6 +112,7 @@ static char* floatToText(char* buf, float v, uint8_t decimals) {
   uint32_t whole = (uint32_t)v;
   uint32_t rest  = (uint32_t)((v - (float)whole) * scale + 0.5f);   // the subtraction is exact
   if (rest >= scale) { rest -= scale; whole++; }
+  const char* sign = negative && (whole || rest) ? "-" : "";      // no "-0.0"
   if (decimals) sprintf(buf, "%s%lu.%0*lu", sign, (unsigned long)whole, (int)decimals, (unsigned long)rest);
   else          sprintf(buf, "%s%lu", sign, (unsigned long)whole);
   return buf;
@@ -342,6 +348,17 @@ bool calibrationError = false;
 int extHeaterPwmStatus = 0;
 int referenceHeaterStatus = 0;
 
+// Weather station mode: averages of the last minute before a report, NAN without any sample
+struct StationMean {
+  float    sum = 0;
+  uint16_t n   = 0;
+  void  add(float v) { sum += v; n++; }
+  float get() const  { return n ? sum / n : NAN; }
+};
+struct { StationMean temperature, humidity, rawHumidity, pressure; } stationMinute;
+bool     stationCooling  = false;      // the humidity sensor was cleaned by heating and has not settled yet
+uint32_t stationHeatedAt = 0;          // realMillis() of the last heating
+uint32_t stationCleanedAt = 0;         // realMillis() of the last complete cleaning
 
 // APRS - misc.
 bool aprsTone = 0;
@@ -349,6 +366,7 @@ char statusMessage[320];  // Status message
 char aprsLocationMsg[40];
 char* const aprsOthersMsg = g_txScratch.aprsOthers;   // shares g_txScratch (not live during Horus TX)
 char* const aprsWxMsg     = g_txScratch.aprsWx;
+constexpr int8_t aprsFormat = weatherStationMode ? 2 : aprsOperationMode;   // 1 = HAB, 2 = weather report
 char aprsBitStuffingCounter = 0;  // Bit stuffing counter
 unsigned short aprsCrc = 0xffff;  // CRC for error checking
 unsigned int aprsPacketNum = 0;
@@ -1447,6 +1465,7 @@ void hardwarePowerShutdown() {
 }
 
 void buttonHandlerSimplified() {  //no special effects compared to normal button handler
+  if (weatherStationMode) IWDG->KR = 0xAAAA;   // all procedures that take long look at the button here: feed the watchdog, see weatherStationLoop()
   if (analogRead(VBTN_PIN) + 50 > analogRead(VBAT_PIN) && analogRead(VBAT_PIN) > 80) {
     if (buttonMode > 0) {
       hardwarePowerShutdown();
@@ -1542,12 +1561,10 @@ void deviceStatusHandler() {
     } else {
       gpsFixWarn = true;
 
-      setStage("50");
+      if (!weatherStationMode) setStage("50");
     }
-  } else {
-    if (xdataPortMode == 1 || xdataPortMode == 3) {
-      setStage("59");
-    }
+  } else if (!weatherStationMode) {
+    setStage("59");
   }
 
   // OIF411 error: only internal diagnostics faults (0x0004, 0x0400) light the red LED.
@@ -2879,25 +2896,27 @@ float lastRefFreq1100 = 0;
 // why this recovers Rc = R exactly. measFromFreq() centralises that conversion.
 static inline float measFromFreq(float fr) { return (fr > 0.0f) ? (1.0f / fr) : 0.0f; }
 
+// Resistance [Ohm] of a temperature sensor, from its frequency and those of the reference resistors.
+// Needs no calibration.
 // [RS41-NFW-SA] Source-Available Module - NOT under GPL-3.0. See LICENSING.md and LICENSE.source-available.
-float getFactoryTc(float fr, float fr1, float fr2) {   // main PT temperature
-  if (fr <= 0.0f || fr1 <= 0.0f || fr2 <= 0.0f) return -273.15f;
+float getBoomResistance(float fr, float fr1, float fr2) {
   float f  = measFromFreq(fr), f1 = measFromFreq(fr1), f2 = measFromFreq(fr2);
   float g  = (f2 - f1) / (factoryRefResistorHigh - factoryRefResistorLow);
   float Rb = (f1 * factoryRefResistorHigh - f2 * factoryRefResistorLow) / (f2 - f1);
-  float Rc = f / g - Rb;
-  float R  = Rc * factoryCalT;
+  return f / g - Rb;
+}
+
+// [RS41-NFW-SA] Source-Available Module - NOT under GPL-3.0. See LICENSING.md and LICENSE.source-available.
+float getFactoryTc(float fr, float fr1, float fr2) {   // main PT temperature
+  if (fr <= 0.0f || fr1 <= 0.0f || fr2 <= 0.0f) return -273.15f;
+  float R = getBoomResistance(fr, fr1, fr2) * factoryCalT;
   return (factoryTaylorT0 + factoryTaylorT1 * R + factoryTaylorT2 * R * R + factoryPolyT0) * (1.0f + factoryPolyT1);
 }
 
 // [RS41-NFW-SA] Source-Available Module - NOT under GPL-3.0. See LICENSING.md and LICENSE.source-available.
 float getFactoryTH(float fr, float fr1, float fr2) {   // heater / RH-sensor temperature
   if (fr <= 0.0f || fr1 <= 0.0f || fr2 <= 0.0f) return -273.15f;
-  float f  = measFromFreq(fr), f1 = measFromFreq(fr1), f2 = measFromFreq(fr2);
-  float g  = (f2 - f1) / (factoryRefResistorHigh - factoryRefResistorLow);
-  float Rb = (f1 * factoryRefResistorHigh - f2 * factoryRefResistorLow) / (f2 - f1);
-  float Rc = f / g - Rb;
-  float R  = Rc * factoryCalTU;
+  float R = getBoomResistance(fr, fr1, fr2) * factoryCalTU;
   return (factoryTaylorTU0 + factoryTaylorTU1 * R + factoryTaylorTU2 * R * R + factoryPolyTrh0) * (1.0f + factoryPolyTrh1);
 }
 
@@ -2988,6 +3007,7 @@ float removeHumidityLag(float rh, float Tsensor) {
 #endif
 
 bool sondeInFlight() {
+  if (weatherStationMode) return false;
   return (beganFlying && !hasLanded) || fabsf(vVCalc) > 2.0f;   // the speed covers a reset in mid-air
 }
 
@@ -3108,9 +3128,8 @@ void sensorBoomHandler() {
         humidityValue = constrain(humidityValue, 0.0f, 100.0f);
       }
     }
-#if defined(RSM4x4)
     else {
-    // ===== NFW calibration path (mode 1) - RSM4x4 / RSM4x5 only (RSM4x2 is factory-only) =====
+    // ===== NFW calibration path (mode 1) =====
     // Get main temperature frequency
     mainTemperatureFrequency = readSensorBoom(4);
     mainTemperatureResistance = calculateSensorBoomResistance(mainTemperatureFrequency, tempSensorBoomCalibrationFactor);
@@ -3174,7 +3193,6 @@ void sensorBoomHandler() {
     humidityRawValue = humidityValue;   // no lag correction here, and without the limits a hot sensor gives millions
   }
     } // end NFW calibration path
-#endif  // RSM4x4 NFW else-branch
 #endif  // RSM4x4 || RSM4x2 calibration branch
 
     if (humidityModuleEnable && !humidityCapacitanceValid()) sensorBoomHumidityModuleError = true;
@@ -3475,69 +3493,50 @@ void aprsHabFormat(char* aprsMessage) {
            gpsAltFeet, aprsPacketNum, gpsSats, static_cast<int>(readBatteryVoltage() * 1000), static_cast<int>(vVCalc * 100), readAvgIntTemp(), (int)roundToInt(mainTemperatureValue), (int)roundToInt(humidityValue), (int)roundToInt(pressureValue * 10), gpsJamWarning, aprsBoardRev, aprsComment.c_str());
 }
 
+// A weather station knows its place once the GNSS receiver has been switched off, or from CONFIG.h.
+// Without radio it does not need to.
+static bool stationPositionKnown() {
+  return gpsOperationMode == 0 && (gpsLat != 0 || gpsLong != 0 || !aprsEnable);
+}
+
+// Which measurements can be trusted at the moment. A weather station leaves out the air temperature
+// for 3 minutes and the humidity for 5 minutes after it has heated the humidity sensor to clean it.
+static bool boomSettled(uint16_t seconds) {
+  return !weatherStationMode || !stationCooling || realMillis() - stationHeatedAt > seconds * 1000UL;
+}
+bool airTemperatureValid() {
+  return sensorBoomEnable && !sensorBoomMainTempError && boomSettled(180);
+}
+bool humidityValid() {
+  return sensorBoomEnable && humidityModuleEnable && !sensorBoomFault && boomSettled(300);
+}
+bool pressureMeasured() {
+  return pressureMode == 1 && pressureStarted && !rpm411Error;
+}
+
+// APRS weather report: "!ddmm.ssN/dddmm.ssE_.../...g...t034h95b10132 U=3012mV comment". Wind, gust
+// and temperature have to be there, dots mean "not known"; humidity and pressure can be left out.
 void aprsWxFormat(float latitude, float longitude, char* aprsMessage) {
-  // Latitude buffer (8 characters: DDMM.ssN/S, more if a value is out of range)
-  char latBuffer[16];
-  // Longitude buffer (9 characters: DDDMM.ssE/W, more if a value is out of range)
-  char lonBuffer[16];
-
-  // Convert Latitude to DMH format using convert_degrees_to_dmh
-  int16_t latDegrees;
-  uint8_t latMinutes, latHMinutes;
-  convert_degrees_to_dmh((long)(latitude * 1000000), &latDegrees, &latMinutes, &latHMinutes);
-
-  // Determine Hemisphere for Latitude
-  char latHemisphere = (latitude >= 0) ? 'N' : 'S';
-
-  // Format Latitude: ddmm.ssN or ddmm.ssS
-  sprintf(latBuffer, "%02d%02d.%02d%c", abs(latDegrees), latMinutes, latHMinutes, latHemisphere);
-
-  // Convert Longitude to DMH format using convert_degrees_to_dmh
-  int16_t lonDegrees;
-  uint8_t lonMinutes, lonHMinutes;
-  convert_degrees_to_dmh((long)(longitude * 1000000), &lonDegrees, &lonMinutes, &lonHMinutes);
-
-  // Determine Hemisphere for Longitude
-  char lonHemisphere = (longitude >= 0) ? 'E' : 'W';
-
-  // Format Longitude: dddmm.ssE or dddmm.ssW
-  sprintf(lonBuffer, "%03d%02d.%02d%c", abs(lonDegrees), lonMinutes, lonHMinutes, lonHemisphere);
-
-  // Convert Celsius to Fahrenheit
-  int wxTemperatureF = roundToInt(mainTemperatureValue * 1.8f + 32.0f);
-
-  // Additional WX tags (assuming these functions are defined and return valid data)
-  int wxHumidity = constrain(roundToInt(humidityValue), 1, 100);
-  if (wxHumidity == 100) wxHumidity = 0;   // APRS: two digits, "00" means 100 %
-
-  
-  int wxPressure = roundToInt(pressureValue * 10);  // Barometric pressure (hPa * 10)
-
-
-  if(pressureMode == 1) {
-    snprintf(aprsMessage, 320,
-           "!%s/%s_.../...g...t%03dh%02db%05d U=%dmV %s",   
-           latBuffer,                                      // Formatted Latitude buffer
-           lonBuffer,                                      // Formatted Longitude buffer
-           wxTemperatureF,                                 // Temperature in Fahrenheit
-           wxHumidity,                                     // Humidity
-           wxPressure,                                     // Pressure
-           static_cast<int>(readBatteryVoltage() * 1000),  // Battery voltage (mV)
-           aprsComment.c_str()                             // APRS comment
-    );    
-  }
-  else {
-    snprintf(aprsMessage, 320,
-           "!%s/%s_.../...g...t%03dh%02d U=%dmV %s",
-           latBuffer,                                      // Formatted Latitude buffer
-           lonBuffer,                                      // Formatted Longitude buffer
-           wxTemperatureF,                                 // Temperature in Fahrenheit
-           wxHumidity,                                     // Humidity
-           static_cast<int>(readBatteryVoltage() * 1000),  // Battery voltage (mV)
-           aprsComment.c_str()                             // APRS comment
-  );
+  float temperature, humidity, pressure;   // NAN = not known
+  if (weatherStationMode) {                // averages, pressure at sea level
+    temperature = stationMinute.temperature.get();
+    humidity    = stationMinute.humidity.get();
+    pressure    = altimeterSetting(stationMinute.pressure.get(), gpsAlt);
+  } else {
+    temperature = airTemperatureValid() ? mainTemperatureValue : NAN;
+    humidity    = humidityValid() ? humidityValue : NAN;
+    pressure    = pressureMode != 0 && pressureStarted ? pressureValue : NAN;
   }
 
+  aprsLocationFormat(latitude, longitude, aprsMessage);
+  aprsMessage[9] = '/';                    // the weather station symbol is in the primary table
+  char* p = aprsMessage + strlen(aprsMessage);
+  p += sprintf(p, "_.../...g...");
+  if (temperature > -73.0f && temperature < 100.0f) p += sprintf(p, "t%03d", (int)roundToInt(temperature * 1.8f + 32.0f));   // F, three characters
+  else                                              p += sprintf(p, "t...");
+  if (humidity >= 0.0f) p += sprintf(p, "h%02d", (int)constrain(roundToInt(humidity), 1, 100) % 100);                       // "00" means 100 %
+  if (pressure > 0.0f)  p += sprintf(p, "b%05d", (int)roundToInt(pressure * 10.0f));                                         // 0.1 hPa
+  snprintf(p, sizeof(g_txScratch.aprsWx) - (p - aprsMessage), " U=%dmV %s", static_cast<int>(readBatteryVoltage() * 1000), aprsComment.c_str());
 }
 
 
@@ -3736,7 +3735,7 @@ void transmitPosition(uint8_t power) {
     setRadioModulation(2);
     setRadioFrequency((privateLandingActive ? aprsPrivateFreq : aprsFreqTable[0]) - 0.002f);  //its lower due to the deviation in FSK adding 0.002MHz when the signal is in total 10kHz wide
 
-    if (aprsOperationMode == 2) {
+    if (aprsFormat == 2) {
       aprsWxFormat(gpsLat, gpsLong, aprsWxMsg);
     } else {
       aprsLocationFormat(gpsLat, gpsLong, aprsLocationMsg);
@@ -3749,7 +3748,7 @@ void transmitPosition(uint8_t power) {
     for (int i = 0; i < 128; i++) {
       aprsSendMark();
     }
-    sendAprsPacket(aprsOperationMode);
+    sendAprsPacket(aprsFormat);
     radioDisableTx();
   }
 }
@@ -4114,7 +4113,7 @@ void aprsTx() {
           xdataSerial.println("[info]: Transmitting APRS");
         }
 
-        if (aprsOperationMode == 2) {
+        if (aprsFormat == 2) {
           aprsWxFormat(gpsLat, gpsLong, aprsWxMsg);
         } else {
           aprsLocationFormat(gpsLat, gpsLong, aprsLocationMsg);
@@ -4127,7 +4126,7 @@ void aprsTx() {
         for (int i = 0; i < 128; i++) {
           aprsSendMark();
         }
-        sendAprsPacket(aprsOperationMode);
+        sendAprsPacket(aprsFormat);
         radioDisableTx();
 
         // Calibration tones only on the first frequency
@@ -4651,7 +4650,8 @@ void temperatureCheck() {
 // exceeds 115 °C within the minute (heater/boom problem) or if the dry reading is high.
 // The reading is taken at the sensor's own temperature: there, room air is at most 1 %RH.
 // Converted to the air temperature it would be the room humidity again, not a dry one.
-// May be re-run from Ground Control.
+// May be re-run from Ground Control. A weather station cleans its sensor with it. In frost and wind
+// it may stay below 115 °C, which is no fault there as long as the heater warms the sensor by 50 °C.
 void humidityCheck() {
   if (xdataPortMode == 1) {
     xdataSerial.println("[info]: Factory humidity CHECK (reconditioning)...");
@@ -4706,6 +4706,7 @@ void humidityCheck() {
   // Must have exceeded 115 °C, otherwise the heater/boom is faulty.
   if (!reached115) {
     extHeaterHandler(false, 0, 0);
+    if (weatherStationMode && extHeaterTemperatureValue > mainTemperatureValue + 50.0f) return;
     humidityCheckError = true; calibrationError = true;  // light the red fault LED
     if (xdataPortMode == 1) {
       xdataSerial.println("[err]: humidity CHECK FAILED - sensor did not exceed 115C in 60 s");
@@ -4739,6 +4740,7 @@ void humidityCheck() {
     }
   } else {
     humidityCheckError = false;
+    calibrationError = temperatureCheckError;   // a repeated check clears the fault of the previous one
     if (xdataPortMode == 1) {
       xdataSerial.println("[info]: humidity CHECK passed");
     }
@@ -4992,6 +4994,155 @@ void foxHuntModeLoop() {
     foxHuntMiscHandler();
     delay(foxHuntTransmissionDelay);
     foxHuntMiscHandler();
+  }
+}
+
+// ---- Weather station mode (Section 10b of CONFIG.h) ----
+
+// The watchdog restarts a station that hangs: it has to work for months with nobody around. Once
+// started, it runs until the next reset and has to be fed at least every 17 s, however fast its
+// oscillator (30-60 kHz) happens to be.
+static void startWatchdog() {
+  IWDG->KR  = 0xCCCC;        // start, this also turns its oscillator on
+  IWDG->KR  = 0x5555;        // unlock
+  IWDG->PR  = 6;             // clock / 256
+  IWDG->RLR = 0xFFF;         // the longest period
+  for (uint8_t i = 0; IWDG->SR && i < 10; i++) delay(1);
+  IWDG->KR  = 0xAAAA;        // feed
+}
+
+// Averages the altitude over two minutes of good fixes and switches the receiver off, the station
+// does not move. Only the altitude: its error shows in the pressure, 1 hPa per 8 m, while an APRS
+// position is not finer than 18 m anyway.
+static void stationPosition() {
+  static float    altitude = 0;
+  static uint16_t fixes = 0;
+  static uint32_t since = 0;
+
+  if (gpsOperationMode == 0) return;
+  gpsHandler();
+  if (!gpsAltFresh || !gps.gnssFixOK || gps.fixType != 3 || gpsSats < 5) return;
+  if (fixes == 0) since = realMillis();
+  altitude += (gpsAlt - altitude) / ++fixes;
+  if (realMillis() - since < 120000UL) return;
+
+  gpsAlt = altitude;
+  gpsOperationMode = 0;
+  shutdownGPS();
+}
+
+// Heats the humidity sensor to clean it, if it is time to. Called right after a report, so that
+// the boom has the whole interval to cool down.
+static void stationCleaning() {
+  static uint16_t wet = 0;     // minutes above 97 %RH, those above 102 %RH count six times
+  static uint8_t  pause = 1;   // least time to the next attempt to dry the sensor, h
+
+  const float   rh      = stationMinute.rawHumidity.get();
+  const uint8_t minutes = min(stationReportInterval / 60, 60);
+  if (rh > 97.0f) {
+    wet = min(wet + (rh > 102.0f ? 6 * minutes : minutes), 1000);
+  } else if (rh < 95.0f) {
+    wet = 0;
+    pause = 1;
+  }
+
+  if (stationReconditioningHours == 0 || !sensorBoomEnable || !humidityModuleEnable || sensorBoomFault || vBatWarn) return;
+  const uint32_t hours  = (realMillis() - stationCleanedAt) / 3600000UL;
+  const bool     soaked = wet >= 180 && hours >= pause;
+  if (!soaked && hours < stationReconditioningHours) return;
+
+  if (soaked && pause < 8) pause *= 2;
+  wet = 0;
+  if (FACTORY_CAL_ACTIVE) {
+    humidityCheck();
+  } else {
+    const bool before = calibrationError;   // if it fails, the previous zero stays good
+    zeroHumidityCheck();
+    calibrationError = before;
+    maxHumidityCapacitance = zeroHumidityCapacitance + humidityCapacitanceRangeDelta;
+  }
+  stationCleanedAt = realMillis();
+}
+
+// Never returns.
+void weatherStationLoop() {
+  const bool     onCable  = xdataPortMode == 1 || xdataPortMode == 4;      // somebody may be reading: measure all the time
+  const uint16_t interval = xdataPortMode == 4 ? xdataListInterval : 3000; // time between two lines or frames, ms
+  const uint8_t  passes   = (interval + 999) / 1000;                       // measurements in that time, at least one per second
+  uint32_t random = HAL_GetUIDw0() ^ HAL_GetUIDw1() ^ HAL_GetUIDw2();      // different in every sonde
+  uint32_t due = realMillis() + 60000UL;                                   // time of the next report
+  uint32_t lastFlash = 0;
+  uint8_t  passNum = passes;                                               // the first line at once
+  bool     first = true;
+
+  stationCleanedAt = realMillis();           // the start-up check has just done it
+  startWatchdog();
+
+  for (;;) {
+    const uint32_t begin = realMillis();
+    const int32_t  left  = due - begin;
+
+    IWDG->KR = 0xAAAA;
+    stationPosition();
+    setStage(stationPositionKnown() ? "71" : "70");
+    if (boomSettled(300)) stationCooling = false;
+
+    if (onCable || left < 120000L) {
+      sensorBoomHandler();
+      pressureHandler();
+      flightHeatingHandler();
+      if (left < 60000L) {
+        if (airTemperatureValid()) stationMinute.temperature.add(mainTemperatureValue);
+        if (pressureMeasured())    stationMinute.pressure.add(pressureValue);
+        if (humidityValid()) {
+          stationMinute.humidity.add(humidityValue);
+          stationMinute.rawHumidity.add(humidityRawValue);
+        }
+      }
+    } else {
+      selectReferencesHeater(0);
+      extHeaterHandler(false, 0, 0);
+    }
+
+    if (left <= 0) {
+      if (stationPositionKnown()) {
+        aprsTx();
+        stationCleaning();
+        random = random * 1103515245UL + 12345UL;
+        due += stationReportInterval * 1000UL + (random >> 8) % (2000UL * stationReportSpread + 1) - 1000UL * stationReportSpread;
+        // The first report shows that the radio works, but the boom is still warm from the start-up check.
+        // Send the second one as soon as it can be complete.
+        const uint32_t complete = stationHeatedAt + 360000UL;
+        if (first && stationCooling && (int32_t)(due - complete) > 0) due = complete;
+        first = false;
+      }
+      stationMinute = {};
+      if ((int32_t)(due - realMillis()) < 60000L) due = realMillis() + 60000UL;   // a full minute of samples first
+    }
+
+    if (++passNum >= passes) {
+      passNum = 0;
+      interfaceHandler();
+    }
+
+    deviceStatusHandler();                   // finds the faults, and lights the LED like in flight
+    bothLedOff();
+    if (ledStatusEnable && begin - lastFlash >= 5000UL) {
+      lastFlash = begin;
+      if (err) redLed();
+      else if (stationPositionKnown()) greenLed();
+      else orangeLed();
+      delay(20);
+      bothLedOff();
+    }
+    powerHandler();
+    autoResetHandler();
+
+    do {
+      buttonHandler();
+      xdataCmdDrain();
+      delay(10);
+    } while (realMillis() - begin < interval / passes);
   }
 }
 
@@ -5651,57 +5802,59 @@ void schedulerLoop() {
 
 }
 
+// Answer to a command. The list of values (mode 4) stays free of any other text.
+static void commandReply(const __FlashStringHelper* text) {
+  if (xdataPortMode != 4) xdataSerial.println(text);
+}
+
 // Runs a GCS command found in a line (from "CMD:" onward). Shared by xdataCmdDrain
-// (mode 1) and the ozone parser (mode 3). Returns true if a command matched.
+// (modes 1 and 4) and the ozone parser (mode 3). Returns true if a command matched.
+// The commands of the calibration mode that is not active are left out of the build.
 bool runXdataCommand(const char* line) {
   const char* cmd = strstr(line, "CMD:");
   if (cmd == NULL) return false;
 
   if (strncmp(cmd, "CMD:REBOOT", 10) == 0) {
-    xdataSerial.println(F("[info]: Rebooting on command..."));
+    commandReply(F("[info]: Rebooting on command..."));
     delay(100);
     NVIC_SystemReset();
   } else if (strncmp(cmd, "CMD:SHUTDOWN", 12) == 0) {
     hardwarePowerShutdown();
   } else if (strncmp(cmd, "CMD:RECONDITION", 15) == 0 && sensorBoomEnable) {
-    xdataSerial.println(F("[info]: Starting reconditioning..."));
+    commandReply(F("[info]: Starting reconditioning..."));
     reconditioningPhase();
-#if defined(RSM4x4)
-  // NFW-calibration commands: compiled on RSM4x4 / RSM4x5 only. RSM4x2 / RSM4x1 use
-  // factory (Vaisala) calibration, so the NFW calibration routines are not built there.
-  } else if (strncmp(cmd, "CMD:ZEROHUM", 11) == 0 && sensorBoomEnable && humidityModuleEnable) {
-    xdataSerial.println(F("[info]: Starting zero-humidity calibration..."));
+  } else if (!FACTORY_CAL_ACTIVE && strncmp(cmd, "CMD:ZEROHUM", 11) == 0 && sensorBoomEnable && humidityModuleEnable) {
+    commandReply(F("[info]: Starting zero-humidity calibration..."));
     zeroHumidityCheck();
     maxHumidityCapacitance = zeroHumidityCapacitance + humidityCapacitanceRangeDelta;
-  } else if (strncmp(cmd, "CMD:TEMPCAL", 11) == 0 && sensorBoomEnable) {
-    xdataSerial.println(F("[info]: Starting temperature calibration..."));
+  } else if (!FACTORY_CAL_ACTIVE && strncmp(cmd, "CMD:TEMPCAL", 11) == 0 && sensorBoomEnable) {
+    commandReply(F("[info]: Starting temperature calibration..."));
     temperatureCalibration();
-  } else if (strncmp(cmd, "CMD:HUMDEBUG", 12) == 0 && sensorBoomEnable) {
-    xdataSerial.println(F("[info]: Starting humidity range debug..."));
+  } else if (!FACTORY_CAL_ACTIVE && strncmp(cmd, "CMD:HUMDEBUG", 12) == 0 && sensorBoomEnable) {
+    commandReply(F("[info]: Starting humidity range debug..."));
     char _prevStage[4];
     memcpy(_prevStage, nfwCurrentStage, sizeof(_prevStage));
     humidityCalibrationDebug = true;
     humidityDeltaCalibrationDebug();
     humidityCalibrationDebug = false;
     setStage(_prevStage);   // restore the pre-debug stage so the stage leaves 25/26 and Ground Control can reopen the dialog next time
-#endif
-  // Factory humidity check - re-runnable on both board families. The temperature check is
-  // start-up only: by now the humidity check may have heated the boom, so a fresh comparison is invalid.
-  } else if (strncmp(cmd, "CMD:HUMCHECK", 12) == 0 && sensorBoomEnable && humidityModuleEnable) {
-    xdataSerial.println(F("[info]: Starting humidity CHECK..."));
+  // The temperature check is start-up only: by now the humidity check may have heated the boom,
+  // so a fresh comparison is invalid.
+  } else if (FACTORY_CAL_ACTIVE && strncmp(cmd, "CMD:HUMCHECK", 12) == 0 && sensorBoomEnable && humidityModuleEnable) {
+    commandReply(F("[info]: Starting humidity CHECK..."));
     humidityCheck();
   } else if (strncmp(cmd, "CMD:STOP", 8) == 0) {
     _hrdStopRequested = true;
-    xdataSerial.println(F("[info]: Stop requested."));
+    commandReply(F("[info]: Stop requested."));
   } else {
     return false;
   }
   return true;
 }
 
-// Mode-1 command drain (mode 3 drains the shared RX stream in ozoneHandler instead).
+// Command drain of modes 1 and 4 (mode 3 drains the shared RX stream in ozoneHandler instead).
 void xdataCmdDrain() {
-  if (xdataPortMode != 1) return;
+  if (xdataPortMode != 1 && xdataPortMode != 4) return;
   static char _cmdBuf[40];
   static uint8_t _cmdLen = 0;
   while (xdataSerial.available()) {
@@ -5720,10 +5873,79 @@ void xdataCmdDrain() {
   }
 }
 
-void interfaceHandler() {
-  if (xdataPortMode != 1 && xdataPortMode != 3) return;
+// What the sonde is doing, in one word, and its first fault or nullptr. For the list below.
+static const char* stateName() {
+  if (nfwCurrentStage[0] == '0' && nfwCurrentStage[1] < '4') return "start";
+  if (nfwCurrentStage[0] == '1' || nfwCurrentStage[0] == '2') return "check";   // checks, calibration, cleaning: the humidity sensor is hot
+  if (weatherStationMode) return !stationPositionKnown() ? "gps" : boomSettled(300) ? "ok" : "cooling";
+  return hasLanded ? "landed" : burstDetected ? "descent" : beganFlying ? "ascent" : "ground";
+}
+static const char* faultName() {
+  return sensorBoomFault ? "boom" : calibrationError ? "check" : rpm411Error ? "rpm411" : vBatWarn ? "battery" : nullptr;
+}
 
+// Simple list of values (xdataPortMode 4), one line of "name=value" pairs. What is not available at
+// the moment is left out. All the names are explained in the Operation Manual.
+void valueList() {
+  static uint32_t last = 0;
+  const uint32_t now = realMillis();
+  if (last && now - last < xdataListInterval * 3UL / 4) return;   // a check and the wait for a transmission call this more often
+  last = now;
+
+  const char* separator = "";
+  auto text = [&](const char* name, const char* value) __attribute__((noinline)) {
+    xdataSerial.print(separator);
+    xdataSerial.print(name);
+    xdataSerial.print(value);
+    separator = "; ";
+  };
+  auto item = [&](const char* name, float value, uint8_t digits, const char* unit) __attribute__((noinline)) {
+    char number[20];
+    if (isnan(value)) return;
+    text(name, floatToText(number, value, digits));
+    xdataSerial.print(unit);
+  };
+
+  const bool air  = airTemperatureValid(), rh = humidityValid();
+  const bool boom = sensorBoomEnable && lastRefFreq750 > 0 && lastRefFreq1100 > 0;
+  if (air) item("Tair=", mainTemperatureValue, 2, "C");
+  if (boom && !sensorBoomHumidityModuleError) item("Trh=", extHeaterTemperatureValue, 2, "C");
+  if (rh) item("RH=", humidityValue, 1, "%");
+  if (air && rh) item("Tdew=", dewPoint(mainTemperatureValue, humidityValue), 1, "C");
+  if (pressureMeasured()) {
+    item("Prpm=", pressureValue, 2, "hPa");
+    if (weatherStationMode && gpsOperationMode == 0 && (gpsLat != 0 || gpsAlt != 0)) item("Psea=", altimeterSetting(pressureValue, gpsAlt), 2, "hPa");
+    item("Trpm=", rpm411InternalTemperature, 1, "C");
+  } else if (pressureMode != 0 && pressureStarted && !weatherStationMode) {
+    item("Pgps=", pressureValue, 2, "hPa");          // from the altitude
+  }
+  item("Tmcu=", readMcuTemperature(), 1, "C");
+  item("Tref=", readThermistorTemp(), 1, "C");
+  item("refHeatPwr=", referenceHeaterStatus * (100.0f / 3), 0, "%");
+  item("humHeatPwr=", extHeaterPwmStatus * 0.2f, 0, "%");
+  item("Ubat=", readBatteryVoltage(), 2, "V");
+  if (boom && mainTemperatureFrequency > 0)      item("Rair=", getBoomResistance(mainTemperatureFrequency, lastRefFreq750, lastRefFreq1100), 2, "ohm");
+  if (boom && extHeaterTemperatureFrequency > 0) item("Rrh=", getBoomResistance(extHeaterTemperatureFrequency, lastRefFreq750, lastRefFreq1100), 2, "ohm");
+  if (boom && humidityFrequency > 0)             item("Crh=", humidityCapacitance, 3, "pF");
+  if (gpsLat != 0 || gpsLong != 0) {
+    item("lat=", gpsLat, 5, "");
+    item("lon=", gpsLong, 5, "");
+    item("alt=", gpsAlt, 1, "m");
+  }
+  if (gpsOperationMode != 0) {
+    item("sats=", gpsSats, 0, "");
+    if (!weatherStationMode) item("climb=", vVCalc, 1, "m/s");
+  }
+  item("up=", now / 1000, 0, "s");
+  text("state=", stateName());
+  if (faultName()) text("fault=", faultName());
+  xdataSerial.println();
+}
+
+void interfaceHandler() {
   xdataCmdDrain();
+  if (xdataPortMode == 4) valueList();
+  if (xdataPortMode != 1 && xdataPortMode != 3) return;
 
   // Mode 3: the xdata UART is full-duplex, so NFW frames (GCS link) and the OIF411
   // instrument share it full-time at 9600 baud; the ozone parser runs separately.
@@ -5805,7 +6027,7 @@ void interfaceHandler() {
   fieldS(aprsCall);
   fieldS(aprsComment.c_str());
   fieldI(aprsSsid);
-  fieldI(aprsOperationMode);
+  fieldI(aprsFormat);
   fieldI(aprsRadioPower);
   fieldI(aprsToneCalibrationMode);
   // 7 - RTTY
@@ -5963,6 +6185,11 @@ void extHeaterHandler(bool enable, float targetTemp, float currentTemp) {
   if (sensorBoomFault) {                // nothing to regulate by: off, and on from here with the next good reading
     humidityModuleHeaterPowerControl(0);
     return;
+  }
+
+  if (weatherStationMode && targetTemp > 100) {   // cleaning, not defrosting
+    stationHeatedAt = realMillis();
+    stationCooling  = true;
   }
 
   unsigned long now = millis();
@@ -6297,7 +6524,7 @@ void setup() {
 
   redLed();
 
-  if (xdataPortMode == 1) {
+  if (xdataPortMode == 1 || xdataPortMode == 4) {
     xdataSerial.begin(115200);
   } else if (xdataPortMode == 3) {
     xdataSerial.begin(9600);
@@ -6433,8 +6660,7 @@ void setup() {
       humidityCheck();
     }
   }
-#if defined(RSM4x4)
-  // ===== NFW mode: original startup calibration chain (RSM4x4 / RSM4x5 only) =====
+  // ===== NFW mode: original startup calibration chain =====
   else if (sensorBoomEnable) {
     temperatureCalibration();
 
@@ -6452,7 +6678,6 @@ void setup() {
       }
     }
   }
-#endif  // RSM4x4 NFW startup chain
 
   maxHumidityFrequency = zeroHumidityFrequency - humidityRangeDelta;
   maxHumidityCapacitance = zeroHumidityCapacitance + humidityCapacitanceRangeDelta;
@@ -6485,6 +6710,8 @@ void setup() {
     delay(50);
   }
 
+  if (weatherStationMode) weatherStationLoop();
+
   gpsHandler();
 
   /*
@@ -6509,5 +6736,5 @@ void setup() {
 }
 
 void loop() {
-  schedulerLoop();
+  if (!weatherStationMode) schedulerLoop();
 }

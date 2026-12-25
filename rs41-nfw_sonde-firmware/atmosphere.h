@@ -24,6 +24,13 @@ float isaPressure(float altitude, float seaLevelPressure);       // hPa
 // temperature tvMean [K] (hypsometric equation).
 float hypsometricPressure(float p1, float h1, float h2, float tvMean);
 
+// Pressure reduced to sea level [hPa]: the altimeter setting (QNH), which is what weather networks
+// exchange. From the pressure [hPa] at a station and its altitude [m].
+float altimeterSetting(float pressureHpa, float altitude);
+
+// Dew point over water [C] from air temperature [C] and relative humidity [%].
+float dewPoint(float tempC, float humidity);
+
 // Virtual temperature [K] from air temperature [C], vapour pressure [Pa] and pressure [hPa].
 float virtualTemperature(float tempC, float vapourPressurePa, float pressureHpa);
 

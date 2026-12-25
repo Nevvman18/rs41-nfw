@@ -139,6 +139,27 @@ html[data-theme="dark"] .verify-warning { color:#fbbf24; }
 @keyframes glowIndigo { 0%,100%{ box-shadow:0 4px 22px rgba(99,102,241,0.40);} 50%{ box-shadow:0 6px 32px rgba(99,102,241,0.72);} }
 @keyframes glowAmber  { 0%,100%{ box-shadow:0 4px 20px rgba(234,179,8,0.28);} 50%{ box-shadow:0 6px 28px rgba(234,179,8,0.52);} }
 @keyframes pkgFloat   { 0%,100%{ transform:translateY(0);} 50%{ transform:translateY(-3px);} }
+/* Profile tiles */
+.profile-btn {
+  display:flex; flex-direction:column; text-align:left; padding:16px; border-radius:12px; border:2px solid var(--border); cursor:pointer;
+  transition: transform .2s cubic-bezier(.34,1.5,.64,1), border-color .18s, background .18s, box-shadow .2s;
+}
+.profile-btn:hover:not(.active) { transform: translateY(-3px); box-shadow: 0 6px 20px rgba(0,0,0,0.3); }
+.profile-btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.profile-btn.active { border-color:#10b981; background: linear-gradient(135deg,#06281f,#0b3328); }
+html[data-theme="light"] .profile-btn.active { background: linear-gradient(135deg,#ecfdf5,#d8f7e9); }
+.profile-state { margin-top:auto; padding-top:10px; font-size:.79rem; font-weight:700; color:var(--accent); }
+.profile-btn.active .profile-state { color:#34d399; }
+html[data-theme="light"] .profile-btn.active .profile-state { color:#15803d; }
+/* a setting that the last profile has changed */
+.just-set { border-radius:8px; box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px #10b981; }
+/* what only matters in flight is out of the way in weather station mode */
+#app-fw.station-mode .flight-only, #app-fw:not(.station-mode) .station-only { display:none; }
+.station-list { list-style:none; margin:0; padding:0; font-size:var(--fw-small,.845rem); line-height:1.6; color:var(--text); }
+.station-list li { display:flex; gap:9px; margin-bottom:5px; }
+.station-list li::before { content:'✓'; flex:none; width:17px; text-align:center; color:#16a34a; font-weight:800; }
+.station-list li.warn::before { content:'!'; height:17px; margin-top:3px; border-radius:50%; background:#b45309; color:#fff; font-size:.72rem; line-height:17px; }
+.station-list strong { color:var(--text-strong); }
 .field-label { font-size:var(--fw-body,.88rem); font-weight:600; color:#cbd5e1; margin-bottom:5px; display:block; }
 .field-desc  { font-size:var(--fw-small,.845rem); color:#9fb0c6; margin-top:5px; line-height:1.55; }
 .field-desc strong { color:#e2e8f0; }
@@ -1004,7 +1025,7 @@ document.addEventListener('DOMContentLoaded', function(){
             <div class="gc-badge w-6 h-6 rounded-full bg-slate-300 text-white text-[11px] font-black flex items-center justify-center flex-shrink-0 mt-0.5">1</div>
             <div class="flex-1 min-w-0">
               <div class="font-semibold text-xs text-slate-700">Connect Serial Port</div>
-              <div class="text-[10px] text-slate-400 mt-0.5 leading-relaxed">Click <strong>Connect</strong> in the header or the card on the right and select the sonde's COM port from the browser dialog. Select baud rate first: <strong>115200</strong> for mode 1, <strong>9600</strong> for mode 3 (OIF411 ozone sonde).</div>
+              <div class="text-[10px] text-slate-400 mt-0.5 leading-relaxed">Click <strong>Connect</strong> in the header or the card on the right and select the sonde's COM port from the browser dialog. Select baud rate first: <strong>115200</strong> for modes 1 and 4, <strong>9600</strong> for mode 3 (OIF411 ozone sonde).</div>
               <div id="gc-s1" class="mt-1.5 text-[10px] font-semibold text-slate-400 flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-slate-300 flex-shrink-0"></span>Not connected</div>
             </div>
           </div>
@@ -1072,7 +1093,7 @@ document.addEventListener('DOMContentLoaded', function(){
           <div class="flex justify-between"><span class="text-slate-400">Status</span><span id="conn-label" class="font-semibold text-slate-400">Disconnected</span></div>
           <div class="flex justify-between items-center"><span class="text-slate-400">Baud rate</span>
             <select id="baud-select" class="font-mono text-slate-600 text-xs border border-slate-200 rounded px-1 py-0.5 bg-white">
-              <option value="115200" selected>115200 - Mode 1/2</option>
+              <option value="115200" selected>115200 - Mode 1/4</option>
               <option value="9600">9600 - Mode 3 OIF411</option>
             </select>
           </div>
@@ -1767,7 +1788,7 @@ document.addEventListener('DOMContentLoaded', function(){
         <li>RS41 <strong>XDATA_RX</strong> <span class="text-slate-400">(pin 2)</span> &rarr; adapter <strong>TX</strong></li>
         <li>RS41 <strong>XDATA_TX</strong> <span class="text-slate-400">(pin 3)</span> &rarr; adapter <strong>RX</strong></li>
       </ul>
-      <p>Power the sonde from its own <strong>batteries</strong> (2&times;AA) - it can briefly draw a large current during the reconditioning phase, so do not rely on adapter power. Then choose the baud rate (<strong>115200</strong> for mode 1, <strong>9600</strong> for mode 3 / OIF411 ozone) and click <strong>Connect</strong>.</p>
+      <p>Power the sonde from its own <strong>batteries</strong> (2&times;AA) - it can briefly draw a large current during the reconditioning phase, so do not rely on adapter power. Then choose the baud rate (<strong>115200</strong> for modes 1 and 4, <strong>9600</strong> for mode 3 / OIF411 ozone) and click <strong>Connect</strong>.</p>
       <pre style="overflow-x:auto;white-space:pre;font-family:'IBM Plex Mono',monospace;font-size:.72rem;line-height:1.35;background:#0f172a;color:#e2e8f0;padding:12px 14px;border-radius:10px;">Pinout of XDATA connector                                    Pinout of connected ribbon cable
                  -------
            GND  | o   o |  XDATA_RX(PB11)                    &gt; 1  GND
@@ -1944,8 +1965,56 @@ PAY ATTENTION TO THE CUT-OUT</pre>
   </div>
 </div>
 
-<!-- SECTION 2 - TX TIMING -->
+<!-- PROFILE -->
 <div class="card">
+  <div class="card-header px-5 py-3 flex items-center gap-2">
+    <span class="text-emerald-400 text-lg">🧩</span>
+    <span class="font-bold text-white">Profile</span>
+  </div>
+  <div class="p-5">
+    <p class="fw-prompt mb-1">What will this sonde do?</p>
+    <p class="field-desc mb-4">A profile sets what depends on the use: how often the sonde transmits and how it runs the GNSS receiver, the sensors, the heaters and the cable port. Your callsigns, frequencies, power levels, calibration and position stay as they are, and you can still change every setting below.</p>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+      <button type="button" class="profile-btn" id="profile-flight" data-on-click="applyProfile('flight')">
+        <span class="text-2xl">🎈</span>
+        <span class="font-bold text-white text-base mt-1 mb-2">Flight: best data</span>
+        <ul class="help-list">
+          <li>Position and weather every 15 to 30 seconds</li>
+          <li>GNSS receiver set for accuracy</li>
+          <li>Both heaters and the data recorder on</li>
+        </ul>
+        <span class="profile-state"></span>
+      </button>
+      <button type="button" class="profile-btn" id="profile-endurance" data-on-click="applyProfile('endurance')">
+        <span class="text-2xl">🪶</span>
+        <span class="font-bold text-white text-base mt-1 mb-2">Flight: long endurance</span>
+        <ul class="help-list">
+          <li>Position and weather every 1 to 2 minutes</li>
+          <li>GNSS receiver and sensor boom save power</li>
+          <li>No heating: humidity is less reliable in clouds and icing</li>
+        </ul>
+        <span class="profile-state"></span>
+      </button>
+      <button type="button" class="profile-btn" id="profile-station" data-on-click="applyProfile('station')">
+        <span class="text-2xl">🌦️</span>
+        <span class="font-bold text-white text-base mt-1 mb-2">Weather station</span>
+        <ul class="help-list">
+          <li>Stays in one place, APRS weather report every 10 minutes</li>
+          <li>Cleans its own humidity sensor</li>
+          <li>Simple list of values on the cable, every second</li>
+        </ul>
+        <span class="profile-state"></span>
+      </button>
+    </div>
+    <div id="profile-status" class="hidden mt-4 mode-box flex flex-wrap items-center gap-3 text-xs">
+      <span id="profile-status-text" class="flex-1 min-w-[220px]"></span>
+      <button type="button" class="btn btn-slate text-xs" data-on-click="undoProfile()">Undo</button>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION 2 - TX TIMING -->
+<div class="card flight-only">
   <div class="card-header px-5 py-3 flex items-center gap-2">
     <span class="text-sky-400 text-lg">⏱️</span>
     <span class="font-bold text-white">2 · TX Timing</span>
@@ -1996,7 +2065,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
 </div>
 
 <!-- SECTION 4 - PIP -->
-<div class="card">
+<div class="card flight-only">
   <div class="card-header px-5 py-3 flex items-center gap-2">
     <span class="text-blue-300 text-lg">🔆</span>
     <span class="font-bold text-white">4 · Pip Mode</span>
@@ -2024,7 +2093,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
 </div>
 
 <!-- SECTION 5 - HORUS BINARY V3 -->
-<div class="card">
+<div class="card flight-only">
   <div class="card-header px-5 py-3 flex items-center gap-2">
     <span class="text-emerald-400 text-lg">🛰️</span>
     <span class="font-bold text-white">5 · Horus Binary V3</span>
@@ -2069,7 +2138,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
 </div>
 
 <!-- SECTION 6 - HORUS BINARY V2 -->
-<div class="card rsm4x4-only">
+<div class="card rsm4x4-only flight-only">
   <div class="card-header px-5 py-3 flex items-center gap-2">
     <span class="text-teal-400 text-lg">📶</span>
     <span class="font-bold text-white">6 · Horus Binary V2</span>
@@ -2113,9 +2182,9 @@ PAY ATTENTION TO THE CUT-OUT</pre>
     <div><label class="field-label">Frequencies (MHz)</label><input type="text" class="input-base font-mono" id="cfg-aprsFreqTable" value="432.5" data-on-change="cfgChanged()" placeholder="432.5, 144.8">
       <p class="field-desc">Comma-separated; in every TX window the packet is sent on each of them in turn. Use the APRS frequency that is standard for your region. Low-altitude fast-TX uses the first entry only.</p></div>
     <div><label class="field-label">Callsign</label><input type="text" class="input-base font-mono" id="cfg-aprsCall" value="N0CALL" maxlength="6" data-on-input="aprsCallInput(this)" data-on-change="cfgChanged()"><p class="field-desc">The station callsign the packet is sent from. Shown as the tracked object on the map. Up to 6 letters and digits, always <strong>UPPERCASE</strong>. The SSID goes into the next field.</p></div>
-    <div><label class="field-label">SSID</label><input type="number" class="input-base" id="cfg-aprsSsid" value="11" min="0" max="15" data-on-change="cfgChanged()"><p class="field-desc">Number appended to the callsign (CALL-11). By convention 11 means a balloon / high-altitude tracker.</p></div>
+    <div><label class="field-label">SSID</label><input type="number" class="input-base" id="cfg-aprsSsid" value="11" min="0" max="15" data-on-change="cfgChanged()"><p class="field-desc">Number appended to the callsign (CALL-11). By convention 11 is a balloon and 13 a weather station.</p></div>
     <div class="md:col-span-2"><label class="field-label">Comment</label><input type="text" class="input-base font-mono" id="cfg-aprsComment" value=" NFWv77" maxlength="64" data-on-change="cfgChanged()"><p class="field-desc">Free text added to the end of every packet (visible next to the station on the map).</p></div>
-    <div><label class="field-label">Map icon</label>
+    <div class="flight-only"><label class="field-label">Map icon</label>
       <select class="input-base" id="aprs-symbol-preset" data-on-change="aprsSymbolPreset()">
         <option value="O">🎈 Balloon</option>
         <option value="_">🌦️ Weather station</option>
@@ -2123,15 +2192,15 @@ PAY ATTENTION TO THE CUT-OUT</pre>
       </select>
       <input type="text" class="input-base font-mono mt-2 hidden" id="cfg-aprsSymbolOverlay" value="O" maxlength="1" data-on-change="cfgChanged()" placeholder="symbol code">
       <p class="field-desc">Icon shown for your station on APRS maps. Balloon = <span class="font-mono">O</span>, weather station = <span class="font-mono">_</span>. Custom lets you type any APRS symbol code.</p></div>
-    <div><label class="field-label">Symbol table</label><input type="text" class="input-base font-mono" id="cfg-aprsSymTable" value="/" maxlength="1" data-on-input="uppercaseInput(this)" data-on-change="cfgChanged()"><p class="field-desc"><span class="font-mono">/</span> is the standard table with the balloon, the weather station and most other icons. A digit or a letter picks the alternate table and is drawn on the icon.</p></div>
+    <div class="flight-only"><label class="field-label">Symbol table</label><input type="text" class="input-base font-mono" id="cfg-aprsSymTable" value="/" maxlength="1" data-on-input="uppercaseInput(this)" data-on-change="cfgChanged()"><p class="field-desc"><span class="font-mono">/</span> is the standard table with the balloon, the weather station and most other icons. A digit or a letter picks the alternate table and is drawn on the icon.</p></div>
     <div><label class="field-label">Digipeater path</label><input type="text" class="input-base font-mono" id="cfg-aprsDigi" value="WIDE2" maxlength="6" data-on-input="aprsCallInput(this)" data-on-change="cfgChanged()"><p class="field-desc">Relay path requested for the packet. <span class="font-mono">WIDE2</span> with SSID 1 (next field) is the usual airborne setting. Empty = ask for no relaying.</p></div>
     <div><label class="field-label">Digipeater SSID</label><input type="number" class="input-base" id="cfg-aprsDigiSsid" value="1" min="0" max="15" data-on-change="cfgChanged()"><p class="field-desc">Hop count for the path above (the "n" in WIDEn-N). 1 is typical for flights.</p></div>
-    <div class="md:col-span-2"><label class="field-label">Operation mode</label>
+    <div class="md:col-span-2 flight-only"><label class="field-label">Operation mode</label>
       <select class="input-base" id="cfg-aprsOperationMode" data-on-change="cfgChanged()">
         <option value="1" selected>1 - NFW HAB tracker</option>
-        <option value="2">2 - Weather station (APRS WX report)</option>
+        <option value="2">2 - Weather report (APRS WX format)</option>
       </select>
-      <p class="field-desc">Mode 1 (tracker) packs telemetry into the comment as whole numbers: <span class="font-mono">F</span>=packet number, <span class="font-mono">S</span>=satellites, <span class="font-mono">V</span>=battery (mV), <span class="font-mono">C</span>=climb rate (cm/s), <span class="font-mono">I</span>=PCB temperature (°C), <span class="font-mono">T</span>=air temperature (°C), <span class="font-mono">H</span>=humidity (%), <span class="font-mono">P</span>=pressure (0.1 hPa), <span class="font-mono">J</span>=interference warning, <span class="font-mono">R</span>=board (4 or 2). Mode 2 sends a standard APRS weather report instead.</p></div>
+      <p class="field-desc">Mode 1 (tracker) packs telemetry into the comment as whole numbers: <span class="font-mono">F</span>=packet number, <span class="font-mono">S</span>=satellites, <span class="font-mono">V</span>=battery (mV), <span class="font-mono">C</span>=climb rate (cm/s), <span class="font-mono">I</span>=PCB temperature (°C), <span class="font-mono">T</span>=air temperature (°C), <span class="font-mono">H</span>=humidity (%), <span class="font-mono">P</span>=pressure (0.1 hPa), <span class="font-mono">J</span>=interference warning, <span class="font-mono">R</span>=board (4 or 2). Mode 2 sends a standard APRS weather report instead, with the pressure at the sonde. For a station on the ground use the weather station mode (section 10b).</p></div>
     <div><label class="field-label">TX power</label><select class="input-base" id="cfg-aprsRadioPower" data-on-change="cfgChanged()">
             <option value="0">0 - -1 dBm (~0.8 mW)</option>
             <option value="1">1 - 2 dBm (~1.6 mW)</option>
@@ -2147,7 +2216,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
 </div>
 
 <!-- SECTION 8 - RTTY -->
-<div class="card rsm4x4-only">
+<div class="card rsm4x4-only flight-only">
   <div class="card-header px-5 py-3 flex items-center gap-2">
     <span class="text-rose-400 text-lg">⌨️</span>
     <span class="font-bold text-white">8 · RTTY</span>
@@ -2178,7 +2247,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
 </div>
 
 <!-- SECTION 9 - MORSE -->
-<div class="card">
+<div class="card flight-only">
   <div class="card-header px-5 py-3 flex items-center gap-2">
     <span class="text-yellow-300 text-lg">•-</span>
     <span class="font-bold text-white">9 · Morse</span>
@@ -2224,7 +2293,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
 </div>
 
 <!-- SECTION 10 - FOX HUNT -->
-<div class="card">
+<div class="card flight-only">
   <div class="card-header px-5 py-3 flex items-center gap-2">
     <span class="text-pink-400 text-lg">🦊</span>
     <span class="font-bold text-white">10 · Fox-Hunt Mode</span>
@@ -2233,12 +2302,12 @@ PAY ATTENTION TO THE CUT-OUT</pre>
   </div>
   <div id="fox-body" class="p-5" style="display:none"><div class="grid grid-cols-1 md:grid-cols-2 gap-5">
     <div class="flex items-start gap-3 md:col-span-2">
-      <label class="toggle mt-1"><input type="checkbox" id="cfg-foxHuntMode" data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-foxHuntMode" data-on-change="exclusiveModeChanged(this)"><span class="toggle-slider"></span></label>
       <div><span class="text-white font-bold cursor-pointer" data-on-click="toggleCheck('cfg-foxHuntMode')">Enable fox-hunt mode</span>
       <p class="field-desc"><strong>Turns the sonde into a radio direction-finding beacon</strong> (amateur "fox hunt" / ARDF, and handy for physically recovering a landed sonde with a Yagi). When enabled the sonde does <strong>not</strong> do HAB operation at all - GPS is shut down and it just loops, transmitting an FM melody and/or a Morse (CW) marker on one fixed frequency. Decode the CW marker on an SSB/CW receiver.</p></div>
     </div>
     <div class="flex items-start gap-3"><label class="toggle mt-1"><input type="checkbox" id="cfg-foxHuntFmMelody" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label><span class="field-label cursor-pointer mt-1" data-on-click="toggleCheck('cfg-foxHuntFmMelody')">Transmit FM melody</span></div>
-    <div class="flex items-start gap-3"><label class="toggle mt-1"><input type="checkbox" id="cfg-foxHuntCwTone" data-on-change="cfgChanged()"><span class="toggle-slider"></span></label><span class="field-label cursor-pointer mt-1" data-on-click="toggleCheck('cfg-foxHuntCwTone')">10 s CW tone instead of melody</span></div>
+    <div class="flex items-start gap-3"><label class="toggle mt-1"><input type="checkbox" id="cfg-foxHuntCwTone" data-on-change="cfgChanged()"><span class="toggle-slider"></span></label><span class="field-label cursor-pointer mt-1" data-on-click="toggleCheck('cfg-foxHuntCwTone')">10 s CW tone (after the melody, if both are on)</span></div>
     <div class="flex items-start gap-3"><label class="toggle mt-1"><input type="checkbox" id="cfg-foxHuntMorseMarker" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label><span class="field-label cursor-pointer mt-1" data-on-click="toggleCheck('cfg-foxHuntMorseMarker')">Morse marker after melody (CW)</span></div>
     <div class="flex items-start gap-3"><label class="toggle mt-1"><input type="checkbox" id="cfg-foxHuntLowVoltageAdditionalMarker" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label><span class="field-label cursor-pointer mt-1" data-on-click="toggleCheck('cfg-foxHuntLowVoltageAdditionalMarker')">Extra marker when battery low</span></div>
     <div class="md:col-span-2"><label class="field-label">Morse message</label><input type="text" class="input-base font-mono" id="cfg-foxMorseMsg" value="N0CALL N0CALL FOX" data-on-change="cfgChanged()"></div>
@@ -2258,6 +2327,39 @@ PAY ATTENTION TO THE CUT-OUT</pre>
   </div></div>
 </div>
 
+<!-- SECTION 10b - WEATHER STATION -->
+<div class="card">
+  <div class="card-header px-5 py-3 flex items-center gap-2">
+    <span class="text-sky-400 text-lg">🌦️</span>
+    <span class="font-bold text-white">10b · Weather Station Mode</span>
+  </div>
+  <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-5">
+    <div class="flex items-start gap-3 md:col-span-2">
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-weatherStationMode" data-on-change="exclusiveModeChanged(this)"><span class="toggle-slider"></span></label>
+      <div><span class="text-white font-bold cursor-pointer" data-on-click="toggleCheck('cfg-weatherStationMode')">Enable weather station mode</span>
+      <p class="field-desc">For a sonde that <strong>stays in one place</strong>. It measures the weather and sends an APRS weather report at a fixed interval, or only prints the values on the cable. The other radio modes and everything that belongs to a flight are off.</p>
+      <p class="field-desc station-only">What only matters in flight is hidden while this is on.</p></div>
+    </div>
+    <div class="station-only md:col-span-2 mode-box">
+      <div class="mode-head"><span class="text-sky-300">📋</span> What this station will do</div>
+      <ul class="station-list" id="station-summary"></ul>
+    </div>
+    <div class="station-only"><label class="field-label">Time between reports</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-stationReportInterval" value="600" min="60" max="65535" data-on-change="limitedChanged(this)"><span class="unit-label">s</span></div>
+      <p class="field-desc">10 minutes is usual. Reports more often than every 5 minutes only fill the shared channel. At least 60 s.</p></div>
+    <div class="station-only"><label class="field-label">Random part</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-stationReportSpread" value="30" min="0" max="32767" data-on-change="limitedChanged(this)"><span class="unit-label">s</span></div>
+      <p class="field-desc">Each interval gets longer or shorter by a random time of up to this many seconds, so that two stations do not keep talking over each other. At most half of the time between reports.</p></div>
+    <div class="station-only"><label class="field-label">Clean the humidity sensor at least every</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-stationReconditioningHours" value="24" min="0" max="65535" data-on-change="limitedChanged(this)"><span class="unit-label">h</span></div>
+      <p class="field-desc">The station heats the sensor to about 138 °C for 30 s, which drives out water and dirt. It also does so when the sensor stays wet. 0 = never.</p></div>
+    <div class="station-only md:col-span-2">
+      <ul class="help-list">
+        <li><strong>Mounting:</strong> outdoors in a ventilated radiation shield, out of the rain and the sun, with the boom hanging free. Keep the boom away from anything that burns: it gets hot when the sensor is cleaned.</li>
+        <li><strong>After a cleaning</strong> the temperature is left out for 3 minutes and the humidity for 5, until the boom has cooled down.</li>
+        <li><strong>Status LED:</strong> a short flash every 5 s. Green: all is well. Orange: the position is not known yet. Red: a fault.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
 <!-- SECTION 11 - STATUS LEDs -->
 <div class="card">
   <div class="card-header px-5 py-3 flex items-center gap-2">
@@ -2270,10 +2372,10 @@ PAY ATTENTION TO THE CUT-OUT</pre>
       <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-ledStatusEnable')">Enable status LEDs</span>
       <p class="field-desc">On-board green/red LEDs that show what the sonde is doing at a glance.</p></div>
     </div>
-    <div><label class="field-label">Auto-disable altitude</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-ledAutoDisableHeight" value="1000" data-on-change="cfgChanged()"><span class="unit-label">m</span></div>
+    <div class="flight-only"><label class="field-label">Auto-disable altitude</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-ledAutoDisableHeight" value="1000" data-on-change="cfgChanged()"><span class="unit-label">m</span></div>
       <p class="field-desc">LEDs switch off above this altitude (above sea level) to save power. Set 0 to keep them on the whole flight.</p></div>
 
-    <div class="md:col-span-2 mode-box">
+    <div class="md:col-span-2 mode-box flight-only">
       <div class="mode-head"><span class="text-lime-300">🟢</span> Normal operation (after boot)</div>
       <ul class="help-list">
         <li><strong class="text-emerald-300">Solid green</strong> - running OK, a GPS fix is held and there are no warnings. Ready / flying normally.</li>
@@ -2302,15 +2404,19 @@ PAY ATTENTION TO THE CUT-OUT</pre>
   </div>
   <div class="p-5">
     <label class="field-label">XDATA port mode</label>
-    <select class="input-base md:w-2/3" id="cfg-xdataPortMode" data-on-change="cfgChanged()">
+    <select class="input-base md:w-2/3" id="cfg-xdataPortMode" data-on-change="xdataModeChanged()">
       <option value="0">0 - Disabled</option>
       <option value="1" selected>1 - Log + telemetry (recommended, used by Ground Control)</option>
       <option value="3">3 - OIF411 ozone sonde (9600 bps, Ground Control compatible)</option>
+      <option value="4">4 - Simple list of values (for data loggers and your own projects)</option>
     </select>
+    <div id="list-interval-row" class="mt-4 md:w-1/3"><label class="field-label">Time between two lines</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-xdataListInterval" value="1000" min="100" max="65535" data-on-change="limitedChanged(this)"><span class="unit-label">ms</span></div>
+      <p class="field-desc">A measurement takes 0.4 s, with an RPM411 0.6 s. In flight, where the radio comes first, a line comes about every 3 s.</p></div>
     <div class="mt-3 space-y-2 text-xs text-slate-300">
       <div class="flex gap-2 items-baseline"><span class="font-mono text-slate-400 w-16 shrink-0 font-bold">Mode 0</span><span>Port disabled. Nothing is transmitted or read - use when no instrument is connected and the XDATA port is unused.</span></div>
       <div class="flex gap-2 items-baseline"><span class="font-mono text-cyan-400 w-16 shrink-0 font-bold">Mode 1</span><span><strong class="text-white">115200 bps - the standard Ground Control link.</strong> Outputs human-readable <code>[info]</code>/<code>[warn]</code>/<code>[err]</code> diagnostics <em>and</em> compact <code>$NFW</code> telemetry frames that Ground Control decodes, and accepts commands back. The everyday choice for bench work, calibration and pre-flight: connect a USB-UART adapter and open Ground Control at 115200 bps.</span></div>
       <div class="flex gap-2 items-baseline"><span class="font-mono text-violet-400 w-16 shrink-0 font-bold">Mode 3</span><span><strong class="text-white">9600 bps - OIF411 ozone + Ground Control together.</strong> The firmware reads OIF411 xdata frames and sends <code>$NFW</code> telemetry with the ozone data. The XDATA UART is full-duplex, so <strong class="text-white">Ground Control is fully supported the whole time</strong> alongside the instrument - just set the ground-station baud rate to <strong>9600</strong> (a one-click change in Ground Control) and you get the live dashboard, the OIF411 card and the full command set, exactly like Mode 1.</span></div>
+      <div class="flex gap-2 items-baseline"><span class="font-mono text-emerald-400 w-16 shrink-0 font-bold">Mode 4</span><span class="min-w-0"><strong class="text-white">115200 bps - one plain line of values, made for data loggers and your own projects.</strong> Nothing to decode: name, value and unit, separated by semicolons. What is not available at the moment is left out.<code class="block mt-1 overflow-x-auto whitespace-nowrap">Tair=20.10C; Trh=25.20C; RH=45.3%; Tdew=7.8C; Prpm=1003.25hPa; Psea=1019.80hPa; ... Ubat=3.02V; ... state=ok</code></span></div>
     </div>
   </div>
 </div>
@@ -2361,7 +2467,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
       <p class="field-desc">0 = disabled.</p></div>
     <div><label class="field-label">Battery cut-off voltage</label><div class="unit-wrap"><input type="number" step="0.01" class="input-base" id="cfg-batteryCutOffVoltage" value="0" min="0" data-on-change="cfgChanged()"><span class="unit-label">V</span></div>
       <p class="field-desc">Auto power-off below this voltage. Useful for NiMH (damage below 0.8 V/cell). 0 = disabled / max runtime.</p></div>
-    <div class="flex items-start gap-3 md:col-span-2 rsm4x4-only">
+    <div class="flex items-start gap-3 md:col-span-2 rsm4x4-only flight-only">
       <label class="toggle mt-1"><input type="checkbox" id="cfg-ultraPowerSaveAfterLanding" data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
       <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-ultraPowerSaveAfterLanding')">🔋 Ultra power save after landing</span>
         <span class="badge bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 ml-1 align-middle">RSM4x4 only</span>
@@ -2384,12 +2490,12 @@ PAY ATTENTION TO THE CUT-OUT</pre>
       </div>
 
       <div class="flex items-center justify-between gap-3 py-2">
-        <div class="text-xs text-slate-300">Average in-flight
+        <div class="text-xs text-slate-300">Average
           <p class="field-desc mt-0.5" id="power-breakdown">-</p></div>
         <div class="text-right whitespace-nowrap"><span id="power-avg-value" class="font-mono font-bold text-emerald-300">-- mA</span><div class="text-[10px] text-slate-400">continuous</div></div>
       </div>
 
-      <p class="field-desc mt-2">Note: the radio adds about <strong>75 mA while transmitting</strong>. That is not in the average above, since it is only drawn during each packet - consumption throughout the flight varies with radio usage.</p>
+      <p class="field-desc mt-2">Note: the radio adds about <strong>75 mA while transmitting</strong>. That is not in the average above, since it is only drawn during each packet - consumption varies with radio usage.</p>
     </div>
   </div>
 </div>
@@ -2519,12 +2625,12 @@ PAY ATTENTION TO THE CUT-OUT</pre>
     <div class="md:col-span-2 mode-box">
       <div class="mode-head"><span class="text-sky-300">🛰️</span> Improved GNSS fix gathering</div>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div class="flex items-start gap-3">
+        <div class="flight-only flex items-start gap-3">
           <label class="toggle mt-1"><input type="checkbox" id="cfg-improvedGpsPerformance" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
           <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-improvedGpsPerformance')">Improved GPS fix performance</span>
           <p class="field-desc">Silences the Si4032 radio while GPS has &lt;4 sats - its wideband spurious emissions desensitise the GPS receiver, so going quiet dramatically speeds up cold-start fixes.</p></div>
         </div>
-        <div class="flex items-start gap-3">
+        <div class="flight-only flex items-start gap-3">
           <label class="toggle mt-1"><input type="checkbox" id="cfg-disableGpsImprovementInFlight" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
           <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-disableGpsImprovementInFlight')">Disable improvement in flight</span>
           <p class="field-desc">Once flying, stops the radio-silence window so you never get a telemetry gap. Recommended on. Consider turning this off (keep the silence working in flight) only if you fly in environments with very strong GPS interference, where holding the fix matters more than uninterrupted telemetry.</p></div>
@@ -2534,7 +2640,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
           <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-simultaneousGnssSetup')">Simultaneous GNSS setup</span>
           <p class="field-desc">Powers up and configures the GPS at the very start of boot, so it searches for satellites <em>during</em> hardware setup and sensor-boom calibration instead of only afterwards. When the boom is fitted, calibration takes a while and the receiver uses that time to get a head start on its first fix, so the sonde is ready to transmit a valid position much sooner. On by default.</p></div>
         </div>
-        <div class="md:col-span-2">
+        <div class="flight-only md:col-span-2">
           <label class="field-label">Extra quiet hold after fix</label>
           <div class="unit-wrap"><input type="number" class="input-base md:w-1/3" id="cfg-improvedGpsHoldAfterFix" value="20000" min="0" data-on-change="cfgChanged()"><span class="unit-label">ms</span></div>
           <p class="field-desc">Once radio-quiet mode acquires a fix, stay quiet this much longer before the radio resumes, so the fix can settle and gather more satellites before a transmission (which briefly desensitises the receiver) hits it. Losing the fix restarts the hold; it is still capped by the overall radio-silence window. Default 20000 (20 s); set 0 to resume the instant a fix is acquired.</p>
@@ -2556,7 +2662,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
           <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-m10AggressiveOpt')">Aggressive GNSS power saving</span><p class="field-desc">Makes both options above act already at a moderate fix (11-15 satellites): cyclic tracking starts there, and constellation optimization drops Galileo together with the secondary GNSS. Lowest power, at the cost of weaker tracking. Suggested for power-budget-limited flights where no interference is expected.</p></div></div>
       </div>
     </div>
-    <div class="md:col-span-2">
+    <div class="md:col-span-2" id="static-position">
       <p class="field-label mb-2">Static coordinates - <span class="text-slate-400 font-normal">used only when GPS operation mode = 0 (GPS fully disabled / stationary location). If any other GPS mode is selected these are ignored and overwritten by the live fix.</span></p>
       <div class="grid grid-cols-3 gap-3">
         <div><label class="field-label">Latitude</label><div class="unit-wrap"><input type="number" step="0.000001" class="input-base font-mono" id="cfg-gpsLat" value="0" data-on-change="cfgChanged()"><span class="unit-label">°</span></div></div>
@@ -2579,15 +2685,14 @@ PAY ATTENTION TO THE CUT-OUT</pre>
       <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-sensorBoomEnable')">Enable sensor boom</span>
       <p class="field-desc">Turn this on to unlock the full meteorological payload - air temperature and humidity - plus their calibration and heating. This is what makes the sonde a proper weather instrument, so keep it on for any atmospheric flight. Leave it off only for a bare tracker with no boom fitted. (Pressure is a separate option - see the Pressure section.)</p></div>
     </div>
-    <div class="flex items-start gap-3">
+    <div class="flight-only flex items-start gap-3">
       <label class="toggle mt-1"><input type="checkbox" id="cfg-sensorBoomPowerSaving" data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
       <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-sensorBoomPowerSaving')">Sensor boom power saving</span>
       <p class="field-desc">Energy saver for the measurement circuit. When on, the boom is read strictly on the fixed interval below, regardless of CPU load. When off, the boom is read as often as there is spare time between transmissions (and forced at least every 10 s). <strong class="text-emerald-300">Recommended:</strong> set the interval below to match your transmission interval, so the boom is read once per frame - the data stays as fresh as the telemetry while the measurement circuits idle the rest of the time, cutting measurement-circuit power by up to ~50%.</p></div>
     </div>
-    <div><label class="field-label">Power-saving read interval</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-sensorBoomPowerSavingInterval" value="10000" min="1000" data-on-change="cfgChanged()"><span class="unit-label">ms</span></div>
+    <div class="flight-only"><label class="field-label">Power-saving read interval</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-sensorBoomPowerSavingInterval" value="10000" min="1000" data-on-change="cfgChanged()"><span class="unit-label">ms</span></div>
       <p class="field-desc">Used only when power saving is on. Default 10000 (10 s). Best set equal to your transmission interval.</p></div>
 
-    <!-- Sensor calibration mode. RSM4x4/RSM4x5: selectable (NFW or factory). RSM4x2/RSM4x1: factory (Vaisala) only. -->
     <div id="sensorcal-mode-wrap" class="md:col-span-2 mode-box">
       <div class="mode-head"><span class="text-amber-300">🧪</span> Sensor calibration mode</div>
       <p class="field-desc mb-2"><strong class="text-white">This is the master switch for the whole sensor boom.</strong> It decides how temperature and humidity are computed - and the rest of this section changes with it.</p>
@@ -2595,7 +2700,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
         <div><strong class="text-emerald-300">Factory (Vaisala)</strong> - reproduces the boom's <em>original Vaisala factory calibration</em> (coefficients fetched from SondeHub by serial). <strong class="text-white">Expected accuracy: the same you get when receiving a normal factory sonde</strong> - full manufacturer-grade temperature and humidity. Recommended whenever the boom's factory data is available.</div>
         <div><strong class="text-amber-300">NFW algorithms</strong> - the in-house calibration and compensation model. A <strong class="text-white">simplified, close approximation</strong> that brings a boom to life even with <em>no factory calibration data at all</em>. Good, usable readings, but not at the manufacturer's certified accuracy. Use it for booms whose serial was never received by SondeHub, or when you prefer the NFW workflow.</div>
       </div>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4" id="sensorcal-mode-picker">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div><label class="field-label">Calibration mode</label>
           <select class="input-base" id="cfg-sensorCalibrationMode" data-on-change="sensorCalModeChanged()">
             <option value="1">1 - NFW calibration</option>
@@ -2603,8 +2708,6 @@ PAY ATTENTION TO THE CUT-OUT</pre>
           </select>
         </div>
       </div>
-      <p id="sensorcal-factory-only" class="field-desc mb-1 hidden"><strong class="text-emerald-300">RSM4x2 / RSM4x1</strong> now run <strong class="text-white">factory (Vaisala) calibration</strong> only - just enter the boom serial below. (The NFW calibration path is no longer built for these boards.)</p>
-
       <div id="factory-cal-box" class="mt-4 rounded-xl border border-indigo-900/40 bg-indigo-950/20 px-4 py-3" style="display:none">
         <label class="field-label">Measurement boom serial number</label>
         <div class="flex flex-col sm:flex-row gap-2">
@@ -2636,7 +2739,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
 
       <div class="mt-4 pt-3 border-t border-slate-700/60">
         <div class="text-[11px] font-semibold text-slate-300 uppercase tracking-wider mb-2">Measurement corrections</div>
-        <div class="flex items-start gap-3 mb-2">
+        <div class="flight-only flex items-start gap-3 mb-2">
           <label class="toggle mt-1"><input type="checkbox" id="cfg-solarRadiationCorrection" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
           <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-solarRadiationCorrection')">Solar radiation correction</span>
           <p class="field-desc">Sunlight warms the temperature sensor by about 0.1 °C near the ground and up to 1 °C at 35 km. The excess is computed from the sun's position, pressure and climb rate, and subtracted. Works only in flight, with a GPS fix.</p></div>
@@ -2794,7 +2897,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
       <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-humidityModuleHeating')">Humidity module heating</span>
       <p class="field-desc">Automatically (via a <strong>PID algorithm</strong>) <strong>heats the humidity module slightly</strong> to keep it above air temperature so condensation and frost cannot form on it - <strong>so you get noticeably better readings in extreme conditions.</strong> With the NFW calibration it is also kept above -40 °C, where that calibration loses accuracy. <strong class="text-emerald-300">Recommended</strong>: it improves accuracy (cloud, icing, high humidity), draws very little power, and runs fully autonomously and intelligently.</p></div>
     </div>
-    <div class="flex items-start gap-3 md:col-span-2">
+    <div class="flight-only flex items-start gap-3 md:col-span-2">
       <label class="toggle mt-1"><input type="checkbox" id="cfg-heatersPowerOptimisation" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
       <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-heatersPowerOptimisation')">Heaters power optimisation</span>
       <p class="field-desc">Saves battery during the <strong>fast fall right after burst</strong>. Descending faster than 14 m/s lowers the reference heating target by 3 °C; faster than 18 m/s lowers it by 6 °C and switches the humidity module heater off entirely - in that thin, fast airflow the heat would be stripped away anyway. At slower descent rates nothing is altered, and <strong>normal heating comes back automatically</strong> as the fall slows. Does nothing on ascent. <strong class="text-emerald-300">Recommended</strong>.</p></div>
@@ -2803,7 +2906,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
 </div>
 
 <!-- SECTION 20 - LOW-ALTITUDE FAST-TX -->
-<div class="card rsm4x4-only">
+<div class="card rsm4x4-only flight-only">
   <div class="card-header px-5 py-3 flex items-center gap-2">
     <span class="text-fuchsia-400 text-lg">⬇️</span>
     <span class="font-bold text-white">20 · Low-Altitude Fast-TX</span>
@@ -2817,7 +2920,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
 </div>
 
 <!-- SECTION 20b - PRIVATE LANDING -->
-<div class="card rsm4x4-only">
+<div class="card rsm4x4-only flight-only">
   <div class="card-header px-5 py-3 flex items-center gap-2">
     <span class="text-rose-400 text-lg">🕵️</span>
     <span class="font-bold text-white">20b · Private Landing</span>
@@ -2848,7 +2951,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
 </div>
 
 <!-- SECTION 21 - FLIGHT COMPUTING -->
-<div class="card">
+<div class="card flight-only">
   <div class="card-header px-5 py-3 flex items-center gap-2">
     <span class="text-blue-400 text-lg">📈</span>
     <span class="font-bold text-white">21 · Flight Computing</span>
@@ -2898,7 +3001,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
 </div>
 
 <!-- SECTION 24 - DATA RECORDER -->
-<div class="card">
+<div class="card flight-only">
   <div class="card-header px-5 py-3 flex items-center gap-2">
     <span class="text-teal-400 text-lg">💾</span>
     <span class="font-bold text-white">24 · Data Recorder</span>
@@ -3485,27 +3588,34 @@ const STAGE_MAP = {
   "32": ["GPS Perf. Impr. - Fix Acquired",     "Stable GPS fix found. Will exit GPS improvement mode soon and begin transmitting."],
   "50": ["Sonde Ready, Waiting for Fix...",      "Sonde ready. Place outside with clear sky view and wait for GPS fix. Consider enabling improvedGpsPerformance."],
   "59": ["READY FOR FLIGHT!",                  "Check for green LED and OK status. All systems nominal - sonde is ready to be launched."],
+  "70": ["Weather Station - Finding its Place", "Waiting for a GNSS fix, then averaging the altitude for two minutes. Nothing is transmitted until then. Give the sonde a clear view of the sky."],
+  "71": ["Weather Station Running",             "Measuring, and reporting at the interval set in its configuration."],
 };
 
 const STAGE_STYLE = {
   "59": "border-green-300 bg-green-50",
+  "71": "border-green-300 bg-green-50",
   "50": "border-blue-300 bg-blue-50",
+  "70": "border-blue-300 bg-blue-50",
   "31": "border-sky-300 bg-sky-50",
   "32": "border-sky-300 bg-sky-50",
   "11": "border-amber-300 bg-amber-50",
   "12": "border-amber-300 bg-amber-50",
+  "13": "border-amber-300 bg-amber-50",
   "15": "border-amber-300 bg-amber-50",
   "20": "border-orange-300 bg-orange-50",
   "21": "border-orange-300 bg-orange-50",
+  "22": "border-orange-300 bg-orange-50",
+  "23": "border-orange-300 bg-orange-50",
   "25": "border-amber-200 bg-amber-50",
   "26": "border-amber-200 bg-amber-50",
   "27": "border-amber-200 bg-amber-50",
 };
 const STAGE_DOT = {
-  "59": "bg-green-500", "50": "bg-blue-500",
+  "59": "bg-green-500", "71": "bg-green-500", "50": "bg-blue-500", "70": "bg-blue-500",
   "31": "bg-sky-400",   "32": "bg-sky-400",
-  "11": "bg-amber-400", "12": "bg-amber-400", "15": "bg-amber-400",
-  "20": "bg-orange-500","21": "bg-orange-500",
+  "11": "bg-amber-400", "12": "bg-amber-400", "13": "bg-amber-400", "15": "bg-amber-400",
+  "20": "bg-orange-500","21": "bg-orange-500","22": "bg-orange-500","23": "bg-orange-500",
   "25": "bg-amber-300", "26": "bg-amber-300", "27": "bg-amber-300",
 };
 
@@ -3856,6 +3966,8 @@ function parseLine(line) {
     // Stage beacon used in mode 3 before $NFW frames start.
     const code = line.slice(5).replace(/\*.*$/, '').trim();
     if (/^\d{2}$/.test(code)) { setStage(code); updateChecklist(); addLog('stage', code); }
+  } else if (/^\w+=.*; state=/.test(line)) {
+    parseValueList(line);
   } else {
     const m = line.match(/^\[(info|warn|err|stage|gps|boom|pres|flt|sch|ok|ERR|WARN)\]:\s*(.*)/i);
     if (m) {
@@ -3865,6 +3977,40 @@ function parseLine(line) {
       if (tag === 'stage' && /^\d{2}$/.test(msg)) setStage(msg);
     }
   }
+}
+
+// The simple list of values (cable mode 4): "Tair=20.10C; Trh=25.20C; ...; state=ok". It carries the readings
+// of a $NFW frame under plain names, so the dashboard works with it as well.
+const LIST_FIELDS = {
+  Tair: 'mainTemperatureValue', Trh: 'extHeaterTemperatureValue', RH: 'humidityValue', Prpm: 'pressureValue', Pgps: 'pressureValue',
+  Trpm: 'rpm411InternalTemperature', Tmcu: 'mcuTemperature', Tref: 'thermistorTemp', Ubat: 'batV', Crh: 'humidityCapacitance',
+  lat: 'gpsLat', lon: 'gpsLong', alt: 'gpsAlt', sats: 'gpsSats', climb: 'vVCalc',
+};
+const LIST_STAGES = { start: '03', check: '22', gps: '70', cooling: '71', ok: '71', ground: '59', ascent: '59', descent: '59', landed: '59' };
+
+function parseValueList(line) {
+  const v = {};
+  for (const item of line.split('; ')) {
+    const eq = item.indexOf('=');
+    v[item.slice(0, eq)] = item.slice(eq + 1);
+  }
+  const upd = {
+    xdataPortMode: '4',
+    gpsOperationMode: 'sats' in v ? '2' : '0',        // only listed while the receiver is on
+    err: v.fault ? '1' : '0',
+    sensorBoomMainTempError: v.fault === 'boom' ? '1' : '0',
+    calibrationError: v.fault === 'check' ? '1' : '0',
+    rpm411Error: v.fault === 'rpm411' ? '1' : '0',
+    stage: v.state === 'ground' && !(parseInt(v.sats, 10) >= 5) ? '50' : LIST_STAGES[v.state] || '',
+  };
+  if (v.refHeatPwr) upd.referenceHeaterStatus = String(Math.round(parseFloat(v.refHeatPwr) * 3 / 100));
+  if (v.humHeatPwr) upd.extHeaterPwmStatus = String(Math.round(parseFloat(v.humHeatPwr) * 5));
+  for (const name in LIST_FIELDS) if (name in v) upd[LIST_FIELDS[name]] = String(parseFloat(v[name]));   // without the unit
+  Object.assign(tel, upd);
+  frameCount++;
+  setText('frame-count', frameCount);
+  updateUI(upd);
+  updateChecklist();
 }
 
 function parseNFW(line) {
@@ -4318,9 +4464,9 @@ function esc(s) {
                   .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 
-const INIT_DONE = new Set(['04','11','12','15','20','21','25','26','27','50','59']);
-const CAL_STAGES = new Set(['11','12','15','20','21','25','26','27']);
-const RUNTIME_STAGES = new Set(['04','31','32','50','59']);
+const CAL_STAGES = new Set(['11','12','13','15','20','21','22','23','25','26','27']);
+const RUNTIME_STAGES = new Set(['04','31','32','50','59','70','71']);
+const INIT_DONE = new Set([...CAL_STAGES, ...RUNTIME_STAGES]);
 
 function updateChecklist() {
   const stage = tel.stage || '';
@@ -4330,6 +4476,7 @@ function updateChecklist() {
   const hasFix = stage === '59' || sats >= 5;
   const inGpsImprMode = stage === '31' || stage === '32';
   const inCalStage = CAL_STAGES.has(stage);
+  const station = stage === '70' || stage === '71';
 
   const hwInitDone = inCalStage || RUNTIME_STAGES.has(stage);
   const calDone    = RUNTIME_STAGES.has(stage);
@@ -4379,13 +4526,15 @@ function updateChecklist() {
 
   // 5 - GPS acquisition & final check
   if (!calDone)           gcStep(5,'pend','Waiting for calibrations...');
+  else if (station)       stage === '71' ? gcStep(5,'done','Position known') : gcStep(5,'actv',`Finding the position... ${sats} / 5 satellites`);
   else if (inGpsImprMode) gcStep(5,'actv',`Improved GPS mode (stage ${stage}) - radio silent, acquiring fix...`);
   else if (!hasFix)       gcStep(5,'actv',`Searching... ${sats} / 5 satellites`);
   else if (anyErr)        gcStep(5,'err', errMsg());
   else                    gcStep(5,'done',`GPS fix - ${sats} satellites, no errors`);
 
   // 6 - Ready to fly
-  if (!hasFix || inGpsImprMode || !calDone) gcStep(6,'pend','Waiting for GPS fix...');
+  if (stage==='71')                         anyErr ? gcStep(6,'err','Running with a fault - ' + errMsg()) : gcStep(6,'done','Weather station is running');
+  else if (!hasFix || inGpsImprMode || !calDone || station) gcStep(6,'pend','Waiting for GPS fix...');
   else if (anyErr)                          gcStep(6,'err','Not ready - ' + errMsg());
   else if (oifConnWarn)                     gcStep(6,'done','Ready - disconnect GCS cable and connect OIF411 before launch');
   else if (stage==='59')                    gcStep(6,'done','READY FOR FLIGHT - cleared to launch!');
@@ -4406,9 +4555,11 @@ function updateChecklist() {
 
   if (stage === '11') { gcNextAction('blue', 'Temperature calibration: Method 1 (known environment). Place the sensor boom in an environment with a stable, known temperature and wait for calibration to complete.'); return; }
   if (stage === '12') { gcNextAction('blue', 'Temperature calibration: Method 2 (PCB thermal model). No action required - sonde is estimating temperature offset using a polynomial PCB model. Please wait.'); return; }
+  if (stage === '13') { gcNextAction('blue', 'Temperature check: the sonde compares its temperature sensors. No action required, please wait.'); return; }
   if (stage === '15') { gcNextAction('blue', 'Humidity module temperature correction in progress. Keep the sonde in a stable environment (room temperature, no airflow). Please wait.'); return; }
   if (stage === '20') { gcNextAction('err', 'RECONDITIONING ACTIVE - the humidity module will reach ~135 °C. Do NOT touch the sensor boom. Keep it away from flammable materials. Wait until the stage changes.'); return; }
   if (stage === '21') { gcNextAction('err', 'ZERO HUMIDITY CHECK - module will reach ~135 °C. Keep the environment stable: temperature 0-30 °C, humidity 0-60 %RH. Do NOT touch the sensor boom.'); return; }
+  if (stage === '22' || stage === '23') { gcNextAction('err', 'HUMIDITY CHECK - the sensor is heated to ~138 °C to clean it. Do NOT touch the sensor boom and keep it away from flammable materials. It takes about a minute.'); return; }
   if (stage === '25') { gcNextAction('blue', 'Humidity range calibration starting - please wait while the sonde prepares the measurement session.'); return; }
   if (stage === '26') {
     const cap = tel.humidityCapacitance ? `cap=${tel.humidityCapacitance}` : '';
@@ -4423,6 +4574,8 @@ function updateChecklist() {
   }
 
   if (!initDone) { gcNextAction('blue', `Hardware initializing (stage ${stage||'?'})... wait for stages 01-04 to complete.`); return; }
+  if (stage === '70') { gcNextAction('blue', `Weather station: give the sonde a clear view of the sky, it has to find its position first. ${sats}/5 satellites found.`); return; }
+  if (stage === '71') { anyErr ? gcNextAction('err', errMsg() + '. The station keeps running without the affected values.') : gcNextAction('ok', 'The weather station is running.'); return; }
   if (inGpsImprMode) { gcNextAction('blue', `Improved GPS Performance mode active (stage ${stage}) - radio is silent. Place the sonde outdoors with a clear, unobstructed sky view and wait for a stable fix.`); return; }
   if (!hasFix) { gcNextAction('blue', `Place the sonde outdoors with a clear, unobstructed sky view. Searching for satellites... ${sats}/5 found.`); return; }
   if (oifConnWarn && !oifInternalErr) { gcNextAction('blue', 'OIF411 not connected - the xdata port is in use by this GCS cable. This is expected during ground check. Before launch: unplug this serial cable and connect the OIF411 to the xdata port instead.'); return; }
@@ -4504,6 +4657,8 @@ function setPlatform(p) {
   const is4x4 = (p === 'RSM4x4');
   document.querySelectorAll('#app-fw .rsm4x4-only').forEach(el => { el.style.display = is4x4 ? '' : 'none'; });
   updatePowerEstimate();   // recompute (or skip on RSM4x2) the power-draw estimate for the new board
+  updateStationUI();
+  updateProfiles();
 }
 
 // Estimated pressure (mode 2) is RSM4x4-only: it does not fit the RSM4x2 flash. Hide the
@@ -4592,8 +4747,191 @@ function updateM10Visibility() {
 
 function toggleCheck(id) {
   const el = document.getElementById(id);
+  if (el.disabled) return;
   el.checked = !el.checked;
+  el.dispatchEvent(new Event('change'));   // the same as clicking the switch itself
+}
+
+function cfgField(key) { return document.getElementById('cfg-' + key); }
+function cfgOn(key)    { return cfgField(key).checked; }
+
+// ── Profiles ──
+// The settings that depend on what the sonde is used for. Changing from one profile to another leaves nothing
+// of the first one behind. A function gets the present value and returns the new one.
+function profileValues(name) {
+  const flight = {
+    ...gnssPresetValues('accurate'),
+    weatherStationMode: false, foxHuntMode: false,
+    pipTimeSyncSeconds: 15, horusV3TimeSyncSeconds: 15, horusTimeSyncSeconds: 15, aprsTimeSyncSeconds: 30, rttyTimeSyncSeconds: 15, morseTimeSyncSeconds: 15,
+    aprsSsid: v => v === '13' ? '11' : v,             // 13 = weather station, 11 = balloon
+    xdataPortMode: v => v === '4' ? '1' : v,
+    sensorBoomPowerSaving: false, referenceHeating: true, humidityModuleHeating: true,
+    dataRecorderEnable: true, ultraPowerSaveAfterLanding: false,
+  };
+  if (name === 'flight') return flight;
+  if (name === 'endurance') return {
+    ...flight, ...gnssPresetValues('efficient'),
+    pipTimeSyncSeconds: 30, horusV3TimeSyncSeconds: 60, horusTimeSyncSeconds: 60, aprsTimeSyncSeconds: 120, rttyTimeSyncSeconds: 60, morseTimeSyncSeconds: 60,
+    sensorBoomPowerSaving: true, referenceHeating: false, humidityModuleHeating: false,
+    dataRecorderEnable: false, ultraPowerSaveAfterLanding: true,
+  };
+  return {
+    ...gnssPresetValues('accurate'), gpsDynamicModel: 2,   // the receiver knows that it does not move
+    gpsOperationMode: v => v === '0' ? '0' : '2',     // keep a position entered by hand
+    weatherStationMode: true, foxHuntMode: false, aprsEnable: true, xdataPortMode: 4,
+    aprsSsid: v => v === '11' ? '13' : v,
+    referenceHeating: true, humidityModuleHeating: true,
+  };
+}
+
+// What the profile would change in the form: [element, new value]. Leaves out what this board does not have.
+function profileChanges(name) {
+  const changes = [], values = profileValues(name);
+  for (const key in values) {
+    const el = cfgField(key);
+    if (!el || el.disabled || (currentPlatform !== 'RSM4x4' && el.closest('.rsm4x4-only, #m10-section'))) continue;
+    const now = el.type === 'checkbox' ? el.checked : el.value;
+    const to  = typeof values[key] === 'function' ? values[key](now) : el.type === 'checkbox' ? values[key] : String(values[key]);
+    if (to !== now) changes.push([el, to]);
+  }
+  return changes;
+}
+
+let profileUndo = [];   // [element, value before]
+
+function setFields(changes) {
+  return changes.map(([el, to]) => {
+    const before = el.type === 'checkbox' ? el.checked : el.value;
+    if (el.type === 'checkbox') el.checked = to; else el.value = to;
+    return [el, before];
+  });
+}
+
+function clearProfileMarks() { document.querySelectorAll('.just-set').forEach(el => el.classList.remove('just-set')); }
+
+function applyProfile(name) {
+  const changes = profileChanges(name);
+  clearProfileMarks();
+  profileUndo = setFields(changes);
   cfgChanged();
+  changes.forEach(([el]) => (el.closest('.toggle, .unit-wrap') || el).classList.add('just-set'));
+  const title = document.querySelector(`#profile-${name} .text-base`).textContent;
+  document.getElementById('profile-status-text').textContent = changes.length
+    ? `${title}: ${changes.length} setting${changes.length > 1 ? 's' : ''} changed. They have a green frame in the sections below.`
+    : `${title}: all of its settings were in place already.`;
+  document.querySelector('#profile-status button').classList.toggle('hidden', !changes.length);
+  document.getElementById('profile-status').classList.remove('hidden');
+}
+
+function undoProfile() {
+  clearProfileMarks();
+  setFields(profileUndo);
+  profileUndo = [];
+  document.getElementById('profile-status').classList.add('hidden');
+  cfgChanged();
+}
+
+// Marks the profile that the form follows: the station, or the flight profile with the fewest differences.
+function updateProfiles() {
+  const diff = { flight: 0, endurance: 0, station: 0 };
+  for (const name in diff) diff[name] = profileChanges(name).length;
+  const active = cfgOn('weatherStationMode') ? 'station' : diff.endurance < diff.flight ? 'endurance' : 'flight';
+  for (const name in diff) {
+    const tile = document.getElementById('profile-' + name), n = diff[name];
+    tile.classList.toggle('active', name === active);
+    tile.querySelector('.profile-state').textContent = name !== active ? 'Use this profile'
+      : n ? `✓ In use, ${n} setting${n > 1 ? 's' : ''} changed by you` : '✓ In use';
+  }
+}
+
+// ── Weather station and fox hunt: one or the other ──
+function exclusiveModeChanged(el) {
+  const other = cfgField(el.id === 'cfg-foxHuntMode' ? 'weatherStationMode' : 'foxHuntMode');
+  const off = [];
+  if (el.checked && other.checked) {
+    other.checked = false;
+    off.push(other.id === 'cfg-foxHuntMode' ? 'Fox-hunt mode' : 'Weather station mode');
+  }
+  const port = cfgField('xdataPortMode');
+  if (cfgOn('weatherStationMode') && port.value === '3') {
+    port.value = '4';
+    off.push('The ozone sonde on the cable port');
+  }
+  cfgChanged();
+  if (off.length) showAdvisory({
+    icon: 'ℹ️', title: 'These do not work together', confirmText: 'OK', hideCancel: true,
+    html: `${off.join(' and ')} ${off.length > 1 ? 'have' : 'has'} been switched off.`,
+  });
+}
+
+// Puts a number that the firmware would refuse back into its limits.
+function limitedChanged(el) {
+  const n = Math.round(parseFloat(el.value));
+  el.value = Number.isFinite(n) ? Math.min(Math.max(n, +el.min), +el.max) : el.defaultValue;
+  const spread = cfgField('stationReportSpread'), most = Math.floor(cfgField('stationReportInterval').value / 2);
+  if (spread.value > most) spread.value = most;
+  cfgChanged();
+}
+
+function xdataModeChanged() {
+  const port = cfgField('xdataPortMode');
+  if (cfgOn('weatherStationMode') && port.value === '3') {
+    port.value = '4';
+    showAdvisory({
+      icon: 'ℹ️', title: 'Not in a weather station', confirmText: 'OK', hideCancel: true,
+      html: 'An ozone sonde (mode 3) works only in flight. In weather station mode the cable port can be off, in mode 1 or in mode 4.',
+    });
+  }
+  cfgChanged();
+}
+
+function stationPositionMissing() {
+  return cfgField('gpsOperationMode').value === '0' && !(parseFloat(cfgField('gpsLat').value) || parseFloat(cfgField('gpsLong').value));
+}
+
+function enterStationPosition() {
+  cfgField('gpsOperationMode').value = '0';
+  cfgChanged();
+  document.getElementById('static-position').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  cfgField('gpsLat').focus({ preventScroll: true });
+}
+
+// What the station will do with the present settings, line by line, with a mark on what needs attention.
+function updateStationUI() {
+  const on = cfgOn('weatherStationMode'), val = key => cfgField(key).value, port = val('xdataPortMode');
+  document.getElementById('app-fw').classList.toggle('station-mode', on);
+  document.getElementById('list-interval-row').style.display = port === '4' ? '' : 'none';
+  if (!on) return;
+
+  const lines = [];
+  const line = (ok, html) => lines.push(`<li${ok ? '' : ' class="warn"'}><span>${html}</span></li>`);
+  const every = s => s % 60 ? `${s} s` : `${s / 60} min`;
+
+  if (cfgOn('aprsEnable')) {
+    const call = val('aprsCall');
+    line(call !== 'N0CALL' && call !== '', `<strong>Radio:</strong> APRS weather report from ${esc(call)}-${esc(val('aprsSsid'))} on ${esc(val('aprsFreqTable'))} MHz every ${esc(every(val('stationReportInterval')))}`
+      + (call === 'N0CALL' || call === '' ? '. Enter your callsign in section 7' : ''));
+  } else {
+    line(port !== '0', '<strong>Radio:</strong> silent' + (port === '0' ? '. The cable port is off as well, so nothing leaves the sonde' : ''));
+  }
+
+  if (val('gpsOperationMode') !== '0')  line(true, '<strong>Position:</strong> from the GNSS receiver, which is on only for the first minutes. For an exact pressure enter the position and altitude by hand in section 14');
+  else if (stationPositionMissing())    line(!cfgOn('aprsEnable'), '<strong>Position:</strong> not entered' + (cfgOn('aprsEnable') ? '. Nothing is transmitted without it: fill in section 14' : ''));
+  else                                  line(true, `<strong>Position:</strong> ${esc(val('gpsLat'))}, ${esc(val('gpsLong'))}, ${esc(val('gpsAlt'))} m above sea level`);
+
+  if (!cfgOn('sensorBoomEnable'))              line(false, '<strong>Temperature and humidity:</strong> none, the sensor boom is off in section 15');
+  else if (val('sensorCalibrationMode') === '2') line(true, '<strong>Temperature and humidity:</strong> averages of the last minute, with the factory calibration');
+  else if (cfgOn('autoTemperatureCalibration')) line(false, '<strong>Temperature:</strong> with every start, also after a power cut, the station would take the air around it for the temperature entered in section 16. Turn the automatic calibration off there and enter the offset by hand, or use the factory calibration');
+  else                                         line(true, '<strong>Temperature and humidity:</strong> averages of the last minute, with the NFW calibration');
+
+  if (val('pressureMode') === '1') line(true, '<strong>Pressure:</strong> from the RPM411, reduced to sea level');
+  else                             line(true, '<strong>Pressure:</strong> none, only an RPM411 can measure it here');
+
+  if (port === '4')      line(true, `<strong>Cable:</strong> a line of values every ${esc(val('xdataListInterval') / 1000)} s`);
+  else if (port === '1') line(true, '<strong>Cable:</strong> telemetry for Ground Control');
+  else                   line(true, '<strong>Cable:</strong> off. The station measures only for two minutes before each report, which saves the battery');
+
+  document.getElementById('station-summary').innerHTML = lines.join('');
 }
 
 function toggleSection(id) {
@@ -4614,6 +4952,8 @@ function cfgChanged() {
   applyBoomDependentUI();
   updateSensorCalVisibility();   // hide/show the calibration section with the sensor-boom toggle
   updatePowerEstimate();         // refresh the RSM4x4 power-draw estimate from the new settings
+  updateStationUI();
+  updateProfiles();
 }
 
 // Estimated power draw (RSM4x4 only). Rough continuous current at 3 V across the factory
@@ -4630,11 +4970,15 @@ function updatePowerEstimate() {
   const parts = ['base 48'];
 
   if (val('cfg-pressureMode') === '1')  { mA += 23; parts.push('RPM411 +23'); }   // RPM411 barometer connected
-  if (chk('cfg-sensorBoomEnable'))      { mA += 5;  parts.push('boom +5'); }
-  if (chk('cfg-humidityModuleHeating')) { mA += 22; parts.push('hum-heat +22'); }
-  if (chk('cfg-referenceHeating'))      { mA += 22; parts.push('ref-heat +22'); }
+  // A weather station with the cable port off measures and heats only for two minutes before each report.
+  const station = chk('cfg-weatherStationMode');
+  const share = station && val('cfg-xdataPortMode') === '0' ? Math.min(1, 120 / (parseFloat(val('cfg-stationReportInterval')) || 600)) : 1;
+  const add = (on, current, name) => { const c = Math.round(current * share); if (on) { mA += c; parts.push(`${name} +${c}`); } };
+  add(chk('cfg-sensorBoomEnable'), 5, 'boom');
+  add(chk('cfg-humidityModuleHeating'), 22, 'hum-heat');
+  add(chk('cfg-referenceHeating'), 22, 'ref-heat');
 
-  const gpsMode = val('cfg-gpsOperationMode');
+  const gpsMode = station ? '0' : val('cfg-gpsOperationMode');   // a station needs its receiver only in the first minutes
   if (gpsMode === '1')      { mA += 45; parts.push('GPS always-on +45'); }
   else if (gpsMode === '2') {
     // Cyclic tracking is the defining power-saver of the energy-efficient profile; with it
@@ -4896,20 +5240,20 @@ function horusPowerChanged(id) {
   }
 }
 
-// GPS mode on RSM4x4: mode 3 (Intelligent M10) is far better than mode 1; nudge away
-// from 1. Mode 0 (stationary) is a deliberate different use case, so it is not flagged.
+// GNSS mode 1 keeps the receiver of the RSM4x4 at full power for nothing: nudge towards mode 2.
+// Mode 0 (stationary) is a deliberate different use case, so it is not flagged.
 function gpsModeChanged() {
   const el = document.getElementById('cfg-gpsOperationMode');
   cfgChanged();
   if (currentPlatform === 'RSM4x4' && el.value === '1') {
     showAdvisory({
-      icon: '🛰️', title: 'Mode 3 is much better on RSM4x4',
+      icon: '🛰️', title: 'Mode 2 is much better on RSM4x4',
       confirmText: 'Use mode 1 anyway',
-      cancelText: 'Switch to mode 3',
-      html: 'On RSM4x4 the M10 GPS supports <strong>mode 3 - Intelligent management</strong>, which tracks just as well as always-on '
+      cancelText: 'Switch to mode 2',
+      html: 'With the M10 receiver of the RSM4x4, <strong>mode 2 - NFW Intelligent GNSS Algorithms</strong> tracks just as well as always-on '
           + 'while using far less power through adaptive constellation and cyclic-tracking control. Mode 1 keeps the receiver at full '
-          + 'power the whole flight for no real benefit here. Prefer mode 3 unless you have a specific reason not to.',
-      onCancel: () => { el.value = '3'; cfgChanged(); }
+          + 'power the whole flight for no real benefit here. Prefer mode 2 unless you have a specific reason not to.',
+      onCancel: () => { el.value = '2'; cfgChanged(); }
     });
   }
 }
@@ -4945,18 +5289,13 @@ function updateCalVisibility() {
 // ── Factory (Vaisala) sensor calibration - mode 2 ──
 let factoryCal = null;   // { serial, cal:{factory*...}, mainboard, telemetry, fetched }
 
-// The mode selector lives in the Sensor Boom card. RSM4x4 / RSM4x5 can choose NFW or
-// factory (Vaisala) calibration. RSM4x2 / RSM4x1 run factory (Vaisala) only. With the
-// sensor boom disabled there are no measurements at all, so the whole calibration section
-// (mode switch + NFW cal cards) is hidden and nothing is required.
+// The mode selector lives in the Sensor Boom card. With the sensor boom disabled there are no
+// measurements at all, so the whole calibration section (mode switch + NFW cal cards) is hidden
+// and nothing is required.
 function updateSensorCalVisibility() {
   const wrap = document.getElementById('sensorcal-mode-wrap');
   const sel  = document.getElementById('cfg-sensorCalibrationMode');
   if (!wrap || !sel) return;
-
-  const is4x4  = currentPlatform === 'RSM4x4';
-  const picker = document.getElementById('sensorcal-mode-picker');
-  const note   = document.getElementById('sensorcal-factory-only');
 
   // Sensor boom off -> hide the entire calibration section (nothing to calibrate).
   const boomEl = document.getElementById('cfg-sensorBoomEnable');
@@ -4969,19 +5308,8 @@ function updateSensorCalVisibility() {
     return;
   }
 
-  // RSM4x4 / RSM4x5 can choose NFW or factory. RSM4x2 / RSM4x1 run factory (Vaisala) only,
-  // so hide the NFW/factory picker there and force factory (mode 2).
   wrap.style.display = '';
-  if (is4x4) {
-    if (picker) picker.style.display = '';
-    if (note)   note.classList.add('hidden');
-  } else {
-    if (picker) picker.style.display = 'none';
-    if (note)   note.classList.remove('hidden');
-    sel.value = '2';
-  }
-
-  const factoryActive = sel.value === '2';   // always true on RSM4x2 / RSM4x1
+  const factoryActive = sel.value === '2';
   const box = document.getElementById('factory-cal-box');
   if (box) box.style.display = factoryActive ? '' : 'none';
   document.getElementById('lag-correction-row').style.display = factoryActive ? '' : 'none';
@@ -5303,6 +5631,7 @@ const FW_BOOL_FIELDS = new Set([
   'aprsEnable','aprsToneCalibrationMode',
   'rttyEnable','morseEnable','morseBeaconMode',
   'foxHuntMode','foxHuntFmMelody','foxHuntCwTone','foxHuntMorseMarker',
+  'weatherStationMode',
   'foxHuntLowVoltageAdditionalMarker',
   'ledStatusEnable',
   'ultraPowerSaveAfterLanding',
@@ -5316,7 +5645,7 @@ const FW_BOOL_FIELDS = new Set([
   'autoTemperatureCalibration','autoHumidityModuleTemperatureCorrection',
   'humidityModuleEnable','reconditioningEnabled','zeroHumidityCalibration',
   'humidityCalibrationDebug',
-  'factoryTemperatureCheck','factoryHumidityCheck',   // RSM4x4 factory-mode self-checks
+  'factoryTemperatureCheck','factoryHumidityCheck',
   'solarRadiationCorrection','humidityLagCorrection',
   'referenceHeating','humidityModuleHeating','heatersPowerOptimisation',
   'autoResetEnable',
@@ -5385,24 +5714,16 @@ function collectConfig() {
   // value like "sp5abc-11" can never reach the firmware.
   if (typeof cfg.aprsCall === 'string') cfg.aprsCall = cfg.aprsCall.toUpperCase().replace(/-.*/, '').replace(/[^A-Z0-9]/g, '').slice(0, 6);
 
-  // Sensor calibration. Both boards can use factory (Vaisala) mode 2; RSM4x2 / RSM4x1 are
-  // factory-only. When factory is selected and a calibration is downloaded, splice in the
-  // coefficients. startCompile() blocks compiling factory mode without a download WHILE THE
-  // BOOM IS ENABLED, so we never ship zeroed factory coefficients that would matter (with
-  // the boom off the coefficients are unused).
-  if ('sensorCalibrationMode' in cfg) {
-    const wantFactory = (parseInt(cfg.sensorCalibrationMode, 10) === 2) || currentPlatform !== 'RSM4x4';
-    if (wantFactory && factoryCal && factoryCal.cal) {
-      cfg.sensorCalibrationMode = 2;
-      Object.assign(cfg, factoryCal.cal);   // factory* coefficients at full precision
-      cfg.boomSerialNumber = (factoryCal.serial || '').toUpperCase();   // reported in telemetry
-    } else if (currentPlatform === 'RSM4x4') {
-      cfg.sensorCalibrationMode = 1;   // RSM4x4 without a downloaded calibration -> NFW (mode 1)
-      cfg.boomSerialNumber = '';
-    } else {
-      cfg.sensorCalibrationMode = 2;   // RSM4x2 is factory-only (unused coefficients when boom is off)
-      cfg.boomSerialNumber = '';
-    }
+  // Sensor calibration. When factory (Vaisala) mode 2 is selected and a calibration is downloaded,
+  // splice in the coefficients. startCompile() blocks compiling factory mode without a download
+  // WHILE THE BOOM IS ENABLED, so we never ship zeroed factory coefficients that would matter
+  // (with the boom off there are no measurements).
+  if (cfg.sensorCalibrationMode === 2 && factoryCal && factoryCal.cal) {
+    Object.assign(cfg, factoryCal.cal);   // factory* coefficients at full precision
+    cfg.boomSerialNumber = (factoryCal.serial || '').toUpperCase();   // reported in telemetry
+  } else {
+    cfg.sensorCalibrationMode = 1;   // without a downloaded calibration -> NFW (mode 1)
+    cfg.boomSerialNumber = '';
   }
   return cfg;
 }
@@ -5452,20 +5773,26 @@ function syncAprsSymbolUI() {
 let pendingCompilePlatform = null;
 function startCompile(platform) {
   if (!ensureVerified()) return;
-  // Factory (Vaisala) calibration needs a downloaded coefficient set first: RSM4x2 / RSM4x1
-  // are factory-only, RSM4x4 only in mode 2. BUT only when the sensor boom is actually
-  // enabled - with the boom off there are no measurements, so no calibration is required.
+  // Factory (Vaisala) calibration needs a downloaded coefficient set first. BUT only when the
+  // sensor boom is actually enabled - with the boom off there are no measurements, so no
+  // calibration is required.
   const calSel = document.getElementById('cfg-sensorCalibrationMode');
   const boomEl = document.getElementById('cfg-sensorBoomEnable');
   const boomOn = !boomEl || boomEl.checked;
-  const needsFactory = boomOn && ((platform !== 'RSM4x4') || (calSel && calSel.value === '2'));
+  const needsFactory = boomOn && calSel && calSel.value === '2';
   if (needsFactory && !(factoryCal && factoryCal.cal)) {
     updateSensorCalVisibility();
-    const msg = (platform !== 'RSM4x4')
-      ? 'RSM4x2 / RSM4x1 use factory (Vaisala) calibration only. Enter the measurement-boom serial and download its calibration before compiling (or disable the sensor boom).'
-      : 'Download the factory calibration for your sonde serial before compiling in mode 2, or switch back to NFW calibration.';
-    setFactoryCalStatus(msg, false);
+    setFactoryCalStatus('Download the factory calibration for your sonde serial before compiling in mode 2, or switch to NFW calibration.', false);
     document.getElementById('sensorcal-mode-wrap').scrollIntoView({behavior:'smooth', block:'center'});
+    return;
+  }
+  if (cfgOn('weatherStationMode') && cfgOn('aprsEnable') && stationPositionMissing()) {
+    showAdvisory({
+      icon: '📍', title: 'The station does not know where it is', confirmText: 'Enter the position',
+      html: 'The GNSS receiver is off and no coordinates are entered, so the station would never transmit. '
+          + 'Enter its latitude, longitude and altitude, or turn the receiver on (section 14).',
+      onConfirm: enterStationPosition,
+    });
     return;
   }
   pendingCompilePlatform = platform;

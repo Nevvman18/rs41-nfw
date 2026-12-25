@@ -62,6 +62,16 @@ float hypsometricPressure(float p1, float h1, float h2, float tvMean) {
   return p1 * expf(-G_OVER_R * (h2 - h1) / tvMean);
 }
 
+float altimeterSetting(float p, float altitude) {
+  const float n = 0.190263f;                                           // R * lapse / g of the standard atmosphere
+  return expf(logf(expf(n * logf(p)) + 8.41727e-5f * altitude) / n);   // 1013.25^n * 0.0065 / 288.15
+}
+
+float dewPoint(float t, float rh) {
+  float g = logf(0.01f * rh) + 17.625f * t / (243.04f + t);            // Magnus formula, Alduchov and Eskridge 1996
+  return 243.04f * g / (17.625f - g);
+}
+
 float virtualTemperature(float tempC, float vapourPressurePa, float pressureHpa) {
   // vapour pressure in Pa / (100 * hPa) is the mole fraction of water
   return (tempC + 273.15f) / (1.0f - 0.378f * vapourPressurePa / (100.0f * pressureHpa));

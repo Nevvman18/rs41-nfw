@@ -56,7 +56,7 @@ This project is an approach for reusing [all revisions](./hw/README.md#older-vs-
         * Beacon operation, transmitting short beep with a specified interval
 * Thorough support of RS41 hardware, including GPS, radio, power circuitry, heaters etc., timers ...and:
 * **Precise atmospheric measurements from the original silver sensor boom** - external air **temperature** and **relative humidity**, read through hardware timers with custom correction algorithms, using **factory calibration** data, for fast, low-noise output!
-* **Usage of original Vaisala sensor stalk calibration data** - allows to reproduce readings 1:1 of what you see when you receive one! There is also a legacy NFW calibration mode which doesn't use Vaisala calibration data
+* **Usage of original Vaisala sensor stalk calibration data** - allows to reproduce readings 1:1 of what you see when you receive one! There is also a legacy NFW calibration mode which doesn't use Vaisala calibration data, on all boards
 * **Corrections known from professional soundings** - heating of the temperature sensor by sunlight, slow response of the humidity sensor in the cold, dependence of the humidity sensor on air pressure and the ground-check factor of the RPM411
 * **Simple usage** of sensor boom - just type in the serial number in the sounding software and the firmware will be compiled ready-to-launch, without the need for any hard calibration procedures!
 * Automatic calibration modes - **temperature check**, **humidity check** and reconditioning - all automatic to ensure best accuracy
@@ -68,7 +68,8 @@ This project is an approach for reusing [all revisions](./hw/README.md#older-vs-
 * **Safety features**, including GPS watchdog and position improvement (these two nicely improve flights in environments with interference/noise), battery voltage protection, sensors defrosting and condensation prevention, system reset watchdog
 * **Power saving** features, including GPS power management (together with powersaving modes and OFF mode for stationary use cases), flight modes, after-landing powersave and advanced heating algorithms.
 * **User-friendly** firmware and IDE allows users to easily customimze the device operation
-* Weather station mode, supporting APRS WX report, constant coordinates
+* **Weather station mode** for a sonde that stays in one place - APRS weather reports at a set interval, averaged readings, pressure reduced to sea level, automatic cleaning of the humidity sensor ([how to set it up](./fw/OPERATION_MANUAL.md#weather-station))
+* **Simple list of values** on the serial port (`Tair=20.1C; RH=45.3%; ...`), once or twice a second, for data loggers and your own projects
 * Fox hunting mode, with CW and FM audio beacons
 * Flight controlling algorithms, including the ability to rapidly send packets when below a set altitude, to capture the lowest frames on descent
 * Support for extending hardware capabilities, including **XDATA port**, which allows usage of Sounding Software or external XDATA instruments (ozone interface)
@@ -119,19 +120,20 @@ For more details about HAB and sonde hunting, please look on google and social m
 ## RS41-NFW Sounding Software
 A single web application that takes you from a blank sonde to a flight-ready one, entirely in the browser, at [nfw.flada.ovh](https://nfw.flada.ovh) - ready to use, nothing to install. It is the recommended way to use RS41-NFW.
 
-The interface has **two tabs**.
+Besides the home page it has **two tools**.
 
-### Tab 1 - Firmware Builder
+### Firmware Builder
 Builds a ready-to-flash `.bin` without any local toolchain (no Arduino IDE, no STM32 core, no libraries).
 
 * **Firmware source** - fetch the latest firmware straight from this GitHub repository.
-* **Board selection** - pick `RSM4x4 / RSM4x5` (STM32L412) or `RSM4x2 / RSM4x1` (STM32F100). A side-by-side comparison table lists every hardware and feature difference (GPS module, radio modes, algorithms), so you know what your board supports before you build - I really recommend only to use the new RS41 revisions if possible.
+* **Board selection** - pick `RSM4x4 / RSM4x5` (STM32L412) or `RSM4x2 / RSM4x1` (STM32F100). The main differences between them (GPS module, power draw, radio modes) are listed there, so you know what your board supports before you build - I really recommend only to use the new RS41 revisions if possible.
+* **Profiles** - one click sets up everything that depends on the use: a flight with the best data, a flight with a long endurance or a weather station. Your callsigns, frequencies and calibration stay as they are, the changed settings are marked, and *Undo* brings the previous ones back.
 * **Guided configuration** - every firmware option from `CONFIG.h` is exposed as a form with tons of manuals and guides. Irrelevant options hide themselves based on the board and your other choices.
 * **Online compile** - one click compiles your configuration fast on the server. When it finishes, you **flash it in the browser** or download the compiled `.bin`, and you can also **Save settings** to reload later.
 * **Settings file (local only)** - save the whole configuration to a small text file and load it back later, all in the browser. The file is generated and parsed on your machine and never uploaded, so a configuration you share stays yours. Handy for keeping a per-sonde profile or reusing a known-good setup.
 * **Flashing** - after a successful build the page shows exactly what to do next: **flash from your browser** (Chromium WebUSB) with your ST-Link, flash the `.bin` with [OpenOCD](#firmware-flashing) (cross-platform terminal commands auto-matched to your MCU), or with [STM32CubeProgrammer](#firmware-flashing) (Windows/Linux GUI)
 
-### Tab 2 - Ground Station
+### Ground Control
 Connects directly to the sonde over USB (to the sonde's XDATA UART pins) and turns the pre-flight routine into a clear checklist. It uses the browser **Web Serial API**, so it runs in a Chromium-based browser (Chrome / Edge) with no driver or app to install. <br>
 If you don't know how to connect the sonde to your computer via serial adapter, check the [serial connection guide](./fw/FLASHING.md#connecting-the-serial-interface-to-the-sonde).
 
@@ -205,6 +207,11 @@ See: [hw/README.md](./hw/README.md)
   * **LEDs and flight detection.** LEDs really turn off above `ledAutoDisableHeight` (`0` = never). A GPS altitude jump on the ground no longer counts as a burst. With `dataRecorderFlightNoiseFiltering` off, burst and landing were never detected.
   * **Ozone.** The pump efficiency table is the one for 3.0 cm3 of cathode solution (it was an average of two columns), and the preparation guide follows the Vaisala and WMO/ASOPOS documents.
   * **Heating** of the humidity module stops when the sensor boom fails, and no longer swings by up to 20 C after long transmissions (Morse, RTTY). **Removed settings** that did nothing: `horusV3Bdr`, `oif411MsgWaitTime`.
+  * **Weather station mode.** For a sonde that stays in one place (`weatherStationMode`): an APRS weather report every 10 minutes with averages of the last minute and the pressure reduced to sea level, a GNSS receiver that is switched off once the position is known, automatic cleaning of the humidity sensor, and a watchdog. The [Operation Manual](./fw/OPERATION_MANUAL.md#weather-station) shows how to set it up.
+  * **Simple list of values.** New cable mode 4 for data loggers and your own projects: one line of `name=value` pairs once or twice a second instead of the `$NFW` frames, with raw sensor values for a calibration of your own.
+  * **Profiles in the Firmware Builder.** Best data, long endurance or weather station: one click sets everything that depends on the use, and *Undo* takes it back.
+  * **NFW calibration on the older boards.** It is back on RSM4x2 / RSM4x1, so a boom without factory calibration data works there too.
+  * **APRS weather report** (`aprsOperationMode = 2`): the pressure is there with `pressureMode = 2` as well, a failed sensor is left out instead of repeating its last value, and temperatures below -73 C no longer break the format.
   * **Documentation** and all option descriptions checked against the code.
   * **Sounding Software.** Calibration data from SondeHub is validated on the server and shown as plain text (it could carry HTML that ran in the browser). Settings of one build no longer leak into the next one. Firmware can't be replaced while a build is running. On a slow connection the defaults arriving late no longer overwrite what you have already entered. Build ids are long and random, one rating per build, limits on request sizes, queue use and memory, optional log retention. Leaflet and Tailwind are served locally, with a Content-Security-Policy on top. Pinned dependencies and `arduino-cli`. New [self-hosting](#self-hosting) docs.
   * **Firmware.** Fixed a one-byte stack overflow in every RTTY / Morse telemetry frame (time string), and buffers that long callsigns and comments (Ground Station frame) or out-of-range values could overrun. All the maths is single-precision now, so the build is 5.7 KB smaller (RSM4x2 default config: 97% -> 88% of flash) and all the radio modes fit together with room to spare. It also leaves 640 bytes of RAM more.

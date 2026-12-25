@@ -35,6 +35,8 @@ This manual describes how an RS41-NFW sonde behaves and how each feature works.
   * [Heating](#heating)
 * [GNSS](#gnss)
 * [XDATA port and OIF411 ozone](#xdata-port-and-oif411-ozone)
+  * [Simple list of values](#simple-list-of-values)
+* [Weather station](#weather-station)
 * [Flight computing and recovery](#flight-computing-and-recovery)
   * [Flight detection and burst](#flight-detection-and-burst)
   * [Low-altitude fast-TX](#low-altitude-fast-tx)
@@ -45,7 +47,7 @@ This manual describes how an RS41-NFW sonde behaves and how each feature works.
 
 ## Firmware configuration overview
 
-`CONFIG.h` is organised into sections (board revision, TX timing, each radio mode, status LEDs, XDATA / OIF411, power, GPS, sensor boom, temperature and humidity calibration, pressure, heating, fast-TX, flight computing, system, button, data recorder, and the filter/PID constants). Each value carries a comment; read it before changing anything.
+`CONFIG.h` is organised into sections (board revision, TX timing, each radio mode, fox-hunt and weather station modes, status LEDs, XDATA / OIF411, power, GPS, sensor boom, temperature and humidity calibration, pressure, heating, fast-TX, flight computing, system, button, data recorder, and the filter/PID constants). Each value carries a comment; read it before changing anything.
 
 ### Board revision
 
@@ -54,7 +56,7 @@ The one setting you must get right. In Section 1 of `CONFIG.h`, uncomment exactl
 // #define RSM4x4   // RSM4x4 / RSM4x5  (STM32L412RBT6, LQFP64) - newer boards
 // #define RSM4x2   // RSM4x2 / RSM4x1  (STM32F100C8T6B, LQFP48) - older boards
 ```
-The PCB revision is printed at the bottom of the board. If you are unsure which one you have, see [hw/README.md](../hw/README.md#older-vs-newer---how-do-i-know-which-one-im-holding-now). In the Sounding Software you just click your board; the comparison table there lists every difference between the two. Selecting the wrong board will not compile correctly or will not run properly.
+The PCB revision is printed at the bottom of the board. If you are unsure which one you have, see [hw/README.md](../hw/README.md#older-vs-newer---how-do-i-know-which-one-im-holding-now). In the Sounding Software you just click your board; the most important differences between the two are listed there. Selecting the wrong board will not compile correctly or will not run properly.
 
 ### First-time settings to change
 
@@ -66,6 +68,8 @@ For a first flight, review at least:
 * Sensor boom, temperature and humidity calibration (Sections 15-17).
 
 All of these are explained below.
+
+The Firmware Builder has three **profiles** to start from: a flight with the best data, a flight with a long endurance and a [weather station](#weather-station). A profile sets what depends on the use - transmission intervals, GNSS, sensors, heating, data recorder and the cable port - and leaves callsigns, frequencies, power and calibration alone.
 
 
 ## Device operation
@@ -80,7 +84,7 @@ On power-up the firmware runs its start-up sequence (hardware init, sensor boom 
 
 ### Operation stages
 
-The firmware reports a numeric **operation stage** (e.g. `01`...`59`) throughout start-up and flight. With the XDATA port in mode 1 these are printed on the serial log and shown live by the Ground Station tab of the Sounding Software, so you always know what the sonde is doing. Stage **59 - READY FOR FLIGHT** means start-up and all calibrations finished without error and the sonde is cleared for launch.
+The firmware reports a numeric **operation stage** (e.g. `01`...`59`) throughout start-up and flight. With the XDATA port in mode 1 these are printed on the serial log and shown live by the Ground Station tab of the Sounding Software, so you always know what the sonde is doing. Stage **59 - READY FOR FLIGHT** means start-up and all calibrations finished without error and the sonde is cleared for launch. A [weather station](#weather-station) ends in stage **71** (working), after **70** (finding its position).
 
 ### Status LEDs
 
@@ -99,6 +103,8 @@ LED meaning during **start-up and calibration**:
 * **5 quick green blinks** - boot complete, system started and entering normal operation.
 
 A brief hold of the button in power-off mode is confirmed by **3 red blinks** before the sonde shuts down.
+
+A [weather station](#weather-station) and the [fox-hunt mode](#fox-hunt-mode) use short flashes instead.
 
 LEDs can be disabled entirely (`ledStatusEnable = false`) and turn themselves off above `ledAutoDisableHeight` (default 1000 m above sea level, `0` = never) to save power.
 
@@ -182,7 +188,7 @@ A standard 1200-baud AX.25 / AFSK modem (1200 Hz and 2200 Hz tones). Section 7. 
   | `P` | pressure in 0.1 hPa | `P10132` = 1013.2 hPa |
   | `J` | GNSS interference warning, 0 or 1 | `J0` |
   | `R` | board: `4` = RSM4x4 / 4x5, `2` = RSM4x2 / 4x1 | `R4` |
-* **2 - Weather station (APRS WX report).** Sends a traditional WX report built from the onboard sensors: temperature, humidity and, with the RPM411 (`pressureMode = 1`), pressure. The battery voltage follows as text. This format always uses the weather station symbol.
+* **2 - Weather report (APRS WX format).** Temperature, humidity and pressure from the onboard sensors; the battery voltage follows as text. A value that cannot be measured is left out. This format always uses the weather station symbol. The pressure is the one at the sonde. For a sonde that stays on the ground use the [weather station](#weather-station) mode instead: it averages the readings and reduces the pressure to sea level, as weather networks expect.
 
 The callsign is limited to 6 characters by the protocol; the SSID is a separate setting. The symbol is chosen with two characters: `aprsSymTable` is `/` for the primary table (balloon `O`, car `>`, ...), and a digit or a capital letter there selects the alternate table with that character drawn over the icon. Leave `aprsDigi` empty to send without a digipeater path.
 
@@ -236,13 +242,10 @@ The firmware also reads the **MCU's own internal temperature sensor** (both boar
 
 ### Sensor calibration mode (Vaisala calibration data vs NFW calibrations)
 
-> [!NOTE]
-> **Board support (v70).** Both board families now run the **Vaisala factory calibration**. On **RSM4x4 / RSM4x5 (STM32L412)** you can pick either mode with the switch below (default factory). The older **RSM4x1 / RSM4x2 (STM32F100)** boards are **factory-only**: the NFW calibration path is no longer built for the F100 (the factory maths was moved to single precision so it fits, and dropping NFW frees the room), so those boards always use the manufacturer coefficients. Because the F100 has no NFW fallback, its build **requires** a downloaded factory calibration when the sensor boom is enabled - the Firmware Builder enforces this by asking for the measurement-boom serial before it will compile (unless the boom is disabled, in which case no calibration is needed).
+A master switch, `sensorCalibrationMode` (Section 15b), chooses how sensors are computed - it governs the whole measurement chain. Both modes work on all boards.
 
-On RSM4x4 / RSM4x5 a master switch, `sensorCalibrationMode` (Section 15b), chooses how sensors are computed - it governs the whole measurement chain. On RSM4x2 / RSM4x1 it is fixed at factory.
-
-* **`1` - NFW algorithms** (RSM4x4 / RSM4x5 only). The in-house calibration and compensation model. A simplified but close approximation that brings any boom to life - even one whose factory calibration data was never received. Readings are good and usable, but not at the manufacturer's accuracy. This mode uses the [Temperature calibration](#temperature-calibration) and [Humidity calibration](#humidity-calibration) routines described below.
-* **`2` - Vaisala factory (default; the only mode on RSM4x2 / RSM4x1).** Reproduces the boom's **original Vaisala factory calibration**, using the per-boom coefficients (temperature polynomials, the full humidity `matrixU` surface and its dependence on air pressure) downloaded from SondeHub by serial number. **Expected accuracy is the same you get from a normally received factory sonde** - full manufacturer-grade temperature and humidity. The factory data belongs to one specific boom, so coefficients are never interchangeable between serials.
+* **`1` - NFW algorithms.** The in-house calibration and compensation model. A simplified but close approximation that brings any boom to life - even one whose factory calibration data was never received. Readings are good and usable, but not at the manufacturer's accuracy. This mode uses the [Temperature calibration](#temperature-calibration) and [Humidity calibration](#humidity-calibration) routines described below.
+* **`2` - Vaisala factory (default).** Reproduces the boom's **original Vaisala factory calibration**, using the per-boom coefficients (temperature polynomials, the full humidity `matrixU` surface and its dependence on air pressure) downloaded from SondeHub by serial number. **Expected accuracy is the same you get from a normally received factory sonde** - full manufacturer-grade temperature and humidity. The factory data belongs to one specific boom, so coefficients are never interchangeable between serials.
 
 > [!NOTE]
 > Factory mode is set up in the Sounding Software's sensor-boom section: choose *Factory (Vaisala)* and enter the serial **engraved on the silver measurement boom** (the central part of its structure, not the mainboard). For best results use a matching boom + sonde pair that share the same serial (printed on the styrofoam packaging and on the boom). You may also pair the boom with any mainboard and enter only the boom serial, but because the factory data also captures the original mainboard's small imperfections, expect a deviation of readings with a mismatched board (from empirical home testing) - it may equally well read perfectly, this is just the worst case to be aware of.
@@ -336,6 +339,7 @@ The XDATA expansion port on the bottom of the sonde is configured by `xdataPortM
 * **0** - disabled.
 * **1** - **combined log + telemetry (recommended).** Emits human-readable `[info]` / `[warn]` / `[err]` lines and periodic compact `$NFW` telemetry frames at 115200 bps. This is the mode the **Ground Station** tab reads.
 * **3** - **OIF411 ozone sonde** (9600 bps). The `$NFW` telemetry frames are sent in this mode too, at the same speed.
+* **4** - [simple list of values](#simple-list-of-values) (115200 bps) for data loggers and your own projects.
 
 Mode 2, the old raw-NMEA GPS bridge, was removed in v68: the receiver now runs the binary UBX protocol, so there is no NMEA stream to pass on.
 
@@ -348,6 +352,75 @@ In mode 3 the firmware talks to a Vaisala **OIF411** electro-chemical (ECC) ozon
 * Enable the Data Recorder to log the full OIF411 telemetry.
 
 The pump efficiency table is the one of Komhyr (1986) for the SPC-6A with 3.0 cm3 of cathode solution, recommended by WMO/ASOPOS 2.0.
+
+### Simple list of values
+
+In mode 4 the port sends plain text: one line of `name=value` pairs, separated by a semicolon and a space.
+
+```
+Tair=4.44C; Trh=9.41C; RH=56.0%; Tdew=-3.6C; Prpm=1000.79hPa; Psea=1017.30hPa; Trpm=24.0C; Tmcu=23.0C; Tref=25.0C; refHeatPwr=0%; humHeatPwr=10%; Ubat=3.00V; Rair=1077.86ohm; Rrh=983.15ohm; Crh=47.367pF; lat=52.22970; lon=21.01220; alt=137.9m; up=47137s; state=ok
+```
+
+A [weather station](#weather-station) sends a line every `xdataListInterval` (default 1000 ms); 500 ms gives two lines per second as long as no RPM411 is fitted, because a measurement takes 0.4 s, and 0.6 s with one. In flight the radio comes first, so a line comes about every 3 s, and none during a long transmission. **A value that is not available at the moment is left out**, so look for the names and not for the position in the line.
+
+| Name | Meaning |
+| --- | --- |
+| `Tair` | air temperature |
+| `Trh` | temperature of the humidity sensor, which is kept a little warmer than the air |
+| `RH` | relative humidity of the air |
+| `Tdew` | dew point |
+| `Prpm` | pressure at the sonde, measured by the RPM411 |
+| `Psea` | the same reduced to sea level (altimeter setting, QNH); weather station only |
+| `Pgps` | pressure computed from the GPS altitude; in flight, without a working RPM411 |
+| `Trpm`, `Tmcu`, `Tref` | temperature of the RPM411, of the processor and of the board next to the reference resistors |
+| `refHeatPwr`, `humHeatPwr` | power of the reference heater and of the humidity sensor heater, in percent of the maximum |
+| `Ubat` | battery voltage |
+| `Rair`, `Rrh`, `Crh` | raw values for a calibration of your own: resistance of the two temperature sensors and capacitance of the humidity sensor, before any correction |
+| `lat`, `lon`, `alt` | position in degrees and altitude above sea level |
+| `sats`, `climb` | satellites in use and vertical speed; only while the GNSS receiver is on, `climb` only in flight |
+| `up` | time since power-on |
+| `state` | `start`, `check` (start-up check or cleaning, the humidity sensor is hot), then for a station `gps` (finding its position), `cooling` (the sensor cools down after a cleaning) and `ok`, for a flight `ground`, `ascent`, `descent` and `landed` |
+| `fault` | only when there is one: `boom` (sensor boom), `check` (the start-up check or calibration failed), `rpm411` or `battery` |
+
+Reading it takes a few lines, for example in Python with [pyserial](https://pypi.org/project/pyserial/):
+
+```python
+import serial
+
+for line in serial.Serial('/dev/ttyUSB0', 115200):
+    values = dict(item.split('=', 1) for item in line.decode('ascii', 'ignore').strip().split('; ') if '=' in item)
+    print(values.get('Tair'), values.get('RH'), values.get('Psea'))
+```
+
+Ground Control understands this list as well, so its dashboard also works in mode 4.
+
+
+## Weather station
+
+A sonde that has done its flight still has a very good thermometer, hygrometer and, with an RPM411, barometer. In the weather station mode it stays in one place, measures and sends an APRS weather report every 10 minutes, or only prints the values on the cable. Choose the *Weather station* profile in the Firmware Builder, or set `weatherStationMode = true` (Section 10b). The other radio modes and everything that belongs to a flight are off.
+
+**Reports.** Every `stationReportInterval` (default 600 s) the station sends the averages of the last minute, on all frequencies of `aprsFreqTable`. Each interval is changed by a random time of up to `stationReportSpread` (default 30 s), so that two stations do not keep talking over each other. A report looks like this:
+
+```
+!5213.78N/02100.73E_.../...g...t037h84b10148 U=2999mV  NFWv77
+```
+
+It means 37 F (2.8 C), 84 %RH and 1014.8 hPa at sea level; the dots stand for the wind, which the sonde cannot measure. A value that is not known is left out. With `aprsEnable = false` the radio stays silent.
+
+**The first minutes.** The first report goes out two to four minutes after power-on, or as soon as the position is known. It shows that the radio works, but the temperature and the humidity may be missing, because the sensor is still warm from the start-up check. The next one follows as soon as it can be complete.
+
+**Setting it up:**
+1. *Place.* Outdoors, about 1.5 m above grass, in a ventilated radiation shield that keeps the sun and the rain away. Without a shield the temperature is several degrees too high in the sun; the sunlight correction works only in flight. Let the boom hang free and keep it away from anything that melts or burns: cleaning heats the humidity sensor to about 138 C.
+2. *Position.* With the GNSS receiver on, the station averages its altitude for two minutes and then switches the receiver off. Eight metres of altitude error make 1 hPa of sea-level pressure, so for an exact pressure set `gpsOperationMode = 0` and enter `gpsLat`, `gpsLong` and `gpsAlt` by hand, with the altitude from a topographic map.
+3. *Radio.* Set your callsign, the SSID (13 is usual for a weather station) and the APRS frequency of your region in Section 7.
+4. *Calibration.* Use the factory calibration. With the NFW one switch `autoTemperatureCalibration` off and enter `mainTemperatureCorrectionC` by hand: the automatic calibration takes the air at power-on for `environmentStartupAirTemperature`, and would do so after every power cut.
+5. *Power.* On two AA cells a station lasts a day or two, so for a permanent one use a 3 V supply. It needs about 0.1 A, and up to 0.6 A for a minute while the sensor is cleaned. Bridge the pads of the button and leave `buttonMode = 0`, then the station starts by itself after a power cut. With the cable port off (`xdataPortMode = 0`) it measures only for two minutes before each report, which saves the battery.
+
+**Cleaning.** A humidity sensor left outdoors collects water and dirt and starts to read too high. The station heats it to about 138 C for 30 s, like the start-up check does, at least every `stationReconditioningHours` (default 24, `0` = never). It does so earlier when the sensor stays wet: after 30 minutes above 102 %RH or 3 hours above 97 %RH, and if that does not help, again after 2, 4 and then every 8 hours. The heat disturbs the readings, so the temperature is left out for 3 minutes and the humidity for 5. Reports every 10 minutes stay complete.
+
+**Status LED.** A short flash every 5 s: green - all is well, orange - the position is not known yet, red - a fault (sensor boom, RPM411, start-up check or low battery).
+
+**Left alone.** If the program ever hangs, a hardware watchdog restarts the station within about 17 s, and `autoResetEnable` restarts it every 7 days.
 
 
 ## Flight computing and recovery
