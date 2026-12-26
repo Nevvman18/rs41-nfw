@@ -60,6 +60,7 @@ export function drawn(w, h, paint) {
 // Positions on it are pixels of the 1500 px wide photo rsm425_front.jpg: 110 px are 1 cm, measured
 // on the pins of the connector, which are 2 mm apart.
 const SCALE = 110;
+const DEEP = -.78;                                              // cm, the board and what sits on it lie this much deeper than the origin
 export const onBoard = (px, py, z = 0) => new Vector3((427 - py) / SCALE, (755 - px) / SCALE, z);
 
 const OUTLINE = [[69, 253], [410, 227], [441, 226], [441, 256], [450, 264], [465, 264], [474, 256], [474, 226], [1034, 225], [1034, 255],
@@ -114,28 +115,45 @@ export function createBoard() {
 
   g.add(createXdata());
   const led = onBoard(1311, 607, .16);
-  g.userData.leds = { red: ledDot(0xff2a1a, led.x + .06, led.y, led.z), green: ledDot(0x2bff66, led.x - .06, led.y, led.z) };
-  g.add(g.userData.leds.red, g.userData.leds.green);
+  const lamp = g.userData.lamp = createLamp();
+  lamp.position.copy(led);
+  g.add(lamp);
   const solder = onBoard(1331, 604);
   g.add(mesh(new CapsuleGeometry(.12, .6, 4, 12), M.steel, solder.x, solder.y, -.12));
   return g;
 }
 
-export function ledDot(color, x, y, z) {
-  const dot = mesh(new SphereGeometry(.05, 12, 8), new MeshBasicMaterial({ color, toneMapped: false }), x, y, z);
-  const glow = mesh(new PlaneGeometry(1.5, 1.5), new MeshBasicMaterial({ color, transparent: true, depthWrite: false, toneMapped: false,
-    alphaMap: null, map: glowTexture() }), 0, 0, .02);
-  dot.add(glow);
-  dot.visible = false;
-  return dot;
-}
-let glowMap;
-function glowTexture() {
-  return glowMap ??= drawn(128, 128, (g, w) => {
+// The red and the green LED next to each other; both at once give orange. The light is drawn with a
+// white-hot middle and a wide halo of the pure colour, so that it also shows on the white case.
+// set(colour, inCase): 'red', 'green', 'orange' or 'off'; in the case it shines through the opening of the label.
+const LAMP = { red: ['#ffd9cf', '#ff1f0a'], green: ['#dcffe2', '#00e23c'], orange: ['#fff3cf', '#ff9a00'] };
+const lampMaps = {};
+function lampMap(name) {
+  return lampMaps[name] ??= drawn(256, 256, (g, w) => {
+    const [core, pure] = LAMP[name], rgb = pure.slice(1).match(/../g).map(x => parseInt(x, 16)).join(), rgba = a => `rgba(${rgb},${a})`;
     const r = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
-    r.addColorStop(0, 'rgba(255,255,255,.95)'); r.addColorStop(.18, 'rgba(255,255,255,.55)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+    r.addColorStop(0, '#fff'); r.addColorStop(.07, core); r.addColorStop(.13, rgba(1)); r.addColorStop(.22, rgba(.86)); r.addColorStop(.42, rgba(.42)); r.addColorStop(.7, rgba(.13)); r.addColorStop(1, rgba(0));
     g.fillStyle = r; g.fillRect(0, 0, w, w);
   });
+}
+function createLamp() {
+  const g = new Group(), light = () => new MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false });
+  const chips = [-.06, .06].map(x => mesh(new SphereGeometry(.05, 12, 8), new MeshBasicMaterial({ toneMapped: false }), x, 0, 0));
+  const halo = mesh(new PlaneGeometry(3.4, 3.4), light(), 0, 0, .02);
+  halo.renderOrder = 3; halo.castShadow = halo.receiveShadow = false;
+  g.add(...chips, halo);
+  g.visible = false;
+  g.set = (name, inCase) => {
+    g.visible = name in LAMP;
+    halo.position.z = inCase ? 1.05 - DEEP : .02;
+    halo.material.depthTest = !inCase;    // it also shines on the edge of the case above the label
+    if (!g.visible || g.shows === name) return;
+    g.shows = name;
+    chips[0].visible = name !== 'red'; chips[1].visible = name !== 'green';
+    chips[0].material.color.set(LAMP.green[1]); chips[1].material.color.set(LAMP.red[1]);
+    halo.material.map = lampMap(name); halo.material.needsUpdate = true;
+  };
+  return g;
 }
 
 // ── XDATA connector ────────────────────────────────────────────────────────────────────────────
@@ -271,7 +289,7 @@ function spring(points, width, material, thick = .035) {
 
 export function createHolder() {
   const g = new Group(), cells = new Group();
-  [[.78, 0], [-.78, Math.PI]].forEach(([x, turn]) => {
+  [[.75, 0], [-.75, Math.PI]].forEach(([x, turn]) => {
     const cell = createBattery();
     cell.position.set(x, .09, .92); cell.rotation.set(0, turn ? 1.45 : -1.45, turn);
     cells.add(cell);
@@ -280,7 +298,7 @@ export function createHolder() {
     pad.position.x = clamp.position.x = x;
     g.add(pad, clamp);
   });
-  g.add(box(2.12, .035, .62, M.steel, 0, -3.09, .62));                  // joins the two cells
+  g.add(box(2.06, .035, .62, M.steel, 0, -3.09, .62));                  // joins the two cells
   g.add(cells);
   g.userData.cells = cells;
   loadParts().then(parts => { const frame = mesh(parts.holder, clear(), 0, 0, 0); frame.renderOrder = 2; frame.name = 'frame'; g.add(frame); }, () => {});
@@ -290,52 +308,68 @@ export function createHolder() {
 // ── Enclosure ──────────────────────────────────────────────────────────────────────────────────
 // The foam halves, the plastic clips and the stick of the unwinder come from sonde.bin. They were
 // measured on photographs of a sonde. Every vertex also carries how much of the sky it can see.
+// The file packs well: it holds differences to the vertex before, bytes of one kind next to each other.
 const parcels = {};
 export function loadParts(file = 'sonde.bin') {
-  return parcels[file] ??= fetch(MODELS + file).then(r => { if (!r.ok) throw new Error(`${file}: ${r.status}`); return r.arrayBuffer(); }).then(b => {
-    const n = new Uint32Array(b, 0, 1)[0], parts = {};
+  return parcels[file] ??= fetch(MODELS + file).then(r => { if (!r.ok) throw new Error(`${file}: ${r.status}`); return r.arrayBuffer(); }).then(buffer => {
+    const b = new Uint8Array(buffer), n = new DataView(buffer).getUint32(0, true), parts = {};
     let at = 4 + n;
-    for (const { name, v, t, min, size } of JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)))) {
-      const packed = new Uint16Array(b, at, v * 3), around = at + v * 6 + (v % 2) * 2, slope = new Int8Array(b, around, v * 4), open = new Uint8Array(b, around, v * 4);
-      const p = new Float32Array(v * 3), nr = new Float32Array(v * 3), shade = new Float32Array(v), g = parts[name] = new BufferGeometry();
-      for (let i = 0; i < v * 3; i++) p[i] = min[i % 3] + packed[i] / 65535 * size;
-      for (let i = 0; i < v; i++) { for (let k = 0; k < 3; k++) nr[i * 3 + k] = slope[i * 4 + k] / 127; shade[i] = open[i * 4 + 3] / 255; }
+    for (const { name, v, t, min, size } of JSON.parse(new TextDecoder().decode(b.subarray(4, at)))) {
+      const p = new Float32Array(v * 3), nr = new Float32Array(v * 3), shade = new Float32Array(v), index = new Uint16Array(t * 3), g = parts[name] = new BufferGeometry();
+      for (let k = 0; k < 3; k++, at += v * 2) for (let i = 0, x = 0; i < v; i++) { x = x + b[at + i] + (b[at + v + i] << 8) & 65535; p[i * 3 + k] = min[k] + x / 65535 * size; }
+      for (let k = 0; k < 3; k++, at += v) for (let i = 0, x = 0; i < v; i++) { x = x + b[at + i] << 24 >> 24; nr[i * 3 + k] = x / 127; }
+      for (let i = 0; i < v; i++) shade[i] = b[at + i] / 255;
+      at += v;
+      for (let i = 0, next = 0; i < t * 3; i++) { const back = b[at + i] + (b[at + t * 3 + i] << 8); index[i] = next - back; if (!back) next++; }
+      at += t * 6;
       g.setAttribute('position', new BufferAttribute(p, 3)); g.setAttribute('normal', new BufferAttribute(nr, 3)); g.setAttribute('shade', new BufferAttribute(shade, 1));
-      g.setIndex(new BufferAttribute(new Uint16Array(b, around + v * 4, t * 3), 1));
-      at = around + v * 4 + t * 6 + (t % 2) * 2;
+      g.setIndex(new BufferAttribute(index, 1));
     }
     return parts;
   });
 }
 
 // White parts in the shade of others. Foam also gets its skin: flat cells with thin seams, projected
-// from three sides, and the round marks that the mould leaves along both edges of the front.
-export function shaded(material, skin, marks = true, depth = 1) {
+// from three sides, depth tells how clearly they show. marks: a picture of what the mould presses into
+// the inside of a part, seen along z, see mould(). even: white all around, without shadows; the light only
+// models the form a little, and the grain of the foam stays.
+export function shaded(material, skin, marks = null, depth = .3, even = false) {
+  material.userData.even = even;
   material.onBeforeCompile = s => {
     if (skin) s.uniforms.skin = { value: skin };
+    if (marks) s.uniforms.marks = { value: marks };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float shade; varying float vShade; varying vec3 vAt, vOut;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvShade = shade; vAt = position; vOut = normal;');
     const put = (chunk, code) => { s.fragmentShader = s.fragmentShader.replace(`#include <${chunk}>`, `#include <${chunk}>\n${code}`); };
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vShade; varying vec3 vAt, vOut;${skin ? ' uniform sampler2D skin; uniform mat3 normalMatrix;' : ''}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vShade; varying vec3 vAt, vOut;${skin || marks ? ' uniform sampler2D skin, marks; uniform mat3 normalMatrix;' : ''}`);
     if (skin) {
       put('map_fragment', `vec3 side = pow(abs(normalize(vOut)), vec3(8.)); side /= side.x + side.y + side.z;
-        vec3 sx = texture2D(skin, vAt.zy / 3.).xyz, sy = texture2D(skin, vAt.xz / 3.).xyz, sz = texture2D(skin, vAt.xy / 3.).xyz;
+        vec3 sx = texture2D(skin, vAt.zy / 2.3).xyz, sy = texture2D(skin, vAt.xz / 2.3).xyz, sz = texture2D(skin, vAt.xy / 2.3).xyz;
         vec3 tilt = vec3(0., sx.y - .5, sx.x - .5) * side.x + vec3(sy.x - .5, 0., sy.y - .5) * side.y + vec3(sz.xy - .5, 0.) * side.z;
         float cell = sx.z * side.x + sy.z * side.y + sz.z * side.z;
-        vec2 mark = vec2(abs(vAt.x) - 2.52, mod(vAt.y + 4.12, 2.12) - 1.06); float r = length(mark), on = ${marks ? 'step(1.2, vAt.z) * side.z * step(-3.6, vAt.y)' : '0.'};
-        float inside = on * smoothstep(.34, .32, r), ring = on * (smoothstep(.27, .30, r) - smoothstep(.30, .335, r));
-        vec2 dot_ = fract(mark / .1) - .5; float d = length(dot_), dots = inside * step(r, .22) * smoothstep(.34, .2, d);
-        tilt = mix(tilt, vec3(0.), inside * .85) + vec3(mark / max(r, .01) * ring * .55 * sign(.3 - r) + dot_ * dots * 1.6, 0.) * vec3(sign(vAt.x), 1., 1.);
-        cell = mix(cell, 1. - .22 * dots, inside * .8);
-        cell = mix(1., cell, ${depth.toFixed(2)}); diffuseColor.rgb *= mix(vec3(.80, .83, .865), vec3(1.), cell);`);
-      put('roughnessmap_fragment', 'roughnessFactor = mix(.5, roughnessFactor, cell);');
+        cell = mix(1., cell, ${depth.toFixed(2)}); diffuseColor.rgb *= mix(vec3(.86, .88, .905), vec3(1.), cell);`);
       put('normal_fragment_maps', 'normal = normalize(normal + normalMatrix * tilt * ' + (.62 * depth).toFixed(3) + ');');
     }
+    if (marks) put('normal_fragment_maps', `if (vOut.z * ${marks.userData.front ? '-1.' : '1.'} > .8) {
+        vec2 px = vec2(1. / 512., 1. / 1280.), at = vec2(vAt.x / 5.952 + .5, (vAt.y + 7.313) / 15.28);
+        float a = texture2D(marks, at + vec2(px.x, 0.)).r - texture2D(marks, at - vec2(px.x, 0.)).r, b = texture2D(marks, at + vec2(0., px.y)).r - texture2D(marks, at - vec2(0., px.y)).r;
+        normal = normalize(normal + normalMatrix * vec3(a, b, 0.) * ${marks.userData.front ? '-.6' : '.6'});
+      }`);
     // light bounces between white walls, so the corners stay brighter than their view of the sky
     put('aomap_fragment', `float bounced = max(vShade, ((vShade * 1.504 - 3.674) * vShade + 3.17) * vShade);
-      reflectedLight.indirectDiffuse *= bounced; reflectedLight.indirectSpecular *= vShade; reflectedLight.directDiffuse *= mix(.35, 1., bounced);`);
+      ${even ? `vec3 sunny = vec3(0.), around = vec3(0.);
+      #if NUM_DIR_LIGHTS > 0
+        sunny = mix(vec3(dot(directionalLights[0].color, vec3(.2126, .7152, .0722))), directionalLights[0].color, .35) * mix(.78, 1., .5 + .5 * dot(normal, directionalLights[0].direction));
+        ${skin ? 'sunny *= 1. + dot(normalMatrix * tilt, directionalLights[0].direction) * ' + (1.2 * depth).toFixed(3) + ';' : ''}
+      #endif
+      #ifdef USE_ENVMAP
+        around = mix(getIBLIrradiance(normal), getIBLIrradiance(-normal), .38);
+      #endif
+      reflectedLight.directDiffuse = vec3(0.); reflectedLight.directSpecular *= .4; reflectedLight.indirectSpecular *= .5 * vShade;
+      reflectedLight.indirectDiffuse = diffuseColor.rgb * RECIPROCAL_PI * (sunny + around) * mix(.8, 1., bounced) * mix(.61, .69, smoothstep(.1, .95, dot(normal, normalize(vViewPosition))));` : `
+      reflectedLight.indirectDiffuse *= bounced; reflectedLight.indirectSpecular *= vShade; reflectedLight.directDiffuse *= mix(.35, 1., bounced);`}`);
   };
-  material.customProgramCacheKey = () => skin ? `foam${marks}${depth}` : 'shaded';
+  material.customProgramCacheKey = () => `shaded${even ? 'even' : ''}${skin ? 'foam' + depth : ''}${marks ? 'marks' + marks.userData.front : ''}`;
   return material;
 }
 // Clear plastic: hardly there from the front, brighter towards the edges, with its reflections on top
@@ -361,59 +395,89 @@ export function foamSkin() {
 export function whiteMaterials() {
   if (whites) return whites;
   const skin = foamSkin();
-  return whites = { foam: shaded(plain(0xf6f6f3, .8), skin), clip: shaded(plain(0xf0f0ec, .4)) };
+  const front = mould(true), back = mould(false);
+  return whites = { front: shaded(plain(0xf6f6f4, .9), skin, front, .42, true), back: shaded(plain(0xf6f6f4, .9), skin, back, .42, true), clip: shaded(plain(0xefefec, .42), null, null, 0, true) };
+}
+
+// What the mould leaves inside the foam: a clock with the date and the signs of recycling. 8 px per mm, x to the right from the front.
+function mould(front) {
+  const map = drawn(512, 1280, (g, w, h) => {
+    g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.setTransform(8, 0, 0, -8, w / 2, h - 12); g.lineCap = g.lineJoin = 'round';
+    const flip = front ? -1 : 1, ink = v => { g.fillStyle = g.strokeStyle = `rgb(${v},${v},${v})`; };
+    const ring = (x, y, r) => { ink(150); g.lineWidth = .5; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); };
+    const text = (str, x, y, size, turn = 0, mirrored = flip) => { ink(190); g.save(); g.translate(x, y); g.scale(mirrored, 1); g.rotate(turn); g.scale(1, -1); g.font = `600 ${size}px Inter, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(str, 0, 0); g.restore(); };
+    // three arrows that follow each other, with a number inside
+    const cycle = (x, y, r, sign) => {
+      ink(190); g.lineWidth = r * .16;
+      for (let k = 0; k < 3; k++) { const a = Math.PI / 2 + k * Math.PI * 2 / 3, b = a - Math.PI * 2 / 3, p = t => [x + r * (Math.cos(a) * (1 - t) + Math.cos(b) * t), y + r * (Math.sin(a) * (1 - t) + Math.sin(b) * t)]; g.beginPath(); g.moveTo(...p(.12)); g.lineTo(...p(.72)); g.stroke();
+        const [ex, ey] = p(.9), [mx, my] = p(.68), nx = -(ey - my) * .8, ny = (ex - mx) * .8; g.beginPath(); g.moveTo(ex, ey); g.lineTo(mx + nx, my + ny); g.lineTo(mx - nx, my - ny); g.closePath(); g.fill(); }
+      text(sign, x, y - r * .06, r * .8);
+    };
+    const clock = (x, y, r) => { ring(x, y, r); ring(x, y, r * .52); for (let k = 1; k <= 12; k++) { const a = Math.PI / 2 - k * Math.PI / 6 * flip; text(String(k), x + Math.cos(a) * r * .77, y + Math.sin(a) * r * .77, r * .27, a - Math.PI / 2, 1); } ink(190); g.lineWidth = .7; g.beginPath(); g.moveTo(x, y - r * .4); g.lineTo(x, y + r * .4); g.stroke(); };
+    if (front) { cycle(11, 127.6, 5.4, '6'); text('PS-E', 11, 120, 3.6); clock(-4, 75.5, 8.6); }
+    else { cycle(1.8, 117.3, 5.4, '6'); text('PS-E', 1.8, 109.7, 3.6); clock(1.5, 60.5, 9.6); }
+  });
+  map.colorSpace = ''; map.userData.front = front;
+  return map;
 }
 
 // Height of the curved front over the seam, in mm, for y in mm from the lower end
 const FRONT_ARC = [.1168, -.7824, -.6394, -7.407, -4.8419, 26.5223];
 const arcAt = y => FRONT_ARC.reduce((sum, c) => sum * ((y - 90) / 60) + c, 0);
-const bodyPoint = (x, y, z = 0) => new Vector3(x / 10, (y - 73.6) / 10, (z - 1) / 10);          // mm on the body to cm in the scene
+// mm on the photographs of the body to cm in the scene. The case was measured on pictures scaled by its length; next to
+// the board, whose size is known from its connectors, it turned out a little smaller.
+const bodyPoint = (x, y, z = 0) => new Vector3(x * .093, y * .0955 - 7.17, z * .0955 - .1306);
 
-// The sticker over the lamps, in mm: k is px per mm. Its hole lies over the two LEDs of the board.
+// For a sticker: the whole sky over every point of it
+const unshaded = geo => geo.setAttribute('shade', new BufferAttribute(new Float32Array(geo.attributes.position.count).fill(1), 1));
+
+// The sticker with the lamps and the serial number, in mm: k is px per mm. It is white like the foam, goes around
+// the lower clip and has a hole over the two LEDs of the board. Everything stands on one grid: the same margin
+// left and right, the words under the type, the signs of the lamps under the first word.
 function printedLabel(serial, type) {
-  const [x0, y0, x1, y1, k] = [-29.3, 12.7, 27.6, 29.5, 22], s = new Shape(), r = 1.4, hole = new Path();
+  const [x0, y0, x1, y1, k] = [-28.2, 9.1, 28.2, 28.6, 24], s = new Shape(), r = 1.4, hole = new Path(), margin = 3, words = -.9, first = -13.4;
   const at = (x, y) => [(x - x0) * k, (y1 - y) * k];
-  s.moveTo(x0 + r, y0); s.lineTo(x1 - r, y0); s.absarc(x1 - r, y0 + r, r, -Math.PI / 2, 0); s.lineTo(x1, y1 - r); s.absarc(x1 - r, y1 - r, r, 0, Math.PI / 2);
+  s.moveTo(x0 + r, y0); [[-9.95, y0], [-11.2, 11.4], [-11.2, 16.3], [12.2, 16.3], [12.2, 11.6], [10.05, y0], [x1 - r, y0]].forEach(p => s.lineTo(...p));
+  s.absarc(x1 - r, y0 + r, r, -Math.PI / 2, 0); s.lineTo(x1, y1 - r); s.absarc(x1 - r, y1 - r, r, 0, Math.PI / 2);
   s.lineTo(x0 + r, y1); s.absarc(x0 + r, y1 - r, r, Math.PI / 2, Math.PI); s.lineTo(x0, y0 + r); s.absarc(x0 + r, y0 + r, r, Math.PI, Math.PI * 1.5);
-  hole.absellipse(-17, 22.3, 2.3, 2.8, 0, Math.PI * 2, true); s.holes.push(hole);
-  const geo = new ShapeGeometry(s, 10), p = geo.attributes.position, uv = geo.attributes.uv;
+  hole.absellipse(-17.8, 21.8, 2.3, 2.8, 0, Math.PI * 2, true); s.holes.push(hole);
+  const geo = new ShapeGeometry(s, 16), p = geo.attributes.position, uv = geo.attributes.uv;
   for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), v = bodyPoint(x, y, 6.62);
+    const x = p.getX(i), y = p.getY(i), v = bodyPoint(x, y, 6.6);
     uv.setXY(i, (x - x0) / (x1 - x0), (y - y0) / (y1 - y0)); p.setXYZ(i, v.x, v.y, v.z);
   }
   const map = drawn(Math.round((x1 - x0) * k), Math.round((y1 - y0) * k), (g, w, h) => {
-    g.fillStyle = '#f8f8f6'; g.fillRect(0, 0, w, h);
-    const text = (str, x, y, size, weight = 400, color = '#26292d') => { g.fillStyle = color; g.font = `${weight} ${size * k}px Inter, sans-serif`; g.fillText(str, ...at(x, y)); };
-    text('Radiosonde', -27.6, 25.6, 2.5, 500); text(type, -13.2, 25.6, 2.5, 700);
-    [['Wait…', 22, '#4fae2b', 1], ['OK', 18.6, '#4fae2b', 0], ['Error', 15.2, '#e0344b', 1]].forEach(([str, y, color, blinks]) => {
-      const [x, py] = at(-12, y + .7);
-      g.fillStyle = g.strokeStyle = color; g.lineWidth = .32 * k;
-      g.beginPath(); g.arc(x, py, .95 * k, 0, 7); g.fill();
-      if (blinks) for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; g.beginPath(); g.moveTo(x + Math.cos(a) * 1.4 * k, py + Math.sin(a) * 1.4 * k); g.lineTo(x + Math.cos(a) * 1.8 * k, py + Math.sin(a) * 1.8 * k); g.stroke(); }
-      g.lineWidth = .55 * k; g.lineCap = 'round';
-      for (const [a, b] of blinks ? [[-9.5, -8.4], [-7.6, -6.5]] : [[-9.5, -6.5]]) { g.beginPath(); g.moveTo(...at(a, y + .7)); g.lineTo(...at(b, y + .7)); g.stroke(); }
+    g.fillStyle = '#f6f6f4'; g.fillRect(0, 0, w, h);
+    const text = (str, x, y, size, weight = 400, align = 'left') => { g.fillStyle = '#26292d'; g.textAlign = align; g.font = `${weight} ${size * k}px Inter, sans-serif`; g.fillText(str, ...at(x, y)); };
+    text('Radiosonde', first, 25.9, 2.05, 500); text(type, words, 25.9, 2.05, 700);
+    [['Wait…', 22.8, '#4fae2b', 1], ['OK', 20.3, '#4fae2b', 0], ['Error', 17.8, '#e0344b', 1]].forEach(([str, y, color, blinks]) => {
+      const [x, py] = at(first + .85, y + .68);
+      g.fillStyle = g.strokeStyle = color; g.lineWidth = .26 * k;
+      g.beginPath(); g.arc(x, py, .8 * k, 0, 7); g.fill();
+      if (blinks) for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; g.beginPath(); g.moveTo(x + Math.cos(a) * 1.12 * k, py + Math.sin(a) * 1.12 * k); g.lineTo(x + Math.cos(a) * 1.45 * k, py + Math.sin(a) * 1.45 * k); g.stroke(); }
+      g.lineWidth = .5 * k; g.lineCap = 'round';
+      for (const [a, b] of blinks ? [[3.6, 4.6], [5.6, 6.6]] : [[3.6, 6.6]]) { g.beginPath(); g.moveTo(...at(first + a, y + .68)); g.lineTo(...at(first + b, y + .68)); g.stroke(); }
       g.lineCap = 'butt';
-      text(str, -5.2, y, 2.2);
+      text(str, words, y, 1.95);
     });
-    let seed = 11; const cell = .36, [cx, cy] = at(-28.4, 14.3);                            // the square code
+    let seed = 11; const cell = .36, [cx, cy] = at(x0 + margin, 11.2);                       // the square code
     g.fillStyle = '#1c1f22';
     for (let j = 0; j < 14; j++) for (let i = 0; i < 14; i++) {
       seed = seed * 16807 % 2147483647;
       if (i === 0 || j === 0 || (i === 13 ? j % 2 === 0 : j === 13 ? i % 2 === 0 : seed % 100 < 48)) g.fillRect(cx + i * cell * k, cy - (j + 1) * cell * k, cell * k + .6, cell * k + .6);
     }
-    const [bx, by] = at(16, 22.4);                                                             // the button is under this mark
-    g.strokeStyle = '#3a3e43'; g.lineWidth = .22 * k; g.beginPath(); g.arc(bx, by, 3.4 * k, 0, 7); g.stroke();
-    g.lineWidth = .55 * k; g.beginPath(); g.arc(bx, by, 1.85 * k, -Math.PI * .32, Math.PI * 1.32); g.stroke();
-    g.beginPath(); g.moveTo(bx, by - 2.4 * k); g.lineTo(bx, by - .3 * k); g.stroke();
-    text('Serial number', 10.4, 16.1, 1.45, 400, '#6b7077'); text(serial, 10.4, 13.2, 2.7, 500);
-    g.fillStyle = '#2a2d31'; g.beginPath(); g.arc(...at(24.4, 26.7), .5 * k, 0, 7); g.fill();
+    const [bx, by] = at(18.9, 22.9);                                                             // the button is under this mark
+    g.strokeStyle = '#26292d'; g.lineWidth = .2 * k; g.beginPath(); g.arc(bx, by, 3 * k, 0, 7); g.stroke();
+    g.lineWidth = .52 * k; g.beginPath(); g.arc(bx, by, 1.62 * k, -Math.PI * .32, Math.PI * 1.32); g.stroke();
+    g.beginPath(); g.moveTo(bx, by - 2.1 * k); g.lineTo(bx, by - .3 * k); g.stroke();
+    text(serial, 18.9, 16.1, 2.6, 500, 'center');
   });
-  return mesh(geo, new MeshPhysicalMaterial({ map, roughness: .3, clearcoat: .5, clearcoatRoughness: .22 }));
+  return mesh(unshaded(geo), shaded(new MeshPhysicalMaterial({ map, roughness: .5, clearcoat: .15, clearcoatRoughness: .3 }), null, null, 0, true));
 }
 
 // Our own sticker, on the curve of the front, where the weather services put theirs
 function ownSticker() {
-  const [w, y0, y1, x, k] = [46, 47, 112, 0, 20], geo = new PlaneGeometry(w, y1 - y0, 1, 36), p = geo.attributes.position, n = geo.attributes.normal;
+  const [w, y0, y1, x, k] = [45.2, 47, 111, 0, 20], geo = new PlaneGeometry(w, y1 - y0, 1, 36), p = geo.attributes.position, n = geo.attributes.normal;
   for (let i = 0; i < p.count; i++) {
     const y = p.getY(i) + (y0 + y1) / 2, d = (arcAt(y + .5) - arcAt(y - .5)), len = Math.hypot(1, d), v = bodyPoint(p.getX(i) + x, y - .1 * d / len, arcAt(y) + .1 / len);
     p.setXYZ(i, v.x, v.y, v.z); n.setXYZ(i, 0, -d / len, 1 / len);
@@ -431,16 +495,16 @@ function ownSticker() {
     g.fillStyle = 'rgba(23,25,28,.16)'; g.fillRect(4 * k, 52 * k, (w - 8) * k, 2);
     text('github.com/Nevvman18/rs41-nfw', 57.5, 2.3, 500, '#5b6169');
   });
-  return mesh(geo, new MeshStandardMaterial({ map, transparent: true, roughness: .55 }));
+  return mesh(unshaded(geo), shaded(new MeshStandardMaterial({ map, transparent: true, roughness: .55 }), null, null, 0, true));
 }
 
 // ── Sensor boom ────────────────────────────────────────────────────────────────────────────────
 // A strip of flexible board under a mirror coating that keeps the light of the sun out. It is drawn
 // flat, in mm: u across it, v along it, counted from the top of the body. supple() then bends it.
 // [u, v, radius of the corner]; the arms end where the loop of the temperature sensor begins
-const FILM = [[-6.2, -40.6, 0], [6.2, -40.6, 0], [6.2, -34.4, .4], [4.75, -32.8, .5], [4.75, 63, 2], [6.05, 70, 3], [6.4, 90, 2], [6.3, 96, .3], [5.6, 96, .2], [5.5, 94.6, .6], [3, 93.4, .6], [3, 80, 1], [-5.6, 80, 1], [-5.6, 93.4, .6], [-7.7, 94.6, .6], [-7.8, 96, .2], [-9, 96, .3], [-9, 76, 2], [-4.75, 63.9, 2], [-4.75, -32.8, .5], [-6.2, -34.4, .4]];
-const MIRROR = [[-4, -27.6, 0], [4, -27.6, 0], [4, -18, 0], [4.6, -18, 0], [4.6, 16, 0], [3.95, 16, 0], [3.95, 37, 0], [4.6, 37, 0], [4.6, 52, 0], [3.95, 52, 0], [3.95, 62, 2], [5.9, 70.4, 3], [6.25, 90, 2], [6.2, 95.8, .3], [5.7, 95.8, .2], [5.65, 94.4, .6], [3.15, 93.2, .6], [3.15, 79.85, 1],
-  [-5.75, 79.85, 1], [-5.75, 93.2, .6], [-7.85, 94.4, .6], [-7.9, 95.8, .2], [-8.85, 95.8, .3], [-8.85, 76.2, 2], [-4.6, 64.4, 2], [-4.6, 45, 0], [-3.95, 45, 0], [-3.95, 30, 0], [-4.6, 30, 0], [-4.6, 10, 0], [-4, 10, 0]];
+const FILM = [[-6.2, -39.1, 0], [6.2, -39.1, 0], [6.2, -32.9, .4], [4.75, -31.3, .5], [4.75, 63, 2], [6.05, 70, 3], [6.4, 90, 2], [6.3, 96, .3], [5.6, 96, .2], [5.5, 94.6, .6], [3, 93.4, .6], [3, 80, 1], [-5.6, 80, 1], [-5.6, 93.4, .6], [-7.7, 94.6, .6], [-7.8, 96, .2], [-9, 96, .3], [-9, 76, 2], [-4.75, 63.9, 2], [-4.75, -31.3, .5], [-6.2, -32.9, .4]];
+const MIRROR = [[-4.2, -24.6, .2], [4.2, -24.6, .2], [4.2, 62.6, 2], [5.9, 70.4, 3], [6.25, 90, 2], [6.2, 95.8, .3], [5.7, 95.8, .2], [5.65, 94.4, .6], [3.15, 93.2, .6], [3.15, 79.85, 1],
+  [-5.75, 79.85, 1], [-5.75, 93.2, .6], [-7.85, 94.4, .6], [-7.9, 95.8, .2], [-8.85, 95.8, .3], [-8.85, 76.2, 2], [-4.2, 63.9, 2]];
 function rounded(points) {
   const s = new Shape(), n = points.length;
   points.forEach(([x, y, r], i) => {
@@ -473,14 +537,14 @@ function finer(geometry, most) {
   return g;
 }
 
-// Foil is never quite flat: slow waves in what it mirrors
+// Foil is never quite flat: slow, shallow waves in what it mirrors
 function foil() {
-  const m = plain(0xdfe3e8, .13, 1);
+  const m = plain(0xf3f5f8, .24, .8);
   m.onBeforeCompile = s => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt; uniform mat3 normalMatrix;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        normal = normalize(normal + normalMatrix * vec3(.035 * sin(vAt.y * 2.1 + sin(vAt.x * 3.)) + .02 * sin(vAt.y * 5.3 + 1.), .03 * sin(vAt.y * 3.1 + vAt.x * 2.) + .018 * sin(vAt.y * 8.7), 0.));`);
+        normal = normalize(normal + normalMatrix * vec3(.012 * sin(vAt.y * 1.7 + sin(vAt.x * 3.)), .01 * sin(vAt.y * 2.3 + vAt.x), 0.));`);
   };
   return m;
 }
@@ -524,15 +588,16 @@ export function createBoom(serial = 'X1234567') {
 }
 
 // The way of the strip through the sonde. s is the height in cm that a point has while it stands straight:
-// from the connector it lies down on the rubber seal and leaves between the foam halves. lean is the angle
-// at the top of the body, where the lip of the stick bends it, and curl what it gains from there to the end.
+// from the connector on the board it climbs to the rubber seal and leaves between the foam halves. lean is the
+// angle at the top of the body, where the lip of the stick bends it, and curl what it gains from there to the end.
 export const FLIGHT_BEND = [.64, 0], LOOSE_BEND = [.08, .4];
-const TOP = 8.34, unit = x => Math.min(1, Math.max(0, x)), soft = t => t * t * (3 - 2 * t);
+const TOP = 7.82, unit = x => Math.min(1, Math.max(0, x)), soft = t => t * t * (3 - 2 * t);
 function way(lean, curl) {
-  const from = 4.2, step = .04, path = [];
-  for (let i = 0, y = from, z = 0; i < 430; i++) {
-    const s = from + i * step, t = unit((s - TOP) / 12.2), angle = lean * unit((s - 7.35) / .99) + curl * t * (2 - t), c = Math.cos(angle), n = Math.sin(angle);
-    path.push([y, z + .17 - .1 * soft(unit((s - 4.5) / 1.8)), c, n]);
+  const from = 3.83, step = .04, path = [];
+  for (let i = 0, y = 4.2, z = DEEP + .17; i < 440; i++) {
+    const s = from + i * step, t = unit((s - TOP) / 12.2), climb = .915 * Math.sin(Math.PI * unit((s - 4.15) / 2.2)) ** 2;
+    const angle = climb + lean * unit((s - TOP + .47) / .8) + curl * t * (2 - t), c = Math.cos(angle), n = Math.sin(angle);
+    path.push([y, z, c, n]);
     y += c * step; z += n * step;
   }
   return s => {
@@ -545,7 +610,7 @@ function way(lean, curl) {
 function supple(boom) {
   const parts = [], marks = [];
   for (const o of boom.children) {
-    o.position.x -= .95; o.position.y += TOP + .1;
+    o.position.x -= .88; o.position.y += TOP + .1;
     if (!o.isMesh) { marks.push([o, o.position.clone()]); continue; }
     o.updateMatrix();
     o.geometry = o.geometry.clone().applyMatrix4(o.matrix);
@@ -573,20 +638,23 @@ function supple(boom) {
 }
 
 // ── The whole sonde ────────────────────────────────────────────────────────────────────────────
-// parts: front, back, board, holder, rpm411, boom, stick, antenna. explode(0..1) takes it apart.
+// parts: front, plate, back, lowclip, board, holder, rpm411, boom, stick, antenna. explode(0..1) takes it apart.
 // ready: a promise, the enclosure arrives over the network.
+export const LATCHES = { low: bodyPoint(-3.35, 11.85, 6.4), left: bodyPoint(-18.15, 146, 13.4), right: bodyPoint(.15, 146, 13.4), hinge: [bodyPoint(3.9, 146, 11.5), bodyPoint(-22.6, 146, 11.5)], stick: bodyPoint(-9, 146.4, -22) };
 export const STICK_END = bodyPoint(-1, 285, -15.6);       // the eye that holds the string
-export function createSonde({ serial = 'X1234567', rpm411 = true } = {}) {
-  const g = new Group(), p = g.userData.parts = {}, { foam, clip } = whiteMaterials();
-  p.front = new Group(); p.back = new Group(); p.boom = new Group(); p.stick = new Group();
-  p.front.add(printedLabel(serial, rpm411 ? 'RS41-SGP' : 'RS41-SG'), ownSticker());
+export function createSonde({ serial = 'X1234567', rpm411 = true, sticker = true } = {}) {
+  const g = new Group(), p = g.userData.parts = {}, white = whiteMaterials(), deep = new Group();
+  deep.position.z = DEEP; g.add(deep);
+  for (const n of ['front', 'back', 'boom', 'stick', 'plate', 'lowclip']) p[n] = new Group();
+  p.front.add(printedLabel(serial, rpm411 ? 'RS41-SGP' : 'RS41-SG'));
+  if (sticker) p.front.add(ownSticker());
   p.board = createBoard();
   p.holder = createHolder();
   const boom = createBoom(serial);
   p.boom.add(boom);
   g.userData.bend = supple(boom);
   g.userData.bend(...FLIGHT_BEND);
-  p.antenna = tube([[-1.6, -5.3, -.12], [-1.55, -6.6, -.12], [-1.5, -7.6, -.1], [-1.46, -10, -.05], [-1.52, -14.5, .05], [-1.4, -20.6, .12]], .045, M.wire, 90);
+  p.antenna = tube([[-1.61, -5.3, -.12], [-1.62, -5.8, -.06], [-1.61, -6.5, 0], [-1.6, -7.3, .02], [-1.5, -10, .2], [-1.52, -14.5, .5], [-1.4, -20.6, .8]], .042, M.wire, 90);
   if (rpm411) {
     p.rpm411 = new Group();
     const module = createRpm411();
@@ -595,15 +663,15 @@ export function createSonde({ serial = 'X1234567', rpm411 = true } = {}) {
     p.rpm411.add(module);
     p.rpm411.userData.module = module;
   }
-  Object.entries(p).forEach(([name, o]) => { o.name = name; g.add(o); });
+  for (const [name, o] of Object.entries(p)) { o.name = name; (['board', 'holder', 'rpm411', 'antenna'].includes(name) ? deep : g).add(o); }
   g.userData.ready = loadParts().then(parts => {
     const add = (where, name, material) => { const m = mesh(parts[name], material); m.name = `${name} part`; m.castShadow = m.receiveShadow = true; where.add(m); };
-    add(p.front, 'front', foam); add(p.front, 'plate', clip); add(p.front, 'lowplate', clip);
-    add(p.back, 'back', foam); add(p.back, 'seal', M.rubber); add(p.stick, 'stick', clip);
+    add(p.front, 'front', white.front); add(p.front, 'lowplate', white.clip); add(p.front, 'sealfront', M.rubber); add(p.plate, 'plate', white.clip);
+    add(p.back, 'back', white.back); add(p.back, 'seal', M.rubber); add(p.back, 'bracket', white.clip); add(p.lowclip, 'lowclip', white.clip); add(p.stick, 'stick', white.clip);
   });
   g.userData.explode = t => {
     const e = t * t * (3 - 2 * t);
-    p.front.position.z = 7.5 * e; p.holder.position.z = 3.4 * e; p.back.position.z = -6 * e;
+    p.front.position.z = p.plate.position.z = 7.5 * e; p.holder.position.z = 3.4 * e; p.back.position.z = p.lowclip.position.z = -6 * e;
     if (p.rpm411) p.rpm411.position.z = -2.6 * e;
   };
   return g;
@@ -654,6 +722,57 @@ export function createSatellite() {
 }
 
 // ── Tools on the bench ─────────────────────────────────────────────────────────────────────────
+// A body along y from stations [y, x, half the thickness (x), half the width (z), squareness 0..1]
+function swept(stations, material, along = 72, around = 32) {
+  const at = q => {                                                       // smooth between the stations, without overshooting
+    let i = 1; while (i < stations.length - 1 && stations[i][0] < q) i++;
+    const a = stations[i - 1], b = stations[i], t = Math.min(1, Math.max(0, (q - a[0]) / (b[0] - a[0]))), n = stations.length;
+    const slope = (k, c) => { if (k < 1 || k > n - 2) return 0; const u = (stations[k][c] - stations[k - 1][c]) / (stations[k][0] - stations[k - 1][0]), v = (stations[k + 1][c] - stations[k][c]) / (stations[k + 1][0] - stations[k][0]); return u * v > 0 ? 2 * u * v / (u + v) : 0; };
+    const h = b[0] - a[0], t2 = t * t, t3 = t2 * t;
+    return [1, 2, 3, 4].map(c => (2 * t3 - 3 * t2 + 1) * a[c] + (t3 - 2 * t2 + t) * h * slope(i - 1, c) + (3 * t2 - 2 * t3) * b[c] + (t3 - t2) * h * slope(i, c));
+  };
+  const p = [], faces = [], low = stations[0][0], high = stations.at(-1)[0], row = around + 1;
+  for (let i = 0; i <= along; i++) {
+    const y = low + (high - low) * i / along, [x, t, w, square] = at(y), e = 1 - .72 * square;
+    for (let k = 0; k <= around; k++) { const a = k / around * Math.PI * 2, c = Math.cos(a), n = Math.sin(a); p.push(x + t * Math.sign(c) * Math.abs(c) ** e, y, w * Math.sign(n) * Math.abs(n) ** e); }
+  }
+  for (let i = 0; i < along; i++) for (let k = 0; k < around; k++) { const a = i * row + k; faces.push(a, a + row, a + 1, a + 1, a + row, a + row + 1); }
+  for (const [first, flip] of [[0, 0], [along * row, 1]]) for (let k = 1; k < around - 1; k++) faces.push(first, first + k + flip, first + k + 1 - flip);
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setIndex(faces); g.computeVertexNormals();
+  return mesh(g, material);
+}
+
+// Pointed tweezers. The tips are at the origin, the legs go up along y. grip(0..1) closes them.
+export function createTweezers() {
+  const g = new Group(), metal = plain(0xd3d7dc, .24, 1), legs = [-1, 1].map(side => {
+    const leg = new Group();
+    leg.add(swept([[-11, 0, .022, .03, .2], [-9.6, side * .02, .04, .1, .5], [-7.6, side * .1, .055, .27, .8], [-5, side * .17, .06, .42, .9], [-2.4, side * .12, .06, .46, .9], [0, 0, .06, .45, .9]], metal));
+    leg.position.set(side * .06, 11, 0);
+    g.add(leg);
+    return [leg, side];
+  });
+  g.add(swept([[10.7, 0, .13, .45, .9], [10.95, 0, .14, .46, .9], [12.1, 0, .13, .42, .85], [12.5, 0, .11, .3, .6]], metal, 24));
+  g.userData.grip = t => { for (const [leg, side] of legs) leg.rotation.z = side * (.038 - .014 * t); };
+  g.userData.grip(0);
+  return g;
+}
+
+// A small flat screwdriver, its tip at the origin and the handle up along y
+export function createDriver() {
+  const g = new Group(), metal = plain(0xd3d7dc, .22, 1), dark = plain(0x25282d, .46), ring = plain(0xff6b2c, .42);
+  const turned = (points, material, ribs = 0) => {
+    const geo = new LatheGeometry(points.map(([r, y]) => new Vector2(r, y)), ribs ? ribs * 8 : 56), p = geo.attributes.position;
+    if (ribs) { for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), y = p.getY(i), k = 1 + .035 * Math.cos(Math.atan2(z, x) * ribs) * soft(unit((y - 4) / .5)) * soft(unit((8 - y) / .5)); p.setX(i, x * k); p.setZ(i, z * k); } geo.computeVertexNormals(); }
+    return mesh(geo, material);
+  };
+  g.add(swept([[0, 0, .02, .1, 1], [.3, 0, .032, .1, 1], [.75, 0, .075, .098, .5], [1.05, 0, .092, .092, 0], [3.1, 0, .092, .092, 0]], metal, 60));
+  const body = []; for (let i = 0; i <= 40; i++) body.push([.31, 3.9 + i * .105]);
+  g.add(turned([[0, 2.95], [.13, 2.95], [.16, 3], [.17, 3.1], [.22, 3.45], [.29, 3.75], ...body, [.3, 8.2], [.27, 8.3], [.27, 8.36]], dark, 18));
+  g.add(turned([[.27, 8.36], [.29, 8.38], [.3, 8.42], [.3, 8.6], [.29, 8.64], [.26, 8.66]], ring), turned([[.24, 8.66], [.29, 8.68], [.31, 8.74], [.31, 9.02], [.29, 9.12], [.22, 9.17], [0, 9.18]], metal));
+  return g;
+}
+
 function stickPlug(color) {
   const g = new Group();
   g.add(box(1.2, .45, 1.45, M.steel, 0, 0, 2.75), box(.95, .16, 1.2, plain(0xf5f5f5, .5), 0, .06, 2.95));

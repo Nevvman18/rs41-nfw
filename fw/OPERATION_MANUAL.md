@@ -31,6 +31,7 @@ This manual describes how an RS41-NFW sonde behaves and how each feature works.
   * [Measurement corrections](#measurement-corrections)
   * [Temperature calibration](#temperature-calibration)
   * [Humidity calibration](#humidity-calibration)
+  * [Accuracy](#accuracy)
   * [Pressure](#pressure)
   * [Heating](#heating)
 * [GNSS](#gnss)
@@ -249,20 +250,22 @@ The firmware also reads the **MCU's own internal temperature sensor** (both boar
 
 ### Sensor calibration mode (Vaisala calibration data vs NFW calibrations)
 
-A master switch, `sensorCalibrationMode` (Section 15b), chooses how sensors are computed - it governs the whole measurement chain. Both modes work on all boards.
+A master switch, `sensorCalibrationMode` (Section 15b), chooses where the numbers that belong to your sonde come from. The calculation and the corrections are the same in both modes, and both work on all boards.
 
-* **`1` - NFW algorithms.** The in-house calibration and compensation model. A simplified but close approximation that brings any boom to life - even one whose factory calibration data was never received. Readings are good and usable, but not at the manufacturer's accuracy. This mode uses the [Temperature calibration](#temperature-calibration) and [Humidity calibration](#humidity-calibration) routines described below.
-* **`2` - Vaisala factory (default).** Reproduces the boom's **original Vaisala factory calibration**, using the per-boom coefficients (temperature polynomials, the full humidity `matrixU` surface and its dependence on air pressure) downloaded from SondeHub by serial number. **Expected accuracy is the same you get from a normally received factory sonde** - full manufacturer-grade temperature and humidity. The factory data belongs to one specific boom, so coefficients are never interchangeable between serials.
+* **`1` - NFW calibration.** For a boom whose factory data was never received. The curves of the sensors are the same in every RS41 (compared in 434 sondes made from 2016 to 2026), and three numbers make most of the difference between one sonde and another: the scale of each of the two temperature sensors and the capacitance of the dry humidity sensor. The firmware measures them at every start-up, see [Temperature calibration](#temperature-calibration) and [Humidity calibration](#humidity-calibration).
+* **`2` - Vaisala factory (default).** Reproduces the boom's **original Vaisala factory calibration**, using the per-boom coefficients (temperature polynomials, the full humidity `matrixU` surface and its dependence on air pressure) downloaded from SondeHub by serial number. **Expected accuracy is the same you get from a normally received factory sonde.** The factory data belongs to one specific boom, so coefficients are never interchangeable between serials.
 
 > [!NOTE]
 > Factory mode is set up in the Sounding Software's sensor-boom section: choose *Factory (Vaisala)* and enter the serial **engraved on the silver measurement boom** (the central part of its structure, not the mainboard). For best results use a matching boom + sonde pair that share the same serial (printed on the styrofoam packaging and on the boom). You may also pair the boom with any mainboard and enter only the boom serial, but because the factory data also captures the original mainboard's small imperfections, expect a deviation of readings with a mismatched board (from empirical home testing) - it may equally well read perfectly, this is just the worst case to be aware of.
 
-In factory mode the NFW start-up calibrations (temperature offset, zero-humidity, capacitance range) are **not** run - the factory coefficients are absolute. Instead, two optional **self-checks** run on start-up. They never change a reading; they only raise a diagnostic flag:
+In factory mode the NFW start-up calibrations (temperature, zero humidity, humidity range) are **not** run - the factory coefficients are absolute. Instead, two optional **self-checks** run on start-up. They never change a reading; they only raise a diagnostic flag:
 
 * **Temperature check** (`factoryTemperatureCheck`, runs first): compares the main and heater temperature sensors and flags an error if they differ by more than 3 C. It auto-retries up to twice before flagging. Start-up only - it cannot be re-run from Ground Control, because by then the humidity check may have heated the boom.
 * **Humidity check** (`factoryHumidityCheck`): heats the sensor to ~138 C and keeps it there for 30 s (reconditioning, counted from the moment it passes 115 C), then holds ~135 C and verifies a bone-dry reading below 3 %RH (Vaisala calls it zero-humidity check). The whole check takes about a minute. It flags an error if the sensor does not exceed 115 C within a minute, or if the hot sensor does not read dry. This one **can** be re-run from Ground Control if needed.
 
 Ground Control recognises the mode and offers the matching commands: the full set for the NFW calibration, or only the humidity check. *Is everything in order?* lists the state of the boom and of every check.
+
+What the two modes give is compared under [Accuracy](#accuracy).
 
 ### Measurement corrections
 
@@ -270,7 +273,7 @@ A sensor in the air does not show exactly what the air is like. Three correction
 
 * **Sunlight** (`solarRadiationCorrection`, both calibration modes). In daylight the temperature sensor is warmer than the air: by about 0.1 C near the ground, 0.2-0.3 C at the tropopause and 0.8-1.1 C at 35 km. The firmware computes the excess from the elevation of the sun (date, time and position from the GPS), the pressure and the vertical speed, and subtracts it. It works only in flight and with a GPS fix; at night the correction is zero.
 * **Airflow** (part of the same option). Air that comes to a stop on the sensor warms up. At the speed of the climb this is 0.01 C, but after the burst it is 0.6 C at 40 m/s and 2 C at 70 m/s. On the way down of 40 factory sondes the temperature was too high by just that much (0.76 of the full stagnation effect, as expected for a thin wire), so the firmware subtracts it.
-* **Slow humidity sensor** (`humidityLagCorrection`, factory calibration only). In the cold, water needs time to get into and out of the sensor: about 10 s at -40 C and 45 s at -60 C, so a climbing sonde shows the humidity of the layers it has already left. The firmware works out the true value from how fast the reading changes, with the time constant stored in every RS41. In warm air the sensor is fast and the correction disappears by itself. Compared with the official profiles of 39 flights, the rms difference fell from 4.8 to 2.8 %RH below -60 C and from 2.6 to 1.6 %RH between -50 and -60 C.
+* **Slow humidity sensor** (`humidityLagCorrection`, both calibration modes). In the cold, water needs time to get into and out of the sensor: about 10 s at -40 C and 45 s at -60 C, so a climbing sonde shows the humidity of the layers it has already left. The firmware works out the true value from how fast the reading changes, with the time constant stored in every RS41. In warm air the sensor is fast and the correction disappears by itself. Compared with the official profiles of 39 flights, the rms difference fell from 4.8 to 2.8 %RH below -60 C and from 2.6 to 1.6 %RH between -50 and -60 C.
 
 Disturbed readings do not get out: when a channel of the boom changes by more than about 1.2 C or 4 %RH since the previous measurement, it is measured again until two readings agree, or three show a steady change, as they do while the humidity sensor is heated. Real changes pass, because the next measurement confirms them. Six readings without such a match are reported as a sensor boom fault, and the last good value is kept.
 
@@ -279,30 +282,60 @@ Sources: [Lee et al. 2022](https://doi.org/10.5194/amt-15-1107-2022) and [von Ro
 ### Temperature calibration
 
 > [!NOTE]
-> Applies to **NFW mode** only. In Vaisala factory calibrations mode the temperature comes straight from the factory polynomial and no offset calibration is run.
+> **NFW calibration** only. With the factory calibration nothing has to be measured.
 
-Boom sensors are linear but each has its own offset, which you should correct (Section 16). Choose one method:
-1. **Known ambient temperature** (`autoTemperatureCalibration = true`, `autoTemperatureCalibrationMethod = 1`): set `environmentStartupAirTemperature` to the temperature where the sonde is powered on. The most accurate method - residual error is roughly **0 to 1.5 C**. You must power on in that exact environment. After it runs, read the computed `mainTemperatureCorrectionC` from the serial log or Ground Control and, for future flights, enter it manually and turn auto-cal off.
-2. **Average PCB temperature** (`autoTemperatureCalibrationMethod = 2`): compares the reading to the PCB temperature, which must already be stabilised at the air temperature. Less accurate - error roughly **0 to 3 C**; works best between about 5 and 32 C.
-3. **Manual offset**: start at 0, compare against a reference thermometer, and set `mainTemperatureCorrectionC = actualTemp - sondeReading`.
+The resistance of the platinum sensors differs from sonde to sonde by up to 25 %, and one number describes it: the scale (Section 16). The firmware finds the one of the air temperature sensor at power-on, from the known temperature of the air. Choose where that comes from:
+1. **Temperature you enter** (`autoTemperatureCalibration = true`, `autoTemperatureCalibrationMethod = 1`): read a good thermometer, set `environmentStartupAirTemperature` and switch the sonde on in that place, after it has had about 15 minutes to take on the temperature. This is the most accurate way. An error made here stays: 1 C at the start is 0.7 C at -60 C.
+2. **Temperature of the board** (`autoTemperatureCalibrationMethod = 2`): nothing to enter, but the board must have the temperature of the air, and its own sensors can be 1-3 C off. Works best between 5 and 32 C.
+3. **Scale from an earlier start**: read `mainTemperatureScale` from the serial log or Ground Control, enter it in the Firmware Builder and switch `autoTemperatureCalibration` off. Then the sonde can be switched on anywhere.
 
-The humidity module's own temperature sensor is corrected automatically against the main hook when `autoHumidityModuleTemperatureCorrection` is true (recommended); otherwise set `extHeaterTemperatureCorrectionC` by hand. A correction larger than about 25 C usually means a faulty boom.
+The temperature sensor of the humidity module is compared with the first one when `autoHumidityModuleTemperatureCorrection` is on (recommended). Otherwise enter `extHeaterTemperatureScale` from an earlier start. The scales are about 1.0 to 1.5; with their averages alone (the defaults) the temperature is typically 20 C off.
+
+A sonde that restarts by itself (watchdog, a dip of the battery voltage, `autoResetEnable`) does not calibrate again. It goes on with what it measured before, the capacitance of the humidity sensor included. To calibrate again, switch it off and on with the button, or use the commands of Ground Control.
 
 ### Humidity calibration
 
 > [!NOTE]
-> Applies to **NFW mode** only. In Vaisala factory calibrations mode humidity comes from the factory `matrixU` calibration surface and none of the routines below are run.
+> **NFW calibration** only. With the factory calibration none of the routines below are run.
 
-NFW reads humidity from the sensor's **capacitance** and derives RH from a zero-humidity reference plus a temperature compensation (Section 17). Enable the module with `humidityModuleEnable`.
+The humidity follows from the **capacitance** of the sensor and its temperature, with the same curves as in factory mode. Only the capacitance of the dry sensor belongs to one sonde (Section 17). Enable the module with `humidityModuleEnable`.
 
-* **Zero-humidity calibration** (`zeroHumidityCalibration`): on start-up the sensor is heated above 100 C (PID-stabilised) to drive off all moisture, giving a known 0 %RH reference. This is the same idea Vaisala uses before launch and is safe. Read the resulting `zeroHumidityCapacitance` from Ground Control or the serial log; to skip the heating step on later start-ups (for example powering on outdoors in winter), enter that value and disable `zeroHumidityCalibration`.
-* **Reconditioning** (`reconditioningEnabled`, `reconditioningTemperature`, default 140 C): an optional ~1 minute high-temperature pass that removes contaminants from the sensor before the zero-humidity step. Recommended together with zero-humidity calibration.
-* **Range delta** (`humidityCapacitanceRangeDelta`): the capacitance span between 0 %RH and 100 %RH. The default is an empirical average across many booms. For best accuracy, enable `humidityCalibrationDebug`, expose the sensor to about 100 %RH (above boiling water, sensor pointing up, clear of condensation), record the peak delta, enter it, and turn the debug mode off. Ground Control can start the same measurement and end it. After 30 minutes it ends by itself. The sonde does not transmit until then. The humidity is still computed with the value from the settings.
+* **Zero-humidity calibration** (`zeroHumidityCalibration`): at the start-up the sensor is heated to 128 C, where it reads almost no humidity, and its capacitance is measured for about 13 s. Vaisala does the same before a launch. The result is `drySensorCapacitance`, 42 to 47 pF. To skip the heating at later starts, for example outdoors in winter, enter it in the Firmware Builder and switch `zeroHumidityCalibration` off. With neither, the average of all sondes is used and the humidity is typically 10 %RH off.
+* **Reconditioning** (`reconditioningEnabled`, `reconditioningTemperature`, default 140 C): an optional minute of heat before that measurement, which drives water and contaminants out of the sensor. Recommended.
+* **Range** (`humidityRangeScale`): corrects the readings at high humidity. Leave it at 1.0 unless your sensor clearly shows something else than 100 %RH in saturated air; among 434 sondes it differed by 0.8 %. To measure it, enable `humidityCalibrationDebug` or start it from Ground Control, and let the sensor cool down in air of about 100 %RH (above hot water, sensor pointing up, clear of condensation). The highest reading becomes 100 %. The measurement ends by a command or after 30 minutes, the sonde does not transmit until then.
 
 > [!CAUTION]
 > **Safety:** during reconditioning and zero-humidity calibration the white humidity plate becomes very hot (well over 100 C). Keep clear of the sensor boom while the orange LED is blinking, and do not touch the boom for a minute after calibration so the readings can settle.
 
-The sensor has a few seconds of reaction time, longer at low temperatures. Expect roughly 15 %RH accuracy with this method - more than enough for amateur use, though not a laboratory hygrometer.
+### Accuracy
+
+> [!IMPORTANT]
+> These numbers come from simulations: the complete firmware was fed with the raw sensor data of 40 real RS41 flights (December 2026, Europe, South America, Hawaii, Australia and New Zealand) and its readings were compared with the official soundings of the same flights.
+
+**Uncertainty against the true value** on the way up, 95 % (k = 2):
+
+| | Vaisala sounding | RS41-NFW using factory calibrations | RS41-NFW using fallback calibration method (old) |
+| --- | --- | --- | --- |
+| Temperature, up to 16 km | 0.3 °C | 0.3 °C | 0.6 °C |
+| Temperature, above 16 km | 0.4 °C | 0.5 °C | 0.8 °C |
+| Humidity, air above -60 °C | 4 %RH | 5 %RH | 6 %RH |
+| Pressure with the RPM411, up to 16 km | 1.0 hPa | 1.0 hPa | 1.0 hPa |
+| Pressure with the RPM411, above 16 km | 0.6 hPa | 0.6 hPa | 0.6 hPa |
+
+The first column is the data sheet of the RS41-SGP (B212710EN-C). The others add to it, as the root of the sum of squares, what RS41-NFW differs from the official soundings of the same flights. The fallback method is the NFW calibration (`sensorCalibrationMode` 1):
+
+| 95 % of the readings differ by less than | Factory calibrations | Fallback method |
+| --- | --- | --- |
+| Temperature, up to 16 km / above | 0.12 / 0.36 °C | 0.46 / 0.71 °C |
+| Humidity, all / air above 0 °C / below -60 °C | 2.4 / 1.0 / 2.3 %RH | 3.4 / 1.9 / 2.6 %RH |
+| Pressure with the RPM411, up to 16 km / above | 0.2 / 0.15 hPa | 0.2 / 0.15 hPa |
+| Pressure without a module, up to 16 km / above | 0.4 / 0.12 hPa | 0.5 / 0.35 hPa |
+
+* **Largest single differences:** 2 °C and 22 %RH, in thin layers where the temperature or the humidity jumps and the two soundings do not agree about the exact height.
+* **Two sondes in the same air** differ with the NFW calibration by 0.33 °C up to 16 km, 0.47 °C above and 1.5 %RH (standard deviation, 40 pairs of simulated sondes with the scatter of 434 real ones). The data sheet gives 0.15 °C, 0.30 °C and 2 %RH for the factory calibration.
+* **The NFW calibration needs the right temperature at the start.** The numbers above assume that the entered value is exact.
+* **Pressure without a module** also carries the error of the GNSS altitude, which is not in the table: 10 m are 1.2 hPa near the ground and 0.2 hPa at 16 km. On the way down it can be 2.4 hPa off near the ground.
+* **Pressure with the RPM411** is compared with the pressure computed from the GNSS altitude and the official temperature. The official pressure itself is about 0.35 hPa too low in the stratosphere; RS41-NFW corrects this, so the two differ there.
 
 ### Pressure
 
@@ -322,7 +355,7 @@ The sensor has a few seconds of reaction time, longer at low temperatures. Expec
 
 Two independent heaters (Section 19), both PWM / PID controlled:
 * **Reference area heating** (`referenceHeating`): keeps the PCB cutout (where the reference resistors sit) near `referenceAreaTargetTemperature` to improve temperature accuracy. Guideline targets: 18 C with the original Vaisala styrofoam housing, 8 C with an improvised wind cover, 0 C for a bare PCB (very power-hungry). Recommended for flights up to about 18 h on 2xAA; disable on 1xAA or without the boom.
-* **Humidity module heating** (`humidityModuleHeating`): keeps the sensor `defrostingOffset` K (default 5 K) above air temperature, as the factory firmware does, preventing frost and condensation. With the NFW calibration it is also never let below `humicapMinimumTemperature` (default -40 C); with the factory calibration that limit is not used, because the calibration covers the cold and a sensor much warmer than the air only magnifies its own errors. Activates below `humidityModuleHeatingTemperatureThreshold`. Recommended whenever the boom is installed. The PID constants live in Section 25; do not change them unless you know what you are doing.
+* **Humidity module heating** (`humidityModuleHeating`): keeps the sensor `defrostingOffset` K (default 5 K) above air temperature, as the factory firmware does, preventing frost and condensation. More heating would only magnify the errors of the sensor. Activates below `humidityModuleHeatingTemperatureThreshold`. Recommended whenever the boom is installed. The PID constants live in Section 25; do not change them unless you know what you are doing.
 
 One shared power feature on top of them:
 * **Heaters power optimisation** (`heatersPowerOptimisation`, default on): acts only during descent, after burst. Falling faster than 14 m/s lowers the reference-area target by 3 C; faster than 18 m/s lowers it by 6 C and switches the humidity module heater off entirely. In that thin, fast airflow the heat is stripped away faster than the heaters can supply it, so holding the full targets there only wastes battery. At slower descent rates heating is not altered at all, and normal heating resumes automatically as the fall slows down (with about 1 m/s of hysteresis so GPS vertical-velocity noise does not flip the stages). It never changes anything on ascent.
@@ -373,13 +406,64 @@ Mode 2, the old raw-NMEA GPS bridge, was removed in v68: the receiver now runs t
 
 In mode 3 the firmware talks to a Vaisala **OIF411** electro-chemical (ECC) ozone instrument, decodes its readings, and computes ozone partial pressure and ppbv (Section 12b). For accurate results:
 * Use an RPM411 for pressure (`pressureMode = 1`): the pump efficiency and the background current are corrected with it.
-* Prepare the solutions as the manual of your ozone sensor says. The usual ones (WMO/ASOPOS) are 1 % KI with full buffer for the SPC-6A and 0.5 % KI with half buffer for the EN-SCI; the anode solution is the same cathode solution saturated with KI.
+* [Prepare the solutions](#preparing-the-solutions-for-the-ozone-sensor) that belong to your ozone sensor: 1 % KI with full buffer for the SPC-6A, 0.5 % KI with half buffer for the EN-SCI.
 * Fill the cathode with exactly 3.0 cm3 of its solution first, wait 2 minutes, then the anode with 1.5 cm3 of the anode solution.
 * Measure the time the pump needs for 100 ml of air and enter it as `ozonePumpTime`.
 * Let the background current settle while the sensor draws air through the ozone-destruction filter and enter it as `ozoneBackgroundCurrent`. WMO/ASOPOS recommends below 0.05 uA.
 * Enable the Data Recorder to log the full OIF411 telemetry.
 
 The pump efficiency table is the one of Komhyr (1986) for the SPC-6A with 3.0 cm3 of cathode solution, recommended by WMO/ASOPOS 2.0.
+
+### Preparing the solutions for the ozone sensor
+
+An ECC sensor has two chambers. The **cathode** gets a weak solution of potassium iodide (KI) with potassium bromide and a phosphate buffer, which keeps it neutral. The **anode** gets the same solution saturated with KI. If the manual of your sensor gives other amounts, follow the manual.
+
+**What you need:** the salts below in reagent grade, water distilled at least twice, a scale that shows 0.01 g, a measuring flask, two clean dark bottles, and two syringes of 5 ml: one is only for the cathode, the other only for the anode.
+
+**Cathode solution**, amounts for 1 litre:
+
+| Solution | For | KI | KBr | NaH2PO4 · H2O | Na2HPO4 · 12 H2O |
+| --- | --- | --- | --- | --- | --- |
+| **1 % KI, full buffer** (SST1.0) | SPC-6A | 10 g | 25 g | 1.25 g | 5.0 g |
+| **0.5 % KI, half buffer** (SST0.5) | EN-SCI | 5 g | 12.5 g | 0.625 g | 2.5 g |
+| 1 % KI, 1/10 buffer (SST0.1) | stations of NOAA | 10 g | 25 g | 0.125 g | 0.50 g |
+
+The phosphates are sold with different amounts of crystal water, so read the label. For the same effect replace
+
+* 5.0 g of Na2HPO4 · 12 H2O with 3.73 g of Na2HPO4 · 7 H2O or 1.98 g of the anhydrous salt,
+* 1.25 g of NaH2PO4 · H2O with 1.41 g of NaH2PO4 · 2 H2O or 1.09 g of the anhydrous salt.
+
+1. Fill the flask halfway with the water, 500 ml for 1 litre.
+2. Add the four salts one after another and shake until each is dissolved completely.
+3. Fill up with water to the final volume and shake again.
+4. Write the type and the date on the bottle.
+
+One flight takes about 15 ml of it: 3 ml and 2 ml more for storage a few days before, 5 ml for rinsing and 3 ml on the day of the flight. If you make less than a litre, the buffer salts are the difficult part: 250 ml of the half buffer need only 0.16 g of NaH2PO4 · H2O.
+
+**Anode solution:**
+
+1. Pour 50 ml of the finished cathode solution into a bottle of 100 ml.
+2. Add 125 g of KI and shake for a few minutes. The bottle gets cold while the salt dissolves.
+3. Let it warm up to room temperature and shake once more. Undissolved crystals have to remain at the bottom: they show that the solution is saturated.
+4. For filling take only the clear liquid above the crystals. A flight needs about 3 ml.
+
+**Filling the sensor**, 3 to 7 days before the flight:
+
+1. Put 3.0 ml of the cathode solution into the cathode chamber.
+2. Wait 2 minutes, so that the bridge between the chambers soaks it up.
+3. Put 1.5 ml of the anode solution into the anode chamber.
+4. After the first run with clean and with ozonised air add 2 ml to the cathode, connect the two wires of the cell with each other and keep the sensor in a dark, clean place.
+
+On the day of the flight pour both chambers out, rinse the cathode with 5 ml of fresh cathode solution and fill in 3.0 ml and 1.5 ml of fresh solutions. Now measure the background current and the pump.
+
+**Keeping and handling:**
+
+* Keep both bottles closed, in the dark and at 20 to 25 °C. Make new solutions after a few months, and at once if one turns yellow, which is iodine.
+* Do not mix up the syringes. A trace of the anode solution in the cathode spoils the measurement. Rinse them with distilled water after use.
+* Do not change the type of solution within a series of flights. The same sensor shows about 5 % more ozone with 1 % KI and full buffer than with 0.5 % KI and half buffer.
+* Wear gloves and safety glasses. The salts are not very dangerous, but the solutions sting in the eyes and iodine leaves brown stains.
+
+Sources: W. D. Komhyr, *Operations handbook - ozone measurements to 40-km altitude with model 4A ECC ozonesondes*, [NOAA Technical Memorandum ERL ARL-149](https://repository.library.noaa.gov/view/noaa/22832), 1986, appendix B; *Quality assurance and quality control for ozonesonde measurements in GAW*, [WMO/GAW Report No. 201](https://acd-ext.gsfc.nasa.gov/anonftp/acd/shadoz/nletter/GAW_201.pdf), 2013, table 2-2, section 4.6 and annex A. The amounts for other hydrates are calculated from the molar masses.
 
 ### Simple list of values
 
@@ -441,14 +525,14 @@ It means 37 F (2.8 C), 84 %RH and 1014.8 hPa at sea level; the dots stand for th
 1. *Place.* Outdoors, about 1.5 m above grass, in a ventilated radiation shield that keeps the sun and the rain away. Without a shield the temperature is several degrees too high in the sun; the sunlight correction works only in flight. Let the boom hang free and keep it away from anything that melts or burns: cleaning heats the humidity sensor to about 138 C.
 2. *Position.* With the GNSS receiver on, the station averages its altitude for two minutes and then switches the receiver off. Eight metres of altitude error make 1 hPa of sea-level pressure, so for an exact pressure set `gpsOperationMode = 0` and enter `gpsLat`, `gpsLong` and `gpsAlt` by hand, with the altitude from a topographic map.
 3. *Radio.* Set your callsign, the SSID (13 is usual for a weather station) and the APRS frequency of your region in Section 7.
-4. *Calibration.* Use the factory calibration. With the NFW one switch `autoTemperatureCalibration` off and enter `mainTemperatureCorrectionC` by hand: the automatic calibration takes the air at power-on for `environmentStartupAirTemperature`, and would do so after every power cut.
+4. *Calibration.* Use the factory calibration. With the NFW one, run the automatic calibration once indoors, enter `mainTemperatureScale`, `extHeaterTemperatureScale` and `drySensorCapacitance` by hand and switch it off: it takes the air at power-on for `environmentStartupAirTemperature`, and would do so after every power cut.
 5. *Power.* On two AA cells a station lasts a day or two, so for a permanent one use a 3 V supply. It needs about 0.1 A, and up to 0.6 A for a minute while the sensor is cleaned. Bridge the pads of the button and leave `buttonMode = 0`, then the station starts by itself after a power cut. With the cable port off (`xdataPortMode = 0`) it measures only for two minutes before each report, which saves the battery.
 
 **Cleaning.** A humidity sensor left outdoors collects water and dirt and starts to read too high. The station heats it to about 138 C for 30 s, like the start-up check does, at least every `stationReconditioningHours` (default 24, `0` = never). It does so earlier when the sensor stays wet: after 30 minutes above 102 %RH or 3 hours above 97 %RH, and if that does not help, again after 2, 4 and then every 8 hours. The heat disturbs the readings, so the temperature is left out for 3 minutes and the humidity for 5. Reports every 10 minutes stay complete.
 
 **Status LED.** A short flash every 5 s: green - all is well, orange - the position is not known yet, red - a fault (sensor boom, RPM411, start-up check or low battery).
 
-**Left alone.** If the program ever hangs, a hardware watchdog restarts the station within about 17 s, and `autoResetEnable` restarts it every 7 days.
+**Left alone.** If the program ever hangs, a hardware watchdog restarts the station within about half a minute, and `autoResetEnable` restarts it every 7 days. Both keep the NFW calibration.
 
 
 ## Flight computing and recovery
@@ -492,7 +576,7 @@ The Data Recorder runs on **both** board revisions (the older RSM4x2 fits it bec
 ## Power management
 
 * **Battery protection** (Section 13): `vBatWarnValue` raises a warning; `batteryCutOffVoltage` powers the sonde off, once the battery has been below it for 10 s, to protect the cells (important for NiMH, which can be damaged below 0.8 V/cell; set 0 for Li or maximum runtime).
-* **Watchdog.** If the program hangs, a hardware watchdog restarts the sonde. In the air it transmits again within two minutes, after the start-up checks.
+* **Watchdog.** If the program hangs, a hardware watchdog restarts the sonde. In the air it transmits again within two minutes, after the start-up checks. The NFW calibration is not repeated, see [Temperature calibration](#temperature-calibration).
 * **Processor, radio and LEDs:** the processor sleeps whenever it waits, except during a transmission, which takes about 5.5 mA off its consumption. In simulated flights that is 38% of the time with the default settings and 85% with a packet every minute and `sensorBoomPowerSaving`. The radio sleeps between transmissions, and the LEDs turn off above `ledAutoDisableHeight`.
 * **Sensor boom** (`sensorBoomPowerSaving`, Section 15): the boom is read right before every transmission, and in between only when the data is older than `sensorBoomPowerSavingInterval`. If this interval is not shorter than that of the transmissions, it is one reading per packet instead of several, and the packets are just as accurate. While the humidity module is heated the boom is read at least every 30 s, because its heater is regulated by these readings.
 * **GPS savings:** see [GNSS](#gnss), mode 2.

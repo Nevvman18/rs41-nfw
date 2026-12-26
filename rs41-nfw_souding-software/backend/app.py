@@ -409,7 +409,7 @@ def parse_config(ino: str) -> dict:
 
     # typed numeric (constexpr or plain)
     for m in re.finditer(
-        r'^(?:constexpr\s+)?(?:uint8_t|uint16_t|uint32_t|int8_t|int16_t|float|double)\s+(\w+)\s*=\s*(-?[\d.]+(?:e[+-]?\d+)?)\s*;',
+        r'^(?:constexpr\s+)?(?:uint8_t|uint16_t|uint32_t|int8_t|int16_t|float|double)\s+(\w+)\s*=\s*(-?[\d.]+(?:e[+-]?\d+)?)f?\s*;',
         ino, re.MULTILINE
     ):
         val = m.group(2)
@@ -419,7 +419,7 @@ def parse_config(ino: str) -> dict:
             pass
 
     # unsigned long
-    for m in re.finditer(r'^unsigned long\s+(\w+)\s*=\s*(\d+)\s*;', ino, re.MULTILINE):
+    for m in re.finditer(r'^(?:constexpr\s+)?unsigned long\s+(\w+)\s*=\s*(\d+)\s*;', ino, re.MULTILINE):
         try:
             cfg[m.group(1)] = int(m.group(2))
         except Exception:
@@ -650,11 +650,11 @@ def apply_config(ino: str, user_cfg: dict, platform: str) -> str:
             vs = _fmt_num(value)
             # constexpr typed / plain typed
             c = re.sub(
-                rf'^((?:constexpr\s+)?(?:uint8_t|uint16_t|uint32_t|int8_t|int16_t|float|double)\s+{re.escape(key)}\s*=\s*)-?[\d.]+(?:e[+-]?\d+)?(\s*;)',
+                rf'^((?:constexpr\s+)?(?:uint8_t|uint16_t|uint32_t|int8_t|int16_t|float|double)\s+{re.escape(key)}\s*=\s*)-?[\d.]+(?:e[+-]?\d+)?f?(\s*;)',
                 rf'\g<1>{vs}\2', c, flags=re.MULTILINE, count=1)
             # unsigned long
             c = re.sub(
-                rf'^(unsigned long\s+{re.escape(key)}\s*=\s*)\d+(\s*;)',
+                rf'^((?:constexpr\s+)?unsigned long\s+{re.escape(key)}\s*=\s*)\d+(\s*;)',
                 rf'\g<1>{vs}\2', c, flags=re.MULTILINE, count=1)
             # unsigned int
             c = re.sub(

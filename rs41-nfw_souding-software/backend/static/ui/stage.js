@@ -17,7 +17,7 @@ void main() {
   if (v.y > 0.) c = mix(horizon, mix(sky, zenith, smoothstep(.05, .8, v.y)), smoothstep(0., haze, v.y));
   else {                                                   // streaks on the ground, for the mirror of the boom
     vec2 q = v.xz / (.18 - v.y); float s = .5 + .5 * sin(q.x * 2.4 + 1.1 + 1.2 * sin(q.y * 1.9 + .4));
-    c = mix(horizon, ground * mix(.18, 1.9, s * s), smoothstep(0., .2, -v.y));
+    c = mix(horizon, ground * mix(.6, 1.4, s * s), smoothstep(0., .2, -v.y));
   }
   float s = dot(v, sunAt); c += sunColor * (6. * smoothstep(.988, .996, s) + .25 * pow(max(s, 0.), 30.));
   vec3 right = normalize(cross(vec3(0., 1., 0.), lampAt)), up = cross(lampAt, right); float f = dot(v, lampAt);
@@ -53,6 +53,7 @@ export class Stage {
     Object.assign(this.sun.shadow.camera, { left: -16, right: 16, top: 22, bottom: -22, near: 1, far: 90 });
     this.sun.shadow.bias = -.0006;
     this.sun.shadow.normalBias = .03;
+    this.sun.shadow.radius = 5; this.sun.shadow.intensity = .5;      // soft: they only show what lies over what
     this.scene.add(this.sun);
     this.scene.environmentIntensity = .72;
     this.surround();
@@ -185,6 +186,18 @@ export class Stage {
     this._wake(true);
   }
 
+  // Everything that is still hidden is drawn once: what appears later must not make a movement stop while it is prepared
+  warm() {
+    const hidden = [], culled = [];
+    this.scene.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } });
+    this.renderer.setScissorTest(true); this.renderer.setScissor(0, 0, 1, 1);
+    this.renderer.render(this.scene, this.camera);
+    this.renderer.setScissorTest(false);
+    for (const o of hidden) o.visible = false;
+    for (const o of culled) o.frustumCulled = true;
+    this._wake(true);
+  }
+
   _wake(once) {
     if (this.running) return;
     if ((this.visible || once) && !document.hidden) { this.running = true; this.last = 0; requestAnimationFrame(t => this._frame(t)); }
@@ -247,9 +260,9 @@ export class Stage {
     if (this.slow > 24 && this.quality > .75) { this.slow = 0; this.quality = Math.max(.75, this.quality * .75); this.renderer.setPixelRatio(this.quality); this.renderer.setSize(this.host.clientWidth, this.host.clientHeight, false); }
   }
 
-  // Shadows for everything in a model
+  // Shadows for everything in a model, but none on the white parts, see shaded() in models.js
   static solid(object) {
-    object.traverse(o => { if (o.isMesh && !o.material.transparent) o.castShadow = o.receiveShadow = true; });
+    object.traverse(o => { if (o.isMesh && !o.material.transparent) { o.castShadow = true; o.receiveShadow = !o.material.userData.even; } });
     return object;
   }
 

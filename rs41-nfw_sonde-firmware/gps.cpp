@@ -26,7 +26,7 @@ static bool clockOk(const uint8_t *hms, int32_t nano) {
   return hms[0] < 24 && hms[1] < 60 && hms[2] <= 60 && within(nano, -1000000000L, 1000000000L);
 }
 static bool positionOk(int32_t lat, int32_t lon, int32_t mm) {          // 1e-7 deg, altitude
-  return within(lat, -900000000L, 900000000L) && within(lon, -1800000000L, 1800000000L) && within(mm, -1000000L, 100000000L);
+  return within(lat, -900000000L, 900000000L) && within(lon, -1800000000L, 1800000000L) && within(mm, -1000000L, 65000000L);
 }
 static bool velocityOk(int32_t down, int32_t ground, int32_t limit) {   // up to 500 m/s
   return within(down, -limit, limit) && within(ground, 0, limit);

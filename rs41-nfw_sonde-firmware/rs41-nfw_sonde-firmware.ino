@@ -71,6 +71,7 @@ union NfwTxScratch {
                                    // v68 GPS-diagnostics fields; interfaceHandler truncates a longer one.
   char           aprsOthers[256];  // APRS HAB comment (aprsTx, mode 1)
   char           aprsWx[256];      // APRS WX report  (aprsTx, mode 2)
+  char           text[256];        // RTTY and Morse messages
   char           dbgHex[256];      // Horus debug hex dump (written only after the packet is encoded)
   horusTelemetry horusMsg;         // Horus V3 ASN.1 packet (buildHorusV3Packet / data recorder)
 };
@@ -233,6 +234,14 @@ static void xdataPrint(float v, uint8_t decimals = 2) {
   xdataSerial.print(floatToText(text, v, decimals));
 }
 
+// A line of the log with one value
+static void xdataLine(const char* text, float v, const char* unit = "", uint8_t decimals = 2) {
+  if (xdataPortMode != 1) return;
+  xdataSerial.print(text);
+  xdataPrint(v, decimals);
+  xdataSerial.println(unit);
+}
+
 
 //===== System internal variables, shouldn't be changed here
 uint8_t btnCounter = 0;
@@ -240,8 +249,6 @@ uint8_t bufPacketLength = 64;
 uint16_t txRepeatCounter = 0;
 float batVFactor = 1.0;
 bool ledsEnable = ledStatusEnable;  //internal boolean used for height disable etc.
-String rttyMsg;
-String morseMsg;
 unsigned long gpsTime;
 uint8_t gpsHours;
 uint8_t gpsMinutes;
@@ -330,29 +337,20 @@ bool privateLandingArmed  = false;
 
 // Sensor boom
 float mainTemperatureFrequency;
-float mainTemperaturePeriod;
-float mainTemperatureResistance;
 float mainTemperatureValue;
 float extHeaterTemperatureFrequency;
-float extHeaterTemperaturePeriod;
-float extHeaterTemperatureResistance;
 float extHeaterTemperatureValue;
 float humidityFrequency;
-float zeroHumidityFrequency;
-float maxHumidityFrequency;
-uint16_t humidityRangeDelta = 850; //old humidity measurement method, depreciated
 float refCapHighFrequency;
 float refCapLowFrequency;
 float humidityCapacitance;
-float maxHumidityCapacitance;
-float humidityRangePeak = -1;    // pF, result of the range calibration, below 0 when it has not run
+float humidityRangePeak = 0;     // %RH, the highest reading of the range calibration, 0 when it has not run
 float humidityValue;             // %RH, 0-100
-float humidityRawValue;          // factory calibration: %RH without the lag correction and limits, above 100 means a wet sensor
-float humidityAtSensor;          // %RH at the temperature of the heated humidity sensor (factory calibration)
+float humidityRawValue;          // %RH without the lag correction and limits, above 100 means a wet sensor
+float humidityAtSensor;          // %RH at the temperature of the heated humidity sensor
 float solarCorrection = 0;       // K, already subtracted from mainTemperatureValue
 float pressureValue;
 bool pressureStarted = false;          // pressureValue holds a real value to continue from
-float tempSensorBoomCalibrationFactor = 0;
 uint32_t boomBlindMs = 0;              // time millis() missed while the boom was measured with interrupts off
 static inline uint32_t realMillis() { return millis() + boomBlindMs; }   // a clock without those gaps
 bool sensorBoomMainTempError = false;
@@ -980,12 +978,13 @@ size_t fsk4_write(char* buff, size_t len) {
 
 //===== Radio payload creation
 // UKHAS format: $$$$CALLSIGN,counter,HH:MM:SS,latitude,longitude,altitude,satellites,battery (V),temperature*CRC16
-String createRttyMorsePayload() {
-  char line[200], latitude[20], longitude[20], battery[20];
+const char* createRttyMorsePayload() {
+  char* line = g_txScratch.text;
+  char latitude[20], longitude[20], battery[20];
   const int temperature = (sensorBoomFault || !sensorBoomEnable) ? (int)readAvgIntTemp() : (int)roundToInt(mainTemperatureValue);
 
   rttyFrameCounter++;
-  snprintf(line, sizeof(line) - 8, "$$$$%s,%u,%02d:%02d:%02d,%s,%s,%d,%d,%s,%d", CALLSIGN, rttyFrameCounter, gpsHours, gpsMinutes, gpsSeconds,
+  snprintf(line, sizeof(g_txScratch.text) - 8, "$$$$%s,%u,%02d:%02d:%02d,%s,%s,%d,%d,%s,%d", CALLSIGN, rttyFrameCounter, gpsHours, gpsMinutes, gpsSeconds,
            floatToText(latitude, gpsLat, 5), floatToText(longitude, gpsLong, 5), (int)gpsAlt, gpsSats, floatToText(battery, readBatteryVoltage(), 2), temperature);
 
   char* payload = line + 4;   // the checksum covers what follows the dollar signs
@@ -993,7 +992,7 @@ String createRttyMorsePayload() {
   const unsigned int length = strlen(payload);
   sprintf(payload + length, "*%04X\n", rttyCrc16Checksum((unsigned char*)payload, length));
 
-  return String(line);
+  return line;
 }
 
 // Horus V3 mode - protocol and code provided by Mark VK5QI - big thanks for awesome work on code and the protocol!!!
@@ -1511,6 +1510,7 @@ void hardwarePowerShutdown() {
     bothLedOff();
     delay(200);
   }
+  forgetCalibration();
   digitalWrite(PSU_SHUTDOWN_PIN, HIGH);
 }
 
@@ -3097,51 +3097,41 @@ float readSensorBoom(int sensorNum) {
   return last = 0;
 }
 
-// Raw reference-resistor frequencies from the most recent calibrateTempSensorBoom()
-// call. The factory (mode 2) conversion interpolates against these raw 750 Ohm /
-// 1100 Ohm readings instead of the averaged constant used by mode 1.
+// Frequencies of the 750 Ohm and 1100 Ohm reference resistors, from measureReferences()
 float lastRefFreq750  = 0;
 float lastRefFreq1100 = 0;
 
 #if defined(RSM4x4) || defined(RSM4x2)
-/* Factory (Vaisala) calibration conversion - sensor calibration mode 2.
-   Reproduces the rs1729 (zilog80) RS41 PTU math using
-   the sonde's original factory coefficients fetched from SondeHub. Kept in single
-   precision (float, expf/logf) so it also fits the 64 KB flash of the RSM4x2 (F100),
-   which has no double-precision FPU - the accuracy loss is far below the sensor's.
-     f       - sensor frequency
-     f1 / f2 - low / high reference frequencies
-   For temperatures f1 = readSensorBoom(1) (750 Ohm), f2 = readSensorBoom(2)
-   (1100 Ohm). For humidity f1 = readSensorBoom(7) (0 pF), f2 = readSensorBoom(6)
-   (47 pF), T = main temperature. */
-// NFW's getSensorBoomFreq() returns a TRUE frequency (f = clk * samples / ticks),
-// which is proportional to 1/R (and 1/C). The rs1729 interpolation below
-// expects the raw measurement count, which is proportional to R (and C). So we feed
-// the reciprocal (period). Any constant scale cancels in the interpolation, which is
-// why this recovers Rc = R exactly. measFromFreq() centralises that conversion.
-static inline float measFromFreq(float fr) { return (fr > 0.0f) ? (1.0f / fr) : 0.0f; }
+/* From the frequencies to temperature and humidity, for both calibration modes. Follows the RS41 PTU math
+   of rs1729 (zilog80). In single precision (float, expf, logf), so that it fits the 64 KB flash of the
+   RSM4x2, which has no FPU. The loss of accuracy is far below that of the sensors. */
 
-// Resistance [Ohm] of a temperature sensor, from its frequency and those of the reference resistors.
-// Needs no calibration.
-// [RS41-NFW-SA] Source-Available Module - NOT under GPL-3.0. See LICENSING.md and LICENSE.source-available.
-float getBoomResistance(float fr, float fr1, float fr2) {
-  float f  = measFromFreq(fr), f1 = measFromFreq(fr1), f2 = measFromFreq(fr2);
-  float g  = (f2 - f1) / (factoryRefResistorHigh - factoryRefResistorLow);
-  float Rb = (f1 * factoryRefResistorHigh - f2 * factoryRefResistorLow) / (f2 - f1);
-  return f / g - Rb;
+// The period (not the frequency) of the oscillator is proportional to the resistance or capacitance in
+// it, so the measured part lies between two known ones: low + (high - low) * (1/f - 1/f1) / (1/f2 - 1/f1).
+// f, f1, f2: frequencies with the measured part and with the references low and high. 0 without a reading.
+static float betweenReferences(float f, float f1, float f2, float low, float high) {
+  if (f <= 0.0f || f1 <= 0.0f || f2 <= 0.0f || f1 == f2) return 0;
+  return low + (high - low) * (f1 - f) * f2 / ((f1 - f2) * f);
 }
 
+// Resistance [Ohm] of a temperature sensor. Needs no calibration. Without a reading it is 0, which gives a
+// temperature far below the valid range.
 // [RS41-NFW-SA] Source-Available Module - NOT under GPL-3.0. See LICENSING.md and LICENSE.source-available.
-float getFactoryTc(float fr, float fr1, float fr2) {   // main PT temperature
-  if (fr <= 0.0f || fr1 <= 0.0f || fr2 <= 0.0f) return -273.15f;
-  float R = getBoomResistance(fr, fr1, fr2) * factoryCalT;
+float getBoomResistance(float fr, float fr1, float fr2) {
+  return betweenReferences(fr, fr1, fr2, factoryRefResistorLow, factoryRefResistorHigh);
+}
+
+// Main platinum sensor: temperature [C] from its resistance
+// [RS41-NFW-SA] Source-Available Module - NOT under GPL-3.0. See LICENSING.md and LICENSE.source-available.
+float getFactoryTc(float R) {
+  R *= factoryCalT;
   return (factoryTaylorT0 + factoryTaylorT1 * R + factoryTaylorT2 * R * R + factoryPolyT0) * (1.0f + factoryPolyT1);
 }
 
+// The one in the humidity module, next to its heater
 // [RS41-NFW-SA] Source-Available Module - NOT under GPL-3.0. See LICENSING.md and LICENSE.source-available.
-float getFactoryTH(float fr, float fr1, float fr2) {   // heater / RH-sensor temperature
-  if (fr <= 0.0f || fr1 <= 0.0f || fr2 <= 0.0f) return -273.15f;
-  float R = getBoomResistance(fr, fr1, fr2) * factoryCalTU;
+float getFactoryTH(float R) {
+  R *= factoryCalTU;
   return (factoryTaylorTU0 + factoryTaylorTU1 * R + factoryTaylorTU2 * R * R + factoryPolyTrh0) * (1.0f + factoryPolyTrh1);
 }
 
@@ -3157,12 +3147,9 @@ float factoryVaporSatP(float Tc) {
              - 1.4452093e-8f * T * T * T);
 }
 
-// Capacitance [pF] of the humidity sensor, from its frequency and those of the 0 pF and 47 pF
-// references. The period, not the frequency, is proportional to the capacitance. 0 on error.
+// Capacitance [pF] of the humidity sensor
 float getFactoryCapacitance(float fr, float fr1, float fr2) {
-  if (fr <= 0.0f || fr1 <= 0.0f || fr2 <= 0.0f || fr1 == fr2) return 0.0f;
-  float f = measFromFreq(fr), f1 = measFromFreq(fr1), f2 = measFromFreq(fr2);
-  return factoryRefCapLow + (factoryRefCapHigh - factoryRefCapLow) * (f - f1) / (f2 - f1);
+  return betweenReferences(fr, fr1, fr2, factoryRefCapLow, factoryRefCapHigh);
 }
 
 // Relative humidity [%] at the sensor's own temperature: the factory calibration surface
@@ -3274,43 +3261,108 @@ void applySolarCorrection() {
   mainTemperatureValue -= solarCorrection;
 }
 
-// Function to calibrate the sensor using the two calibration resistors
+// Reads the 750 Ohm and 1100 Ohm reference resistors, which every temperature is compared with
 // [RS41-NFW-SA] Source-Available Module - NOT under GPL-3.0. See LICENSING.md and LICENSE.source-available.
-float calibrateTempSensorBoom() {
-  // Get the frequencies for calibration resistors
-  float freq750 = readSensorBoom(1);  // Get frequency for 750Ω resistor
+void measureReferences() {
+  lastRefFreq750 = readSensorBoom(1);
   selectSensorBoom(0, 0);
-  float freq1100 = readSensorBoom(2);  // Get frequency for 1100Ω resistor
+  lastRefFreq1100 = readSensorBoom(2);
   selectSensorBoom(0, 0);
+}
 
-  // Keep the raw reference frequencies for the factory (mode 2) conversion.
-  lastRefFreq750  = freq750;
-  lastRefFreq1100 = freq1100;
+/* NFW calibration (mode 1). All RS41 share the same curves, only a few numbers belong to one sonde:
+   the scale of each platinum sensor (its resistance differs by up to 25 %), the capacitance of the dry
+   humidity sensor, and small corrections. Here the scales and the dry capacitance are measured at the
+   start and the rest is the mean of the factory data of 434 sondes (series O to Y, 2016-2026). */
+const float typicalCalT  = 1.1754f;
+const float typicalCalTU = 1.2974f;
 
-  // Half of k would be missing with one of them, and 20 C read as -116 C. Zero is an error to the caller.
-  if (freq750 <= 0 || freq1100 <= 0) return 0;
-
-  // Calibration constant k: R * f (frequency-to-resistance ratio)
-  // We use an average to balance between the two calibration resistors.
-  float k = (750.0f * freq750 + 1100.0f * freq1100) / 2.0f;
-
-  return k;  // Return the calibration constant
+// The sensor was dry and hot: from that reading to the zero of the factory curve. Checked with the
+// capacitance that 454 sondes had in their own ground check: 0.04 pF below it, give or take 0.02.
+// [RS41-NFW-SA] Source-Available Module - NOT under GPL-3.0. See LICENSING.md and LICENSE.source-available.
+void useDryCapacitance() {
+  factoryCalibU0 = drySensorCapacitance > 0 ? drySensorCapacitance + 0.038f : 44.41f;   // never measured: the mean
 }
 
 // [RS41-NFW-SA] Source-Available Module - NOT under GPL-3.0. See LICENSING.md and LICENSE.source-available.
-float calculateSensorBoomResistance(float freq, float k) {
-  return freq > 0 ? k / freq : 0;   // 0 Ohm, far below the range: no reading
+void loadTypicalCalibration() {
+  factoryCalT     = mainTemperatureScale;
+  factoryPolyT0   = -0.1541f;
+  factoryPolyT1   = 0.00807f;
+  factoryCalTU    = extHeaterTemperatureScale;
+  factoryPolyTrh0 = -0.2209f;
+  factoryPolyTrh1 = 0.00968f;
+  factoryCalibU1  = 5.029f * humidityRangeScale;
+  useDryCapacitance();
 }
 
-// Function to convert PT1000 resistance to temperature in Celsius
-float convertPt1000ResToTemp(float resistance) {
-  const float R0 = 1000.0;      // Resistance at 0°C
-  const float alpha = 0.00385;  // Temperature coefficient of resistance
+/* What the NFW calibration measured, in a part of the memory that a restart does not erase. A sonde that
+   restarts in the air (watchdog, crash, a dip of the battery voltage) goes on with it. Calibrated again up
+   there, it would take the cold air for that of the launch site, and the wind would cool the hot sensor. */
+static struct {
+  float    mainScale, heaterScale, dryCapacitance;
+  uint32_t failed;                 // calibrationError
+  uint32_t check;                  // sum of the above. One more than that: the firmware restarted by itself
+} kept __attribute__((noinit));
 
-  // Calculate temperature using the formula
-  float temperature = (resistance * 0.945f - R0) / (R0 * alpha); // Vaisala uses sensors that have a slight offset from original PT1000 sensors, thats why *0.945 - thanks for this observation Petya!
+static uint32_t keptSum() {
+  uint32_t words[4], sum = 0x4E465721;
+  memcpy(words, &kept, sizeof(words));
+  for (uint32_t word : words) sum = (sum ^ word) * 16777619UL;
+  return sum;
+}
 
-  return temperature;
+static void __attribute__((noinline)) keepCalibration() {
+  kept.mainScale      = factoryCalT;
+  kept.heaterScale    = factoryCalTU;
+  kept.dryCapacitance = drySensorCapacitance;
+  kept.failed         = calibrationError;
+  kept.check          = keptSum();
+}
+
+// The next start calibrates again
+void forgetCalibration() {
+  if (!FACTORY_CAL_ACTIVE) kept.check += 2;
+}
+
+// False if there is nothing to go on with, or if somebody restarted the sonde: a programmer with new
+// settings, or the command of Ground Control. A failed calibration is tried again after new batteries.
+static bool restoreCalibration() {
+#ifdef RSM4x4
+  const uint32_t power = RCC_CSR_BORRSTF;
+#else
+  const uint32_t power = RCC_CSR_PORRSTF;
+#endif
+  const bool itself = RCC->CSR & (kept.failed ? RCC_CSR_IWDGRSTF : RCC_CSR_IWDGRSTF | power);
+  RCC->CSR |= RCC_CSR_RMVF;        // the causes add up until they are cleared
+  const uint32_t more = kept.check - keptSum();
+  forgetCalibration();             // until the next keepCalibration()
+  if (more != 1 && (more != 0 || !itself)) return false;
+
+  factoryCalT          = kept.mainScale;
+  factoryCalTU         = kept.heaterScale;
+  drySensorCapacitance = kept.dryCapacitance;
+  calibrationError     = kept.failed;
+  useDryCapacitance();
+  return true;
+}
+
+// Restarts the sonde without a new calibration
+void restartSonde() {
+  if (!FACTORY_CAL_ACTIVE) kept.check++;
+  NVIC_SystemReset();
+}
+
+// humidityRangeScale that makes the highest reading of the range calibration 100 %RH
+static float measuredRangeScale() {
+  return humidityRangePeak > 0 ? humidityRangeScale * 100.0f / humidityRangePeak : humidityRangeScale;
+}
+
+// Changes the scale of a temperature sensor so that its last reading becomes the actual temperature
+// [RS41-NFW-SA] Source-Available Module - NOT under GPL-3.0. See LICENSING.md and LICENSE.source-available.
+static void fitScale(float &scale, float (*curve)(float), float freq, float actual) {
+  const float R = getBoomResistance(freq, lastRefFreq750, lastRefFreq1100);
+  for (uint8_t i = 0; i < 5; i++) scale *= 1.0f + (actual - curve(R)) / (actual + 261.0f);
 }
 
 // A failed or absurd reading must not reach the filters, where it could stay for good. On an
@@ -3335,103 +3387,36 @@ void sensorBoomHandler() {
     int lastReferenceHeaterStatus = referenceHeaterStatus;
     selectReferencesHeater(0);
 
-    // Calibrate the sensor and get the calibration factor
-    tempSensorBoomCalibrationFactor = calibrateTempSensorBoom();
+    measureReferences();
 
 #if defined(RSM4x4) || defined(RSM4x2)
-    if (FACTORY_CAL_ACTIVE) {
-      // ===== Factory (Vaisala) calibration path - measurement only (both board families) =====
-      // Factory mode: absolute Vaisala polynomial - NFW correction offsets are NOT applied.
-      mainTemperatureFrequency = readSensorBoom(4);
-      sensorBoomMainTempError = !storeTemperature(mainTemperatureValue, getFactoryTc(mainTemperatureFrequency, lastRefFreq750, lastRefFreq1100));
-      if (!sensorBoomMainTempError) applySolarCorrection();
-      selectSensorBoom(0, 0);
-
-      extHeaterTemperatureFrequency = readSensorBoom(3);
-      sensorBoomHumidityModuleError = !storeTemperature(extHeaterTemperatureValue, getFactoryTH(extHeaterTemperatureFrequency, lastRefFreq750, lastRefFreq1100));
-      selectSensorBoom(0, 0);
-
-      humidityFrequency   = readSensorBoom(5);
-      refCapHighFrequency = readSensorBoom(6); // 47pF Ref
-      refCapLowFrequency  = readSensorBoom(7); // 0pF Ref
-      humidityCapacitance = getFactoryCapacitance(humidityFrequency, refCapLowFrequency, refCapHighFrequency);
-      if (humidityCapacitanceValid() && !sensorBoomHumidityModuleError) {
-        humidityAtSensor = getFactoryRH(humidityCapacitance, extHeaterTemperatureValue, pressureForCorrections());
-
-        // The sensor is heated, so it sees a lower relative humidity than there is in the colder
-        // air around it. Same amount of water, different saturation pressure:
-        float toAir = factoryVaporSatP(extHeaterTemperatureValue) / factoryVaporSatP(mainTemperatureValue);
-        humidityRawValue = humidityAtSensor * toAir;
-        humidityValue = humidityLagCorrection ? removeHumidityLag(humidityAtSensor, extHeaterTemperatureValue) * toAir : humidityRawValue;
-        humidityValue = constrain(humidityValue, 0.0f, 100.0f);
-      }
-    }
-    else {
-    // ===== NFW calibration path (mode 1) =====
-    // Get main temperature frequency
+    // The same for both calibrations, they differ only in where the coefficients come from
     mainTemperatureFrequency = readSensorBoom(4);
-    mainTemperatureResistance = calculateSensorBoomResistance(mainTemperatureFrequency, tempSensorBoomCalibrationFactor);
-    sensorBoomMainTempError = !storeTemperature(mainTemperatureValue, convertPt1000ResToTemp(mainTemperatureResistance) + mainTemperatureCorrectionC);
-    if (!sensorBoomMainTempError) {
-      applySolarCorrection();
-    } else if (xdataPortMode == 1) {
-      xdataSerial.println("[warn]: Main temp sensor boom error (reading invalid)");
-    }
-
+    sensorBoomMainTempError = !storeTemperature(mainTemperatureValue, getFactoryTc(getBoomResistance(mainTemperatureFrequency, lastRefFreq750, lastRefFreq1100)));
+    if (!sensorBoomMainTempError) applySolarCorrection();
     selectSensorBoom(0, 0);
 
-    // Get external heater temperature frequency
     extHeaterTemperatureFrequency = readSensorBoom(3);
-    extHeaterTemperatureResistance = calculateSensorBoomResistance(extHeaterTemperatureFrequency, tempSensorBoomCalibrationFactor);
-    sensorBoomHumidityModuleError = !storeTemperature(extHeaterTemperatureValue, convertPt1000ResToTemp(extHeaterTemperatureResistance) + extHeaterTemperatureCorrectionC);
-    if (sensorBoomHumidityModuleError && xdataPortMode == 1) {
-      xdataSerial.println("[warn]: ExtHeater temp sensor boom error (reading invalid)");
-    }
-
+    sensorBoomHumidityModuleError = !storeTemperature(extHeaterTemperatureValue, getFactoryTH(getBoomResistance(extHeaterTemperatureFrequency, lastRefFreq750, lastRefFreq1100)));
     selectSensorBoom(0, 0);
 
-  humidityFrequency = readSensorBoom(5);
-  refCapHighFrequency = readSensorBoom(6); // 47pF Ref (Lower Frequency)
-  refCapLowFrequency = readSensorBoom(7);  // 0pF Ref (Higher Frequency)
+    humidityFrequency   = readSensorBoom(5);
+    refCapHighFrequency = readSensorBoom(6); // 47pF Ref
+    refCapLowFrequency  = readSensorBoom(7); // 0pF Ref
+    humidityCapacitance = getFactoryCapacitance(humidityFrequency, refCapLowFrequency, refCapHighFrequency);
+    if (humidityCapacitanceValid() && !sensorBoomHumidityModuleError) {
+      humidityAtSensor = getFactoryRH(humidityCapacitance, extHeaterTemperatureValue, pressureForCorrections());
 
-  // 1. Calculate raw capacitance. Without the 0pF reference, always the higher frequency, any sensor would look like a dry one: report an error
-  humidityCapacitance = refCapLowFrequency <= refCapHighFrequency ? 0 : 47.0f * (refCapLowFrequency - humidityFrequency) / (refCapLowFrequency - refCapHighFrequency);
-
-  if (humidityCapacitanceValid() && maxHumidityCapacitance > zeroHumidityCapacitance) {   // the zero is known after the start-up calibration
-    // 2. Initial % calculation
-    humidityValue = ((humidityCapacitance - zeroHumidityCapacitance) / (maxHumidityCapacitance - zeroHumidityCapacitance)) * 100.0f;
-
-    // FIX: Clamp rawRH here before the complex math transformations
-    // This prevents the exponential and polynomial corrections from exploding
-    if (humidityValue > 115.0f) humidityValue = 115.0f;
-    if (humidityValue < 0) humidityValue = 0;
-
-    // Module heating RH correction
-    if (extHeaterPwmStatus > 0) {
-      humidityValue *= expf(0.045f * (extHeaterTemperatureValue - mainTemperatureValue));
+      // The sensor is heated, so it sees a lower relative humidity than there is in the colder
+      // air around it. Same amount of water, different saturation pressure. While it is being cleaned
+      // or calibrated it is far too hot to say anything about the air: then its own value counts, 0 %.
+      const bool baking = extHeaterTemperatureValue > mainTemperatureValue + 40;
+      float toAir = baking ? 1 : factoryVaporSatP(extHeaterTemperatureValue) / factoryVaporSatP(mainTemperatureValue);
+      humidityRawValue = humidityAtSensor * toAir;
+      humidityValue = humidityLagCorrection ? removeHumidityLag(humidityAtSensor, extHeaterTemperatureValue) * toAir : humidityRawValue;
+      humidityValue = constrain(humidityValue, 0.0f, 100.0f);
     }
-  
-    // Low-end capacitive sensor correction
-    humidityValue += (100 - humidityValue) * humidityValue * 75 / 10000;
-
-    // Base reduction at temperatures < 0°C
-    humidityValue += (0 - extHeaterTemperatureValue) / 11.1f;
-
-    // Very low temperature corrections
-    if (extHeaterTemperatureValue < -20) {
-        humidityValue = humidityValue * (100 + (-20 - extHeaterTemperatureValue)) / 140;
-    }
-    if (extHeaterTemperatureValue < -40) {
-        humidityValue = humidityValue * (150 + (-40 - extHeaterTemperatureValue)) / 280;
-    }
-
-    humidityValue = kalmanFilter(humidityValue, humidityKalmanEst, humidityKalmanErrorEst, humidityKalmanError, humidityKalmanQ);
-
-    humidityValue = constrain(humidityValue, 0.0f, 100.0f);
-    humidityRawValue = humidityValue;   // no lag correction here, and without the limits a hot sensor gives millions
-  }
-    } // end NFW calibration path
-#endif  // RSM4x4 || RSM4x2 calibration branch
+#endif
 
     if (humidityModuleEnable && !humidityCapacitanceValid()) sensorBoomHumidityModuleError = true;
 
@@ -3713,7 +3698,7 @@ void aprsLocationFormat(float latitude, float longitude, char* aprsMessage) {
 static void aprsValuesFormat(char* out, size_t size) {
   const int boardRev = rsm4x4 ? 4 : rsm4x2 ? 2 : 0;
   snprintf(out, size, "F%dS%dV%04dC%dI%dT%dH%dP%dJ%dR%d %s",
-           aprsPacketNum, gpsSats, static_cast<int>(readBatteryVoltage() * 1000), static_cast<int>(vVCalc * 100), readAvgIntTemp(), (int)roundToInt(mainTemperatureValue), (int)roundToInt(humidityValue), (int)roundToInt(pressureValue * 10), gpsJamWarning, boardRev, aprsComment.c_str());
+           aprsPacketNum, gpsSats, static_cast<int>(readBatteryVoltage() * 1000), static_cast<int>(vVCalc * 100), readAvgIntTemp(), (int)roundToInt(mainTemperatureValue), (int)roundToInt(humidityValue), (int)roundToInt(pressureValue * 10), gpsJamWarning, boardRev, aprsComment);
 }
 
 // What follows the position and the symbol in mode 1: "/A=<altitude in feet>/<measurements>"
@@ -3773,7 +3758,7 @@ void aprsWxFormat(float latitude, float longitude, char* aprsMessage) {
   else                                              p += sprintf(p, "t...");
   if (humidity >= 0.0f) p += sprintf(p, "h%02d", (int)constrain(roundToInt(humidity), 1, 100) % 100);                       // "00" means 100 %
   if (pressure > 0.0f)  p += sprintf(p, "b%05d", (int)roundToInt(pressure * 10.0f));                                         // 0.1 hPa
-  snprintf(p, sizeof(g_txScratch.aprsWx) - (p - aprsMessage), " U=%dmV %s", static_cast<int>(readBatteryVoltage() * 1000), aprsComment.c_str());
+  snprintf(p, sizeof(g_txScratch.aprsWx) - (p - aprsMessage), " U=%dmV %s", static_cast<int>(readBatteryVoltage() * 1000), aprsComment);
 }
 
 // Writes the text of the next packet. Returns its type for sendAprsPacket().
@@ -4086,7 +4071,7 @@ void lowAltitudeFastTx() {
 
 void autoResetHandler() {
   if (autoResetEnable && millis() >= SYSTEM_RESET_PERIOD) {
-    NVIC_SystemReset();
+    restartSonde();
   }
 }
 
@@ -4124,11 +4109,7 @@ void pipTx() {
       setRadioModulation(0);
       setRadioFrequency(pipFreq);
 
-      if (xdataPortMode == 1) {
-        xdataSerial.print("[info]: PIP on (MHz): ");
-        xdataPrint(pipFreq); xdataSerial.println();
-        xdataSerial.println("[info]: Transmitting PIP...");
-      }
+      xdataLine("[info]: Transmitting PIP (MHz): ", pipFreq);
 
       for (txRepeatCounter; txRepeatCounter < pipRepeat; txRepeatCounter++) {
         radioEnableTx();
@@ -4162,13 +4143,8 @@ void morseTx() {
     }
 
     if (radioEnablePA) {
-      if (morseBeaconMode) {
-        morseMsg = morseBeaconText;   // beacon mode: send the fixed custom text
-        if (morseMsg.length() == 0) morseMsg = CALLSIGN;
-      } else {
-        morseMsg = createRttyMorsePayload();   // telemetry mode: send live data
-      }
-      const char* morseMsgCstr = morseMsg.c_str();
+      // Beacon mode: the fixed custom text. Telemetry mode: live data.
+      const char* morseMsg = !morseBeaconMode ? createRttyMorsePayload() : *morseBeaconText ? morseBeaconText : CALLSIGN;
       if (xdataPortMode == 1) {
         xdataSerial.println("[info]: Morse payload created: ");
         xdataSerial.println(morseMsg);
@@ -4183,10 +4159,7 @@ void morseTx() {
       setRadioModulation(0);  // CW modulation
       setRadioFrequency(morseFreq);
 
-      if (xdataPortMode == 1) {
-        xdataSerial.print("[info]: Morse transmitting on (MHz): ");
-        xdataPrint(morseFreq); xdataSerial.println();
-      }
+      xdataLine("[info]: Morse transmitting on (MHz): ", morseFreq);
 
       if (xdataPortMode == 1) {
         xdataSerial.println("[info]: Transmitting morse...");
@@ -4194,7 +4167,7 @@ void morseTx() {
 
       uint8_t morseRepeats = morseBeaconMode ? (morseBeaconRepeat == 0 ? 1 : morseBeaconRepeat) : 1;
       for (uint8_t r = 0; r < morseRepeats; r++) {
-        transmitMorseString(morseMsgCstr, morseUnitTime);
+        transmitMorseString(morseMsg, morseUnitTime);
       }
       radioDisableTx();
 
@@ -4218,9 +4191,7 @@ void rttyTx() {
     }
 
     if (radioEnablePA) {
-      rttyMsg = createRttyMorsePayload();
-
-      const char* rttyMsgCstr = rttyMsg.c_str();
+      const char* rttyMsg = createRttyMorsePayload();
       if (xdataPortMode == 1) {
         xdataSerial.print("[info]: RTTY payload created: ");
         xdataSerial.println(rttyMsg);
@@ -4231,10 +4202,7 @@ void rttyTx() {
       setRadioPower(rttyRadioPower);
       setRadioModulation(0);  // CW modulation
       setRadioFrequency(rttyFreq);
-      if (xdataPortMode == 1) {
-        xdataSerial.print("[info]: RTTY frequency set to (MHz): ");
-        xdataPrint(rttyFreq); xdataSerial.println();
-      }
+      xdataLine("[info]: RTTY frequency set to (MHz): ", rttyFreq);
 
       radioEnableTx();
 
@@ -4242,7 +4210,7 @@ void rttyTx() {
         xdataSerial.println("[info]: Transmitting RTTY");
       }
 
-      sendRTTYPacket(rttyMsgCstr);
+      sendRTTYPacket(rttyMsg);
       radioDisableTx();
 
       if (xdataPortMode == 1) {
@@ -4285,10 +4253,7 @@ void horusTx() {
         setRadioModulation(0);
         setRadioFrequency(currentFreq);
 
-        if (xdataPortMode == 1) {
-          xdataSerial.print("[info]: TX HORUS V2 ");
-          xdataPrint(currentFreq); xdataSerial.println();
-        }
+        xdataLine("[info]: TX HORUS V2 ", currentFreq);
 
         radioEnableTx();
         fsk4_preamble(horusPreambleLength);
@@ -4364,10 +4329,7 @@ void horusV3Tx() {
         setRadioModulation(0);  // CW modulation
         setRadioFrequency(currentFreq);
 
-        if (xdataPortMode == 1) {
-          xdataSerial.print("[info]: Transmitting on (MHz): ");
-          xdataPrint(currentFreq); xdataSerial.println();
-        }
+        xdataLine("[info]: Transmitting on (MHz): ", currentFreq);
 
         // 3. Physical Transmission
         radioEnableTx();
@@ -4377,10 +4339,7 @@ void horusV3Tx() {
 
         radioDisableTx();
 
-        if (xdataPortMode == 1) {
-          xdataSerial.print("[info]: Done on ");
-          xdataPrint(currentFreq); xdataSerial.println();
-        }
+        xdataLine("[info]: Done on ", currentFreq);
       }
 
       if (xdataPortMode == 1) {
@@ -4420,11 +4379,7 @@ void aprsTx() {
         setRadioModulation(2);
         setRadioFrequency(adjustedFreq);
 
-        if (xdataPortMode == 1) {
-          xdataSerial.print("[info]: APRS frequency set to (MHz): ");
-          xdataPrint(adjustedFreq, 3); xdataSerial.println();
-          xdataSerial.println("[info]: Transmitting APRS");
-        }
+        xdataLine("[info]: Transmitting APRS (MHz): ", adjustedFreq, "", 3);
 
         const char type = aprsPrepare();
 
@@ -4607,59 +4562,44 @@ static bool boomBroken() {
 void temperatureCalibration() {
   if (autoTemperatureCalibration) {
 
-    if (autoTemperatureCalibrationMethod == 1) {  //using constant start environment temperature
-      setStage("11");
-      if (xdataPortMode == 1) {
-        xdataSerial.println("[info]: temp cal: method 1 (const env T)");
-      }
-    } else if (autoTemperatureCalibrationMethod == 2) {  //based on the PCB temperature
-      setStage("12");
-      if (xdataPortMode == 1) {
-        xdataSerial.println("[info]: temp cal: method 2 (PCB poly)");
-      }
-    }
+    setStage(autoTemperatureCalibrationMethod == 2 ? "12" : "11");   // from the temperature of the board : from the known one
 
-    const float previous = mainTemperatureCorrectionC;
-    mainTemperatureCorrectionC = 0;
+    const float previous = factoryCalT;
+    factoryCalT = typicalCalT;             // any other start could put a healthy sensor out of range
     readBoom();
     if (sensorBoomMainTempError) {
-      mainTemperatureCorrectionC = previous;
+      factoryCalT = previous;
       calibrationError = true;
       if (xdataPortMode == 1) xdataSerial.println("[err]: temp cal - sensor boom error");
       return;
     }
 
-    if (autoTemperatureCalibrationMethod == 1) {  //using constant start environment temperature
-      mainTemperatureCorrectionC = environmentStartupAirTemperature - mainTemperatureValue;
-    } else if (autoTemperatureCalibrationMethod == 2) {  //based on the PCB temperature
+    float actual = environmentStartupAirTemperature;
+    if (autoTemperatureCalibrationMethod == 2) {  //based on the PCB temperature
       float internalTemperature = readAvgIntTemp();
       // Plain multiplies instead of pow(x,2)/pow(x,3): identical result, and it avoids
       // pulling the (double) libm pow() into the flash-tight F100 build.
       float it2 = internalTemperature * internalTemperature;
       float it3 = it2 * internalTemperature;
       float selfHeatingCorrectedInternalTemperature = -8.5f + 1.307f * internalTemperature - 0.001461f * it2 - 0.000082f * it3;
-      mainTemperatureCorrectionC = selfHeatingCorrectedInternalTemperature - mainTemperatureValue;
+      actual = selfHeatingCorrectedInternalTemperature;
 
       if (xdataPortMode == 1) {
         xdataSerial.print("[info]: PCB=");
         xdataPrint(internalTemperature);
-        xdataSerial.print("C est_air=");
-        xdataPrint(selfHeatingCorrectedInternalTemperature);
-        xdataSerial.println("C");
+        xdataLine(" C, estimated air=", selfHeatingCorrectedInternalTemperature, " C");
       }
     }
 
-    if (xdataPortMode == 1) {
-      xdataSerial.print("mainTemperatureCorrectionC = ");
-      xdataPrint(mainTemperatureCorrectionC);
-      xdataSerial.println("*C");
-    }
+    fitScale(factoryCalT, getFactoryTc, mainTemperatureFrequency, actual);
+
+    xdataLine("mainTemperatureScale = ", factoryCalT, "", 4);
   }
   if (autoHumidityModuleTemperatureCorrection) {  //automatically correct the humidity module readings - simple calibration
     setStage("15");
 
-    const float previous = extHeaterTemperatureCorrectionC;
-    extHeaterTemperatureCorrectionC = 0;
+    const float previous = factoryCalTU;
+    factoryCalTU = typicalCalTU;
     // Started from Ground Control, the sensor may be warm, or hot from a cleaning. Compared with the air like
     // that, it would be heated by the difference for the whole flight, so wait until it has cooled down.
     extHeaterHandler(false, 0, 0);
@@ -4672,28 +4612,35 @@ void temperatureCalibration() {
       readBoom();
     } while (before - extHeaterTemperatureValue > 0.2f);
     if (sensorBoomFault) {
-      extHeaterTemperatureCorrectionC = previous;
+      factoryCalTU = previous;
       calibrationError = true;
     } else {
-      extHeaterTemperatureCorrectionC = mainTemperatureValue - extHeaterTemperatureValue;
+      fitScale(factoryCalTU, getFactoryTH, extHeaterTemperatureFrequency, mainTemperatureValue);
     }
 
-    if (xdataPortMode == 1) {
-      xdataSerial.print("[info]: extHeater cal offset = ");
-      xdataPrint(extHeaterTemperatureCorrectionC);
-      xdataSerial.println("*C");
-    }
+    xdataLine("extHeaterTemperatureScale = ", factoryCalTU, "", 4);
   }
 
-  if (xdataPortMode == 1) {
-    xdataSerial.println("[info]: Temp cal complete");
+}
+
+// Switches the heater off and blinks red five times
+static void calibrationFailed(const char* message) {
+  extHeaterHandler(false, 0, 0);
+  calibrationError = true;
+  if (xdataPortMode == 1) xdataSerial.println(message);
+
+  for (uint8_t i = 0; i < 5; i++) {
+    redLed();
+    delay(250);
+    bothLedOff();
+    delay(300);
+    buttonHandlerSimplified();
   }
 }
 
 void reconditioningPhase() {
   if (xdataPortMode == 1) {
-    xdataSerial.println("[info]: Reconditioning phase start");
-    xdataSerial.println("[warn]: extHeater heating soon - don't touch");
+    xdataSerial.println("[warn]: reconditioning, the sensor gets hot - don't touch");
   }
 
   setStage("20");
@@ -4710,31 +4657,13 @@ void reconditioningPhase() {
     interfaceHandler();
 
     if (boomBroken()) {
-      extHeaterHandler(false, 0, 0);
-
-      for (int i = 0; i < 5; i++) {
-        redLed();
-        delay(250);
-        bothLedOff();
-        delay(300);
-      }
-
-      calibrationError = true;
-
-      if (xdataPortMode == 1) {
-        xdataSerial.println("[err]: e220 - sensor boom error during reconditioning");
-      }
-
+      calibrationFailed("[err]: e220 - sensor boom error during reconditioning");
       return;
     }
 
     extHeaterHandler(true, reconditioningTemperature, extHeaterTemperatureValue);
 
-    if (xdataPortMode == 1) {
-      xdataSerial.print("[warn]: extHeater T = ");
-      xdataPrint(extHeaterTemperatureValue);
-      xdataSerial.println("*C");
-    }
+    xdataLine("[warn]: extHeater T = ", extHeaterTemperatureValue, " C");
   }
 
   extHeaterHandler(false, 0, 0);
@@ -4746,115 +4675,57 @@ void reconditioningPhase() {
 
 void zeroHumidityCheck() {
   if (xdataPortMode == 1) {
-    xdataSerial.println("[info]: Zero-humidity cal start...");
-    xdataSerial.println("[warn]: sensor heats - keep still, no wind, RH<70%, T>0C");
+    xdataSerial.println("[warn]: zero-humidity calibration, the sensor gets hot (no wind, RH<70%, T>0C)");
   }
 
   setStage("21");
 
-  unsigned long measurement = 0;
-  float capMeasurement = 0;
-  unsigned int measurementCount = 0;
+  float dryCapacitance = 0;
+  uint8_t measurementCount = 0;
   unsigned long measurementBeginMillis;
 
   buttonHandlerSimplified();
 
   readBoom();
 
-  if (sensorBoomHumidityModuleError) {  //sensor boom error
-    for (int i = 0; i < 5; i++) {
-      redLed();
-      delay(250);
-      bothLedOff();
-      delay(300);
-      buttonHandlerSimplified();
-    }
-
-    calibrationError = true;
-    extHeaterHandler(false, 0, 0);
-
-    if (xdataPortMode == 1) {
-      xdataSerial.println("[err]: e221 - sensor boom error in zero-humidity measurement");
-    }
-
+  if (sensorBoomHumidityModuleError) {
+    calibrationFailed("[err]: e221 - sensor boom error in zero-humidity measurement");
     return;
-  } else {
-    for (int i = 0; i < 7; i++) {
-      sensorBoomHandler();
-      buttonHandlerSimplified();
-      interfaceHandler();
-      extHeaterHandler(true, humidityCalibrationMeasurementTemperature + 15, extHeaterTemperatureValue);  // preheat straight to the hold target (~140 °C)
-
-      orangeLed();
-      delay(100);
-      bothLedOff();
-
-      if (xdataPortMode == 1) {
-        xdataSerial.print("[info]: Preheating sensor = ");
-        xdataPrint(extHeaterTemperatureValue);
-        xdataSerial.println("*C");
-      }
-    }
   }
 
-  buttonHandlerSimplified();
-  bothLedOff();
-
   measurementBeginMillis = millis();
-  const float lowest = humidityCalibrationMeasurementTemperature - 10;   // measure above this, C
+  // Between 115 and 135 C the dry capacitance hardly depends on the temperature, above that it rises quickly
+  const float lowest = humidityCalibrationMeasurementTemperature - 13;
   float warmest = -100;                                                  // so far
   unsigned long warmerMillis = millis();                                 // when it last rose
 
-  while (measurementCount < 10) {
+  // 30 readings, about 13 s. The later ones count more, so that whatever is left on the sensor can evaporate
+  while (measurementCount < 30) {
     buttonHandlerSimplified();
     sensorBoomHandler();
-    extHeaterHandler(true, humidityCalibrationMeasurementTemperature + 15, extHeaterTemperatureValue);  // maintain ~140 °C (125 + 15)
+    extHeaterHandler(true, humidityCalibrationMeasurementTemperature, extHeaterTemperatureValue);
     interfaceHandler();
 
     if (boomBroken()) {
-      extHeaterHandler(false, 0, 0);
-
-      for (int i = 0; i < 5; i++) {
-        redLed();
-        delay(250);
-        bothLedOff();
-        delay(300);
-      }
-
-      calibrationError = true;
-
-      if (xdataPortMode == 1) {
-        xdataSerial.println("[err]: e221 - sensor boom error in zero-humidity measurement");
-      }
-
+      calibrationFailed("[err]: e221 - sensor boom error in zero-humidity measurement");
       return;
     }
 
-    if (xdataPortMode == 1) {
-      xdataSerial.print("[info]: Humidity module temperature = ");
-      xdataPrint(extHeaterTemperatureValue);
-      xdataSerial.println("*C");
-    }
+    xdataLine("[info]: Humidity module temperature = ", extHeaterTemperatureValue, " C");
 
     if (extHeaterTemperatureValue > warmest + 1 && extHeaterTemperatureValue <= lowest) {
       warmest = extHeaterTemperatureValue;
       warmerMillis = millis();
     }
 
-    if (extHeaterTemperatureValue > lowest && extHeaterTemperatureValue < humidityCalibrationMeasurementTemperature + 20 && !sensorBoomHumidityModuleError) {
+    if (extHeaterTemperatureValue > lowest && extHeaterTemperatureValue < humidityCalibrationMeasurementTemperature + 7 && !sensorBoomHumidityModuleError) {
       orangeLed();
       delay(50);
       bothLedOff();
 
-      measurement += humidityFrequency;
-      capMeasurement += humidityCapacitance;
       measurementCount++;
-
-      if (xdataPortMode == 1) {
-        xdataSerial.print("[info]: Taking measurement ");
-        xdataSerial.print(measurementCount);
-        xdataSerial.println("/10.");
-      }
+      dryCapacitance += (humidityCapacitance - dryCapacitance) / (measurementCount < 10 ? measurementCount : 10);
+      xdataLine("[info]: Dry sensor, pF = ", dryCapacitance);
     } else {
       orangeLed();
       delay(100);
@@ -4865,32 +4736,17 @@ void zeroHumidityCheck() {
     const bool stuck = extHeaterTemperatureValue <= lowest && millis() - warmerMillis > 40000;
 
     if (stuck || millis() - measurementBeginMillis > humidityCalibrationTimeout) {
-      calibrationError = true;
-      extHeaterHandler(false, 0, 0);
-
-      for (int i = 0; i < 5; i++) {
-        redLed();
-        delay(250);
-        bothLedOff();
-        delay(300);
-      }
-
-      if (xdataPortMode == 1) {
-        xdataSerial.println(stuck ? "[err]: e222 - sensor does not get hot (wind, frost or broken heater)" : "[warn]: e221 - cal timeout (unstable env or HW issue)");
-      }
-
+      calibrationFailed(stuck ? "[err]: e222 - sensor does not get hot (wind, frost or broken heater)" : "[err]: e221 - calibration took too long (unstable air or a hardware fault)");
       return;
     }
   }
 
   extHeaterHandler(false, 0, 0);
 
-  if (xdataPortMode == 1) {
-    xdataSerial.println("[info]: Zero humidity calibration complete.");
-  }
+  drySensorCapacitance = dryCapacitance;
+  useDryCapacitance();
 
-  zeroHumidityFrequency = (measurement / measurementCount);
-  zeroHumidityCapacitance = (capMeasurement / measurementCount);
+  xdataLine("drySensorCapacitance = ", drySensorCapacitance);
 }
 
 
@@ -4935,7 +4791,7 @@ void temperatureCheck() {
 
     if (xdataPortMode == 1) {
       xdataSerial.print("[warn]: temperature CHECK attempt "); xdataSerial.print(attempt);
-      xdataSerial.print("/3 - sensors differ by "); xdataPrint(diff); xdataSerial.println(" C (>3)");
+      xdataLine("/3 - sensors differ by ", diff, " C (>3)");
     }
   }
 
@@ -4991,10 +4847,7 @@ void humidityCheck() {
       reached115Millis = millis();   // start the 30 s reconditioning dwell
     }
 
-    if (xdataPortMode == 1) {
-      xdataSerial.print("[info]: humidity CHECK reconditioning = ");
-      xdataPrint(extHeaterTemperatureValue); xdataSerial.println(" C");
-    }
+    xdataLine("[info]: humidity CHECK reconditioning = ", extHeaterTemperatureValue, " C");
 
     if (reached115) {
       if (millis() - reached115Millis >= 30000) break;   // 30 s dwell after reaching 115 C
@@ -5034,10 +4887,7 @@ void humidityCheck() {
   float dryRH = (rhCount > 0) ? (rhSum / rhCount) : 100.0f;
   if (dryRH > 3.0f) {
     humidityCheckError = true; calibrationError = true;  // light the red fault LED
-    if (xdataPortMode == 1) {
-      xdataSerial.print("[err]: humidity CHECK FAILED - dry reading ");
-      xdataPrint(dryRH); xdataSerial.println(" %RH (>3)");
-    }
+    xdataLine("[err]: humidity CHECK FAILED - dry reading ", dryRH, " %RH (>3)");
   } else {
     humidityCheckError = false;
     calibrationError = temperatureCheckError;   // a repeated check clears the fault of the previous one
@@ -5124,17 +4974,14 @@ void flightHeatingHandler() {
     }
   }
 
-  //humidity module heating algorithm - target is air_temp+offset; with the NFW calibration never below humicapMinimumTemperature
-  //(-40C default). The factory calibration covers the cold, and there extra heating only magnifies the sensor's zero error;
+  //humidity module heating algorithm - target is air_temp+offset, more heating only magnifies the sensor's zero error;
   //at power optimisation stage 2 (descent above 18 m/s after burst) the module heater is switched off entirely
   //without a working sensor there is nothing to regulate by, extHeaterHandler() then switches the heater off
   if (humidityModuleHeating) {
     if (heaterOptStage == 2) {
       extHeaterHandler(false, 0, 0);
     } else if (extHeaterTemperatureValue < humidityModuleHeatingTemperatureThreshold) {
-      float target = mainTemperatureValue + defrostingOffset;
-      if (!FACTORY_CAL_ACTIVE && target < humicapMinimumTemperature) target = humicapMinimumTemperature;
-      extHeaterHandler(true, target, extHeaterTemperatureValue);
+      extHeaterHandler(true, mainTemperatureValue + defrostingOffset, extHeaterTemperatureValue);
     } else {
       extHeaterHandler(false, 0, 0);
     }
@@ -5273,12 +5120,11 @@ void foxHuntModeLoop() {
 
     if (foxHuntMorseMarker) {
       char battery[20];
-      morseMsg = String(foxMorseMsg) + " Vb=" + floatToText(battery, readBatteryVoltage(), 2);
-      const char* morseMsgCstr = morseMsg.c_str();
+      snprintf(g_txScratch.text, sizeof(g_txScratch.text), "%s Vb=%s", foxMorseMsg, floatToText(battery, readBatteryVoltage(), 2));
 
       setRadioModulation(0);
       setRadioFrequency(foxHuntFrequency);
-      transmitMorseString(morseMsgCstr, morseUnitTime);
+      transmitMorseString(g_txScratch.text, morseUnitTime);
       radioDisableTx();
     }
 
@@ -5288,12 +5134,11 @@ void foxHuntModeLoop() {
 
     if (foxHuntLowVoltageAdditionalMarker && readBatteryVoltage() < vBatWarnValue) {
       char battery[20];
-      morseMsg = String(foxMorseMsgVbat) + " L_Vb=" + floatToText(battery, readBatteryVoltage(), 2);  //L_Vb = Low Voltage. Battery voltage =
-      const char* morseMsgCstr = morseMsg.c_str();
+      snprintf(g_txScratch.text, sizeof(g_txScratch.text), "%s L_Vb=%s", foxMorseMsgVbat, floatToText(battery, readBatteryVoltage(), 2));  //L_Vb = Low Voltage. Battery voltage =
 
       setRadioModulation(0);
       setRadioFrequency(foxHuntFrequency);
-      transmitMorseString(morseMsgCstr, morseUnitTime);
+      transmitMorseString(g_txScratch.text, morseUnitTime);
       radioDisableTx();
     }
 
@@ -5354,7 +5199,7 @@ static void stationCleaning() {
     const bool before = calibrationError;   // if it fails, the previous zero stays good
     zeroHumidityCheck();
     calibrationError = before;
-    maxHumidityCapacitance = zeroHumidityCapacitance + humidityCapacitanceRangeDelta;
+    keepCalibration();
   }
   stationCleanedAt = realMillis();
 }
@@ -6174,10 +6019,11 @@ bool runXdataCommand(const char* line) {
   } else if (!FACTORY_CAL_ACTIVE && strncmp(cmd, "CMD:ZEROHUM", 11) == 0 && sensorBoomEnable && humidityModuleEnable) {
     commandReply(F("[info]: Starting zero-humidity calibration..."));
     zeroHumidityCheck();
-    maxHumidityCapacitance = zeroHumidityCapacitance + humidityCapacitanceRangeDelta;
+    keepCalibration();
   } else if (!FACTORY_CAL_ACTIVE && strncmp(cmd, "CMD:TEMPCAL", 11) == 0 && sensorBoomEnable) {
     commandReply(F("[info]: Starting temperature calibration..."));
     temperatureCalibration();
+    keepCalibration();
   } else if (!FACTORY_CAL_ACTIVE && strncmp(cmd, "CMD:HUMDEBUG", 12) == 0 && sensorBoomEnable) {
     commandReply(F("[info]: Starting humidity range debug..."));
     humidityRangeCalibration(1800000UL);   // the cable may be gone by then, and the sonde does not transmit meanwhile
@@ -6373,7 +6219,7 @@ void interfaceHandler() {
   fieldI(aprsTimeSyncSeconds);
   fieldI(aprsTimeSyncOffsetSeconds);
   fieldS(aprsCall);
-  fieldS(aprsComment.c_str());
+  fieldS(aprsComment);
   fieldI(aprsSsid);
   fieldI(aprsFormat);
   fieldI(aprsRadioPower);
@@ -6417,16 +6263,16 @@ void interfaceHandler() {
   fieldF(extHeaterTemperatureValue, 2);
   fieldF(humidityValue, 1);
   fieldF(pressureValue, 2);
-  fieldF(mainTemperatureCorrectionC, 2);
-  fieldF(extHeaterTemperatureCorrectionC, 2);
+  fieldF(factoryCalT, 4);
+  fieldF(factoryCalTU, 4);
   fieldI(autoTemperatureCalibration);
   fieldI(autoTemperatureCalibrationMethod);
   fieldF(environmentStartupAirTemperature, 2);
   fieldI(autoHumidityModuleTemperatureCorrection);
   fieldI(humidityModuleEnable);
   fieldI(zeroHumidityCalibration);
-  fieldF(humidityRangePeak < 0 ? humidityCapacitanceRangeDelta : humidityRangePeak, 2);
-  fieldF(zeroHumidityCapacitance, 2);
+  fieldF(measuredRangeScale(), 3);
+  fieldF(FACTORY_CAL_ACTIVE ? factoryCalibU0 : drySensorCapacitance, 2);
   fieldI(calibrationError);
   fieldI(extHeaterPwmStatus);
   fieldI(referenceHeaterStatus);
@@ -6439,7 +6285,7 @@ void interfaceHandler() {
   fieldF(readMcuTemperature(), 1);       // MCU die temperature (°C)
   fieldI(temperatureCheckError);
   fieldI(humidityCheckError);
-  fieldS(boomSerialNumber.c_str());       // measurement-boom serial (factory mode); empty otherwise
+  fieldS(boomSerialNumber);       // measurement-boom serial (factory mode); empty otherwise
   fieldF(humidityCapacitance, 2);        // kept: used by the NFW humidity-range calibration window
   // Pressure & RPM411
   fieldI(pressureMode);
@@ -6566,16 +6412,14 @@ void extHeaterHandler(bool enable, float targetTemp, float currentTemp) {
   previousError = error;
 }
 
-// Shows the largest capacitance above the zero, to be measured in saturated air. The sensor first cools
+// Finds the highest humidity, to be measured in saturated air. The sensor first cools
 // down below 40 C (stage 25). Ends with CMD:STOP, with the button (which switches the sonde off) or
 // after the given time in ms (0 = no limit).
 void humidityRangeCalibration(uint32_t limit) {
   if (!sensorBoomEnable || !humidityModuleEnable) return;
   _hrdStopRequested = false;             // an earlier one, when there was nothing to stop
   setStage("25");
-  if (xdataPortMode == 1) {
-    xdataSerial.println("[info]: entering humidity delta calibration debug mode");
-  }
+  extHeaterHandler(false, 0, 0);         // a heated sensor sees less than the 100 % around it
 
   bool cooling = true;
   uint32_t begin = realMillis();
@@ -6593,25 +6437,19 @@ void humidityRangeCalibration(uint32_t limit) {
       humidityRangePeak = 0;
       setStage("26");
       if (xdataPortMode == 1) {
-        xdataSerial.println("[info]: place at 100%RH, watch humidityCapacitanceRangeDelta");
+        xdataSerial.println("[info]: place at 100%RH, watch humidityRangeScale");
       }
     }
 
-    const float _liveDelta = (humidityCapacitance - zeroHumidityCapacitance) * 1.08f;  // delta vs zero-humidity capacitance, with calibration factor
-    if (!cooling && _liveDelta > humidityRangePeak) humidityRangePeak = _liveDelta;    // the value for CONFIG.h
+    // Only while the sensor is as warm as the air: on the way into and out of the steam it reads anything
+    if (!cooling && !sensorBoomFault && fabsf(extHeaterTemperatureValue - mainTemperatureValue) < 1.0f && humidityRawValue > humidityRangePeak) humidityRangePeak = humidityRawValue;
 
     if (xdataPortMode == 1) {
       if (cooling) {
-        xdataSerial.print("[info]: Cooldown (<40C) T=");
-        xdataPrint(extHeaterTemperatureValue);
-        xdataSerial.println(" *C");
+        xdataLine("[info]: Cooldown (<40C) T=", extHeaterTemperatureValue, " C");
       } else {
-        xdataSerial.print("humidityCapacitance = ");
-        xdataPrint(humidityCapacitance);
-        xdataSerial.print(" pF,  live delta = ");
-        xdataPrint(_liveDelta);
-        xdataSerial.print(",  peak (record this) = ");
-        xdataPrint(humidityRangePeak); xdataSerial.println();
+        xdataLine("RH = ", humidityRawValue, "%");
+        xdataLine("humidityRangeScale (record this) = ", measuredRangeScale(), "", 3);
       }
     }
 
@@ -6621,18 +6459,11 @@ void humidityRangeCalibration(uint32_t limit) {
 
     if (buttonPressed()) {
       setStage("27");
-      if (xdataPortMode == 1) {
-        xdataSerial.println("[info]: power off - set humidityCapacitanceRangeDelta, disable debug");
-      }
-
       hardwarePowerShutdown();
     }
   }
 
   _hrdStopRequested = false;
-  if (xdataPortMode == 1) {
-    xdataSerial.println("[info]: Humidity range debug stopped.");
-  }
 }
 
 // ---- RPM411 pressure module (RS41-SGP) ----
@@ -6953,12 +6784,12 @@ float kalmanFilter(float measurement, float &est, float &err_est, float err_meas
 // Safety net: if the MCU ever takes a hard fault it would otherwise spin forever in the
 // default handler (a dead sonde). Instead, reset so it recovers on its own.
 extern "C" void HardFault_Handler(void) {
-  NVIC_SystemReset();
+  restartSonde();
   while (1) {}
 }
 // The same for the C++ library. Its own version ends in an endless loop.
 extern "C" void abort(void) {
-  NVIC_SystemReset();
+  restartSonde();
   while (1) {}
 }
 // Nothing is printed through the C library, but the Arduino core would spend 350 bytes on it
@@ -7132,13 +6963,9 @@ void setup() {
     xdataSerial.println("[info]: HW init done");
   }
 
-  // Factory (Vaisala) mode uses absolute calibration polynomials, so the NFW
-  // startup temperature-offset calibration is skipped - otherwise it would add an
-  // offset on top of the factory reading and shift it to environmentStartupAirTemperature.
+  // The factory coefficients are absolute, only the NFW calibration has something to measure
   if (sensorBoomEnable && FACTORY_CAL_ACTIVE) {
     // ===== Factory (Vaisala) mode (both board families) =====
-    // The NFW startup calibrations (temperature offset, zero-humidity, capacitance
-    // range) are intentionally NOT run - the factory coefficients are absolute.
     // Optional factory-mode self-checks.
     if (factoryTemperatureCheck) {
       temperatureCheck();
@@ -7149,31 +6976,21 @@ void setup() {
   }
   // ===== NFW mode: original startup calibration chain =====
   else if (sensorBoomEnable) {
-    temperatureCalibration();
+    loadTypicalCalibration();
+    if (restoreCalibration()) {
+      if (xdataPortMode == 1) xdataSerial.println(F("[info]: Calibration kept"));
+    } else {
+      temperatureCalibration();
 
-    if (reconditioningEnabled) {
-      reconditioningPhase();
-    }
-
-    if (humidityModuleEnable && zeroHumidityCalibration) {
-      if (xdataPortMode == 1) {
-        xdataSerial.println("[info]: Humidity cal start");
+      if (reconditioningEnabled) {
+        reconditioningPhase();
       }
-      zeroHumidityCheck();
-      if (xdataPortMode == 1) {
-        xdataSerial.println("[info]: Humidity cal done");
+
+      if (humidityModuleEnable && zeroHumidityCalibration) {
+        zeroHumidityCheck();
       }
     }
-  }
-
-  maxHumidityFrequency = zeroHumidityFrequency - humidityRangeDelta;
-  maxHumidityCapacitance = zeroHumidityCapacitance + humidityCapacitanceRangeDelta;
-
-  if (xdataPortMode == 1) {
-    xdataSerial.print("0RH_cap | 100RH_cap => ");
-    xdataPrint(zeroHumidityCapacitance);
-    xdataSerial.print(" | ");
-    xdataPrint(maxHumidityCapacitance); xdataSerial.println();
+    keepCalibration();
   }
 
   if (humidityCalibrationDebug) humidityRangeCalibration(0);
@@ -7217,7 +7034,6 @@ void setup() {
   schedulerInit();
 
   sensorBoomHandler();
-  humidityKalmanEst = humidityValue;
 
   bothLedOff();
 }

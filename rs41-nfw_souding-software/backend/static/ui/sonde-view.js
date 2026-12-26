@@ -4,7 +4,7 @@
 
 import { shine, Sky } from './sky.js';
 import { calm, Stage } from './stage.js';
-import { createParachute, createSonde, FLIGHT_BEND, ledDot, LOOSE_BEND, STICK_END } from './models.js';
+import { createParachute, createSonde, FLIGHT_BEND, LOOSE_BEND, STICK_END } from './models.js';
 import { Color, CylinderGeometry, Group, Mesh, MeshBasicMaterial, Vector3 } from '../vendor/three/three.js';
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), mix = (a, b, k) => a + (b - a) * k;
@@ -27,15 +27,6 @@ export class SondeView {
     rig.add(sonde); stage.scene.add(rig);
     this.chip = sonde.getObjectByName('chip');
     this.chip.material.emissive = new Color(0xff5a1c);
-
-    // the lamp of the board, and its light in the opening of the label
-    const { board } = sonde.userData.parts, { red, green } = board.userData.leds;
-    this.lamps = [red, green].map((led, i) => {
-      const glow = ledDot(i ? 0x35ff70 : 0xff3a22, led.position.x, led.position.y, led.position.z + 1.05);
-      glow.scale.setScalar(1.7);
-      board.add(glow);
-      return [led, glow];
-    });
 
     const string = this.string = new Mesh(new CylinderGeometry(.045, .045, 60, 6), new MeshBasicMaterial({ color: 0xe9e6db }));
     string.position.copy(STICK_END).y += 30.5;
@@ -102,9 +93,7 @@ export class SondeView {
     this.sonde.userData.bend(...FLIGHT_BEND.map((x, n) => mix(LOOSE_BEND[n], x, s.view === 'boom' ? .35 : 1)));
     if (!still) this.rig.rotation.set(Math.sin(time * .83) * .03 * air, Math.sin(time * .21) * .35 * air, Math.sin(time * .67) * .045 * air);
 
-    const on = { red: 'r', orange: 'rg', green: 'g', blinking: still || time % .55 < .3 ? 'rg' : '' }[s.lamp] ?? '';
-    this.lamps[0].forEach(o => { o.visible = on.includes('r'); });
-    this.lamps[1].forEach(o => { o.visible = on.includes('g'); });
+    this.sonde.userData.parts.board.userData.lamp.set(s.lamp === 'blinking' ? still || time % .55 < .3 ? 'orange' : 'off' : s.lamp, true);
     this.chip.material.emissiveIntensity = 2.1 * smooth(45, 135, s.heat);
     shine(stage, smooth(0, 1, this.night), this.altitude / 1000);
 

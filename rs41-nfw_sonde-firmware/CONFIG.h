@@ -179,7 +179,7 @@ constexpr float aprsFreqTable[] = {432.5};
 // lowAltitudeFastTxMode uses the first entry only.
 
 char aprsCall[]   = "N0CALL";       // Your amateur radio callsign - USE UPPERCASE LETTERS ONLY (lowercase may not be decoded correctly; the firmware does not convert case)
-String aprsComment = " NFWv78";     // Comment appended to every APRS packet
+constexpr char aprsComment[] = " NFWv78";   // Comment appended to every APRS packet
 
 constexpr char aprsSsid          = 11;       // Callsign SSID
 constexpr char aprsDigi[]        = "WIDE2";  // Digipeater callsign
@@ -235,7 +235,7 @@ constexpr int8_t   morseRadioPower = 7;     // TX power (see Pip section for key
 
 // Beacon mode: instead of live telemetry, transmit a fixed custom text.
 constexpr bool morseBeaconMode    = false;  // false = telemetry Morse, true = fixed-text beacon
-String         morseBeaconText    = "N0CALL BEACON"; // Text sent each TX window in beacon mode (empty = CALLSIGN)
+constexpr char morseBeaconText[]  = "N0CALL BEACON"; // Text sent each TX window in beacon mode (empty = CALLSIGN)
 constexpr uint8_t morseBeaconRepeat = 1;    // Times the text is repeated per TX window (min 1)
 
 
@@ -258,9 +258,9 @@ constexpr bool foxHuntMode                       = false; // Enable fox-hunt mod
 constexpr bool foxHuntFmMelody                   = true;  // Transmit FM melody
 constexpr bool foxHuntCwTone                     = false; // Transmit a 10 s CW tone, after the melody if that is on too
 constexpr bool foxHuntMorseMarker                = true;  // Transmit Morse marker after melody (CW)
-String foxMorseMsg                     = "N0CALL N0CALL FOX";
+constexpr char foxMorseMsg[]                     = "N0CALL N0CALL FOX";
 constexpr bool foxHuntLowVoltageAdditionalMarker = true;  // Send extra marker when battery is low
-String foxMorseMsgVbat                 = "N0CALL N0CALL FOX 11.123456 12.456789";
+constexpr char foxMorseMsgVbat[]                 = "N0CALL N0CALL FOX 11.123456 12.456789";
 constexpr float    foxHuntFrequency         = 434.5; // TX frequency (MHz)
 constexpr uint16_t foxHuntTransmissionDelay = 0;     // Delay between TX cycles (ms)
 constexpr int8_t   foxHuntRadioPower        = 7;     // TX power (see Pip section for key)
@@ -290,11 +290,10 @@ constexpr int8_t   foxHuntRadioPower        = 7;     // TX power (see Pip sectio
               if that does not help, again after 2, 4 and then every 8 hours). The heat disturbs the
               readings, so the temperature is left out for the next 3 minutes and the
               humidity for 5.
-   Calibration: use the factory one (Section 15b). With the NFW calibration switch
-              autoTemperatureCalibration off and enter mainTemperatureCorrectionC by hand
-              (Section 16). The automatic one takes the air at power-on for
-              environmentStartupAirTemperature, and a station restarts by itself after a
-              power cut.
+   Calibration: use the factory one (Section 15b). With the NFW calibration run the automatic
+              one once indoors, enter its three results by hand and switch it off (Sections 16
+              and 17). It takes the air at power-on for environmentStartupAirTemperature, and a
+              station restarts by itself after a power cut.
 
    Set your callsign and frequency in Section 7. The usual SSID of a weather station is 13.
 
@@ -574,24 +573,21 @@ unsigned long sensorBoomPowerSavingInterval = 10000; // Longest time between rea
 /* ============================================================
    SECTION 15b - SENSOR CALIBRATION MODE
 
-   Selects how temperature and humidity are computed. The switch governs the
-   WHOLE measurement chain (main temp, heater temp, humidity) - nothing is
-   mixed between modes.
+   Selects where the numbers that belong to your sonde come from. The calculation is the
+   same in both modes, and both work on all boards.
 
-     1 - NFW calibration. The in-house calibration and compensation algorithms
-         (computed from reference-resistor ratio + PT1000 curve, capacitance + zero-humidity
-         range and passed through extensive correction scripts).
+     1 - NFW calibration, for a sonde whose factory data cannot be found. The curves of the
+         sensors are the same in every RS41 (compared in 434 sondes made from 2016 to 2026), and
+         three numbers make most of the difference between one sonde and another: the scale of
+         each of the two temperature sensors and the capacitance of the dry humidity sensor.
+         The firmware measures them at the start-up (Sections 16 and 17).
 
-     2 - Factory (Vaisala) calibration (default). Uses the sonde's original
-         factory coefficients, reproducing the Vaisala / rs1729 conversion for
-         full factory accuracy. The coefficients are sonde-specific: the Sounding
-         Software fetches them per serial number from SondeHub and pastes them
-         in below.
+     2 - Factory (Vaisala) calibration (default, the most accurate). Uses the coefficients
+         that Vaisala measured for this very sonde and stored in its memory. The Sounding
+         Software fetches them from SondeHub by the serial number and fills them in below.
 
-   Both modes work on all boards.
-
-   NOTE: Leave the coefficients at 0 when unused - the Sounding Software fills them
-   when you load a serial number.
+   NOTE: The zeros below mean "not loaded" and give a sensor error in mode 2. Mode 1 needs
+   nothing here.
    ============================================================ */
 #if defined(RSM4x4) || defined(RSM4x2)
 constexpr uint8_t sensorCalibrationMode = 2;   // 1 = NFW, 2 = factory (Vaisala)
@@ -602,36 +598,35 @@ float factoryRefResistorLow   = 750;    // refResistorLow  (low ref, getSensorBo
 float factoryRefResistorHigh  = 1100;   // refResistorHigh (high ref, getSensorBoomFreq(2))
 float factoryRefCapLow        = 0;      // refCapLow  (0 pF, getSensorBoomFreq(7))
 float factoryRefCapHigh       = 47;     // refCapHigh (47 pF, getSensorBoomFreq(6))
-// Main temperature polynomial: taylorT[0..2], calT, polyT[0..1]
-float factoryTaylorT0 = 0;
-float factoryTaylorT1 = 0;
-float factoryTaylorT2 = 0;
+// Main temperature polynomial: taylorT[0..2] (the same in every RS41), calT, polyT[0..1]
+float factoryTaylorT0 = -243.9108;
+float factoryTaylorT1 = 0.187654;
+float factoryTaylorT2 = 0.0000082;
 float factoryCalT     = 0;
 float factoryPolyT0   = 0;
 float factoryPolyT1   = 0;
-// Heater / RH-sensor temperature polynomial: taylorTU[0..2], calTU, polyTrh[0..1]
-float factoryTaylorTU0 = 0;
-float factoryTaylorTU1 = 0;
-float factoryTaylorTU2 = 0;
+// Heater / RH-sensor temperature polynomial: taylorTU[0..2] (the same in every RS41), calTU, polyTrh[0..1]
+float factoryTaylorTU0 = -243.9108;
+float factoryTaylorTU1 = 0.187654;
+float factoryTaylorTU2 = 0.0000082;
 float factoryCalTU     = 0;
 float factoryPolyTrh0  = 0;
 float factoryPolyTrh1  = 0;
 // Humidity calibration: calibU[0..1] (capacitance normalisation)
 float factoryCalibU0 = 0;
 float factoryCalibU1 = 0;
-// Humidity calibration matrix matrixU (7 rows x 6 cols, row-major). Filled per-boom serial.
-const float factoryMatrixU[42] = {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
+// Humidity calibration matrix matrixU (7 rows x 6 cols, row-major), the same in every RS41.
+const float factoryMatrixU[42] = {-0.002586, -2.243672, 9.922942, -3.619126, 54.35538, -93.30117, 51.70562, 38.87086, 209.4374, -378.437, 9.173256, 19.53007, 150.2575, -150.9066, -280.3146, 182.2931, 3247.394, 4083.652, -233.5685, 345.3745, 200.217, -388.2459, -3617.658, 0, 225.8411, -233.0506, 0, 0, 0, 0, -93.06355, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
 // Pressure dependence of the humidity sensor: corHp[3] and corHt (3 rows x 4 cols, row-major).
-// Matters most below ~200 hPa and -40 °C. Unlike everything above, these were identical in
-// every RS41 checked (SG, SGP, NG), so they are filled in already. The Sounding Software still
+// Matters most below ~200 hPa and -40 °C. Identical in every RS41 checked
+// (SG, SGP, NG), so they are filled in already. The Sounding Software still
 // overwrites them with the values of the loaded serial.
 const float factoryCorHp[3]  = {0.080465, 0.000219, 0.000155};
 const float factoryCorHt[12] = {-0.02246, 0.448416, -0.6039, 0.427445, -14.5324, 53.8334, -21.3466, -24.9524, 11.92114, -51.0216, 17.46508, 30.52477};
 
 /* --- Factory-mode startup self-checks (mode 2 only) ---
-   These replace the NFW startup calibrations (which are disabled in factory mode,
-   because the Vaisala coefficients are absolute and need no per-flight tuning).
+   These replace the start-up calibrations of mode 1 (the Vaisala coefficients need no tuning).
    They do NOT alter any reading - they are only for diagnostics and to ensure the best accuracy and repeatability. Each is simply on/off; the procedure itself is fixed (no tuning).
 
    factoryTemperatureCheck (runs first):
@@ -662,7 +657,7 @@ bool factoryHumidityCheck    = true;
    Remaining error: about 0.2 °C at 35 km. */
 constexpr bool solarRadiationCorrection = true;
 
-/* --- Humidity lag correction (factory calibration only) ---
+/* --- Humidity lag correction (both calibration modes) ---
    In the cold the humidity sensor needs time to follow the air: about 10 s at -40 °C and 45 s at
    -60 °C (sensor temperature), so a climbing sonde shows the humidity of the layers below. With
    this on, the true value is worked out from how fast the reading changes, using the time
@@ -677,37 +672,34 @@ constexpr bool humidityLagCorrection = true;
 /* ============================================================
    SECTION 16 - TEMPERATURE CALIBRATION
 
-   Both correction values below work the same way. All sensor booms behave
-   similarly but each has its own unique offset, so switching to a different
-   boom requires recalibration. Two options for each (choose one):
+   Only for the NFW calibration (sensorCalibrationMode 1). The resistance of the platinum
+   sensors differs from sonde to sonde, by up to 25 % from the average, so every sensor boom needs
+   its own two numbers. Both are measured at every start-up:
 
-     1. Automatic calibration - enable the matching auto-cal flag; it runs
-        at each startup.
-          - The computed offset can be saved permanently into the firmware:
-            read it via serial / Ground Software, enter it as the value here,
-            then disable auto-cal so future flights skip the calibration step.
-     2. Manual - start at 0, compare the reading against a reference,
-        and enter offset = actualTemp - sondeReading by hand.
+   mainTemperatureScale
+       For the air temperature sensor (silver hook). Found from the known temperature of the
+       air at power-on.   Flag: autoTemperatureCalibration
+   extHeaterTemperatureScale
+       For the sensor inside the humidity module. Found by comparison with the first one.
+                          Flag: autoHumidityModuleTemperatureCorrection
 
-   mainTemperatureCorrectionC
-       Offset (°C) for the main PT1000 temperature sensor (silver hook).
-       Auto-cal flag: autoTemperatureCalibration
-       (method selected by autoTemperatureCalibrationMethod below).
+   To skip the calibration at the next starts, read both numbers from the serial port or the
+   Sounding Software, enter them here and switch the flags off. The defaults are the averages of
+   434 sondes, with them alone the temperature is typically 20 °C off.
 
-   extHeaterTemperatureCorrectionC
-       Offset (°C) for the humidity-module heater temperature sensor.
-       Auto-cal flag: autoHumidityModuleTemperatureCorrection
-       (recommended - corrects it against the main hook automatically).
+   Expect about 0.3 °C (rms) at -60 °C and 0.4 °C at -80 °C if the temperature at the start-up was
+   exact. An error made there stays: 1 °C at the start is 0.7 °C at -60 °C.
    ============================================================ */
 
-float mainTemperatureCorrectionC              = 0;
-float extHeaterTemperatureCorrectionC         = 35;
+float mainTemperatureScale                    = 1.1754;
+float extHeaterTemperatureScale               = 1.2974;
 constexpr bool autoHumidityModuleTemperatureCorrection = true;
 constexpr bool autoTemperatureCalibration              = true;
 
 /* autoTemperatureCalibrationMethod:
    1 - Use a known ambient temperature (environmentStartupAirTemperature).
-       Most accurate. You MUST power on the sonde in that exact environment.
+       Most accurate. You MUST power on the sonde in that exact environment, and it must
+       have had time to take on its temperature: about 15 minutes after coming in from outside.
    2 - Use average PCB temperature. Less accurate; works best 5-32 °C. */
 constexpr uint8_t autoTemperatureCalibrationMethod = 1;
 float environmentStartupAirTemperature = 24;  // Known ambient temperature (°C) for method 1
@@ -726,32 +718,35 @@ constexpr bool humidityModuleEnable = true;   // Enable humidity module
 constexpr bool reconditioningEnabled      = false;
 constexpr uint8_t reconditioningTemperature = 140; // °C
 
-/* Zero-humidity calibration:
-   Heats the sensor above 100 °C to evaporate all moisture → known 0 %RH reference.
-   Safe - Vaisala firmware performs the same procedure at launch.
-   NFW uses PID control for stable temperature during the process.
+/* The rest of this section is only for the NFW calibration (sensorCalibrationMode 1).
+
+   Zero-humidity calibration:
+   Heats the sensor well above 100 °C, where it reads almost no humidity, and measures its
+   capacitance. This is the zero of the humidity calculation. Vaisala does the same during
+   the ground check.
 
    Methods (choose one):
-     1. Enable zeroHumidityCalibration - automatic on each startup.
+     1. Enable zeroHumidityCalibration - automatic at each start-up.
         If the sonde will be powered on outdoors in winter, use method 2 instead.
-     2. Read the zeroHumidityCapacitance from Ground Software / serial after
-        calibration, then disable zeroHumidityCalibration and enter the value here.
-        The sonde will then skip calibration on subsequent startups.
+     2. Read drySensorCapacitance from the Sounding Software or the serial port after the
+        calibration, enter it here and disable zeroHumidityCalibration.
+   With neither (0 and no calibration) the average of all sondes is used, typically 10 %RH off.
 
    Environment: indoors, 5-40 °C, 0-60 %RH, still air. */
 bool  zeroHumidityCalibration = true;
-float zeroHumidityCapacitance = 0;   // 0 %RH capacitance reading from calibration (leave 0 for auto-cal)
+float drySensorCapacitance    = 0;   // pF, about 42 to 47 (leave 0 for the automatic calibration)
+constexpr unsigned long humidityCalibrationTimeout                = 300000; // Longest time of the measurement (ms); default 5 min
+constexpr uint8_t       humidityCalibrationMeasurementTemperature = 128;    // °C, as in the Vaisala ground check. Do not go higher: from
+                                                                            // 140 °C on the capacitance rises quickly
 
-/* humidityCapacitanceRangeDelta - delta between 0 %RH and 100 %RH capacitance.
-   The default is an empirical average from many sensor booms.
-   For best accuracy:
-     Enable humidityCalibrationDebug, expose sensor to ~100 %RH (above boiling water,
-     sensor pointing upward, clear of condensation), and record the peak delta value.
+/* humidityRangeScale - corrects the readings at high humidity.
+   1.0 is right for nearly all sensors: among 434 sondes the range differed by 0.8 %. Change it
+   only if your sensor clearly shows something else than 100 %RH in saturated air:
+     Enable humidityCalibrationDebug, let the sensor cool down in ~100 %RH (above hot water,
+     pointing upward, clear of condensation) and note the humidityRangeScale it reports.
      Enter it below and disable humidityCalibrationDebug. */
-float humidityCapacitanceRangeDelta  = 6;
+float humidityRangeScale             = 1.0;
 bool  humidityCalibrationDebug       = false;
-constexpr unsigned long humidityCalibrationTimeout              = 300000; // Max calibration time (ms); default 5 min
-constexpr uint8_t       humidityCalibrationMeasurementTemperature = 125;  // Min temp for cal measurement (°C)
 
 
 /* ============================================================
@@ -809,10 +804,8 @@ constexpr char    rpm411FactorModule[] = "";   // serial number of the module th
 
    Humidity module heating:
      Keeps the sensor defrostingOffset K above the air temperature to prevent frosting and
-     condensation, as the factory firmware does. With the NFW calibration it is also kept above
-     humicapMinimumTemperature. With the factory calibration that limit is not used: the
-     calibration covers the cold, and extra heating magnifies the sensor's zero error (a sensor
-     at -40 °C in air of -60 °C sees only a tenth of the humidity).
+     condensation, as the factory firmware does. More heating would only magnify the sensor's
+     zero error (a sensor at -40 °C in air of -60 °C sees only a tenth of the humidity).
      Recommended for all flights with the sensor boom installed (≤18 h).
 
    Heaters power optimisation:
@@ -832,7 +825,6 @@ constexpr int8_t referenceAreaTargetTemperature         = 18;  // Target tempera
 
 bool          humidityModuleHeating                     = true; // Works only with sensorBoomEnable and humidityModuleEnable: it needs the temperature of the module
 constexpr int8_t defrostingOffset                       = 5;   // K above air temp to prevent frost
-constexpr int8_t humicapMinimumTemperature              = -40; // °C - NFW calibration only: its accuracy degrades below this
 constexpr int8_t humidityModuleHeatingTemperatureThreshold = 45; // Heating activates below this °C (upper cap on module heating)
 
 bool          heatersPowerOptimisation                  = true; // Lower heating targets during the fast fall after burst (see above)
@@ -953,7 +945,7 @@ float cpuTempSensorVoltageAt25degC = 1.424;
 // enter for factory (Vaisala) mode; it is reported in the $NFW telemetry so Ground
 // Control can show which boom's calibration the firmware was built with. Leave empty
 // otherwise (NFW mode does not need it).
-String boomSerialNumber = "";
+constexpr char boomSerialNumber[] = "";
 
 
 /* ============================================================
@@ -1051,12 +1043,6 @@ float pressureKalmanError    = 0.01;   // noise of one reading (0.1 hPa). The le
 float pressureKalmanQ        = 0.002;  // what the GPS altitude leaves unexplained between readings
 float pressureKalmanErrorEst = 0.01;   // Initialised to pressureKalmanError
 
-// Kalman filter - humidity:
-float humidityKalmanError    = 2;
-float humidityKalmanQ        = 5;
-float humidityKalmanEst      = 5;
-float humidityKalmanErrorEst = 2;      // Initialised to humidityKalmanError
-
 // PID controller - humidity module heater:
 float extHeaterProportionalK = 2.48;   // Proportional gain
 float extHeaterIntegralK     = 0.6;  // Integral gain
@@ -1064,9 +1050,7 @@ float extHeaterDerivativeK   = 0.49;  // Derivative gain
 
 // You do not edit this.
 /* Helper used across the sketch: true when the factory (Vaisala) chain is active.
-   In factory mode the NFW startup calibrations (temperature offset / zero-humidity)
-   are skipped, because the factory polynomials are absolute - applying an NFW
-   offset on top of them would corrupt the readings.*/
+   The start-up calibrations of the NFW mode are skipped then, the factory data needs none. */
 #define FACTORY_CAL_ACTIVE (sensorCalibrationMode == 2)
 
 

@@ -51,8 +51,8 @@ Sensor boom:
 - `getSensorBoomFreq`, `readSensorBoom`
 - `getFactoryTc`, `getFactoryTH`, `getFactoryRH`
 - `removeHumidityLag`, `applySolarCorrection`
-- `calibrateTempSensorBoom`
-- `calculateSensorBoomResistance`
+- `measureReferences`, `getBoomResistance`
+- `loadTypicalCalibration`, `useDryCapacitance`, `fitScale`
 - `sensorBoomHandler`
 
 Heating:

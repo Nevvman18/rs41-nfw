@@ -73,17 +73,24 @@ function showPage(app) {
     document.documentElement.dataset.app = app;
     document.title = PAGES[app][1];
     window.scrollTo(0, 0);
-    if (app === 'home') load('home').then(m => m.open());
+    if (app === 'home') { hints(); load('home').then(m => m.open()); }
     if (app === 'guides') loadGuides().then(m => m.list());
     if (app === 'gcs') load('ground').then(m => m.open());
     if (app === 'fw') { load('builder').then(m => m.show()); pollQueue(); }
   };
-  if (document.startViewTransition && currentPage && !document.hidden) document.startViewTransition(change);
+  if (document.startViewTransition && currentPage && !document.hidden) document.startViewTransition(change).ready.catch(() => {});   // a slow computer skips the effect
   else change();
 }
 
-// The 3D parts of the page come only when they are needed
+// The 3D parts of the page come only when they are needed. What the home page is made of is asked for at once,
+// not one file after another: the sonde is there sooner.
 const load = name => import(`${ASSETS}/ui/${name}.js`);
+function hints() {
+  const add = (href, more) => document.head.append(Object.assign(document.createElement('link'), { href: `${ASSETS}/${href}`, ...more }));
+  if (document.querySelector('link[rel=modulepreload]')) return;
+  for (const name of ['vendor/three/three.js', 'ui/models.js', 'ui/stage.js', 'ui/sky.js', 'ui/radio.js']) add(name, { rel: 'modulepreload' });
+  add('models/sonde.bin', { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous' });
+}
 let guides = null;
 const loadGuides = () => load('guides').then(m => guides = m);
 function openGuide(id) { loadGuides().then(m => m.show(id)); }
@@ -387,7 +394,7 @@ function updateStationUI() {
 
   if (!cfgOn('sensorBoomEnable'))              line(false, '<strong>Temperature and humidity:</strong> none, the sensor boom is off in section 15');
   else if (val('sensorCalibrationMode') === '2') line(true, '<strong>Temperature and humidity:</strong> averages of the last minute, with the factory calibration');
-  else if (cfgOn('autoTemperatureCalibration')) line(false, '<strong>Temperature:</strong> with every start, also after a power cut, the station would take the air around it for the temperature entered in section 16. Turn the automatic calibration off there and enter the offset by hand, or use the factory calibration');
+  else if (cfgOn('autoTemperatureCalibration')) line(false, '<strong>Temperature:</strong> with every start, also after a power cut, the station would take the air around it for the temperature entered in section 16. Switch the automatic calibration off there and enter both scales by hand, or use the factory calibration');
   else                                         line(true, '<strong>Temperature and humidity:</strong> averages of the last minute, with the NFW calibration');
 
   if (val('pressureMode') === '1') line(true, '<strong>Pressure:</strong> from the RPM411, reduced to sea level');
@@ -701,7 +708,7 @@ function selectPlatform(p) {
   setPlatform(p);
 }
 
-// Calibration section: show the auto method/ambient box vs the manual offset
+// Calibration section: show the auto method/ambient box vs the fixed scale
 // depending on which calibration toggle is on, so the menu stays uncluttered.
 function updateCalVisibility() {
   const autoTemp = document.getElementById('cfg-autoTemperatureCalibration');
@@ -737,7 +744,6 @@ function updateSensorCalVisibility() {
   const factoryActive = sel.value === '2';
   const box = document.getElementById('factory-cal-box');
   if (box) box.style.display = factoryActive ? '' : 'none';
-  document.getElementById('lag-correction-row').style.display = factoryActive ? '' : 'none';
   // In factory (Vaisala) mode the NFW temperature/humidity calibration sections do not apply.
   document.querySelectorAll('.nfw-cal-card').forEach(el => { el.style.display = factoryActive ? 'none' : ''; });
 }
@@ -1095,6 +1101,10 @@ function applyConfigToForm(cfg) {
     const b = document.getElementById('cfg-horusBdr');
     if (b) b.value = cfg.horusV3Bdr;
   }
+  // up to v77 the NFW calibration used offsets, which say nothing about the scales of the sensors
+  if ('mainTemperatureCorrectionC' in cfg)
+    for (const k of ['autoTemperatureCalibration', 'autoHumidityModuleTemperatureCorrection', 'zeroHumidityCalibration'])
+      document.getElementById('cfg-' + k).checked = true;
   // up to v77 the symbol table field did nothing and held 'a', which is not an APRS table
   const symTable = document.getElementById('cfg-aprsSymTable');
   if (!/^[/0-9A-Z]$/.test(symTable.value)) symTable.value = '/';
@@ -1703,7 +1713,8 @@ function loadSettingsFile(input) {
 
       applyConfigToForm(cfg);   // applies the board (setPlatform) and every field
       configDirty = true;
-      setStat(`${n} settings loaded from ${file.name}.`, true);
+      setStat(`${n} settings loaded from ${file.name}.`
+        + ('mainTemperatureCorrectionC' in cfg ? ' The NFW calibration works differently since v78, so its automatic calibrations are on.' : ''), true);
     } catch (e) {
       say(document.getElementById('settings-load-status'), 'The file could not be read: ' + e.message, false);
     }

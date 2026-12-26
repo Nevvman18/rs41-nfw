@@ -26,6 +26,7 @@ const SCENES = {
   slots:       { altitude: 1100, horizon: .74, eye: [24, -4, 80], look: [0, -40, 0], away: 1 },
   boards:      { altitude: 800, horizon: .76, eye: [24, -4, 80], look: [0, -40, 0], away: 1 },
   steps:       { altitude: 400, horizon: .8, eye: [40, 0, 230], look: [0, -70, 0], away: 1 },
+  specs:       { altitude: 230, horizon: .82, eye: [40, 0, 230], look: [0, -70, 0], away: 1 },
   landing:     { altitude: 70, horizon: .84, eye: [40, 0, 232], look: [0, 38, 0], parachute: 1, sway: 1.6 },
 };
 
@@ -59,6 +60,7 @@ class Home {
     let first = false;
     try { first = !sessionStorage.nfwFlown; sessionStorage.nfwFlown = 1; } catch { /* storage is blocked */ }
     this.rise = first && this.sky && !calm.matches && scrollY < 40 ? 0 : 1;
+    this.come = calm.matches ? 1 : 0;      // the sonde flies in as soon as it is there
     addEventListener('resize', () => { this.places = null; });
     new ResizeObserver(() => { this.places = null; }).observe(this.root);
     this.root.querySelectorAll('[data-radio]').forEach(host => demo(host));
@@ -71,7 +73,7 @@ class Home {
     const sonde = this.sonde = Stage.solid(createSonde({ serial: 'Y2025309' })), rig = this.rig = new Group();
     rig.add(sonde);
     stage.scene.add(rig);
-    sonde.userData.ready.catch(e => console.warn(e.message));
+    sonde.userData.ready.catch(e => console.warn(e.message)).then(() => { stage.warm(); this.here = true; });
     const line = (a, b, r, material) => {
       const d = b.clone().sub(a), m = new Mesh(new CylinderGeometry(r, r, d.length(), 6), material);
       m.position.copy(a).addScaledVector(d, .5);
@@ -79,7 +81,7 @@ class Home {
       return m;
     };
     this.string = line(STICK_END.clone().add(new Vector3(0, .5, 0)), new Vector3(0, 240, 0), .045, new MeshBasicMaterial({ color: 0xe9e6db, transparent: true }));
-    this.stringAt = this.string.position.y;
+    this.stringAt = this.string.position.y; this.stringFrom = this.string.position.z;
     rig.add(this.string);
 
     this.chute = createParachute(30);
@@ -89,7 +91,7 @@ class Home {
     // satellites, with signals on their way down to the antenna on the top edge of the board
     this.satellites = new Group();
     const ear = new Vector3(0, 7.2, 0);
-    this.signals = [[-21.5, 30, -24], [-12.5, 37.5, -24], [2, 41, -24], [10, 35.5, -24], [14.5, 27, -24]].map((p, i) => {
+    this.signals = [[-15.5, 31.5, -24], [-7, 39, -24], [4.5, 39.5, -24], [11, 31, -24]].map((p, i) => {
       const at = new Vector3(...p), body = createSatellite(), dots = [0, .34, .67].map(() => new Mesh(new SphereGeometry(.13, 10, 8), new MeshBasicMaterial({ color: 0xffb48c, transparent: true })));
       body.position.copy(at); body.lookAt(ear); body.scale.setScalar(.85);
       this.satellites.add(body, line(at, ear, .025, new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .2 })), ...dots);
@@ -114,7 +116,7 @@ class Home {
   }
 
   LABELS = {
-    gps: () => ['GPS', 'GLONASS', 'Galileo', 'BeiDou', 'GPS'].map((name, i) => [() => this.rig.localToWorld(v.copy(this.signals[i].at)), name, { dx: i < 2 ? -34 : 34, dy: -30 }]),
+    gps: () => ['GPS', 'GLONASS', 'Galileo', 'BeiDou'].map((name, i) => [() => this.rig.localToWorld(v.copy(this.signals[i].at)), name, { dx: i < 2 ? -34 : 34, dy: -30 }]),
     ozone: () => this.ozone ? [['Pump', -4, 122, 14, 70, -96], ['Ozone cell', -44, 34, 17, -70, 60], ['OIF411 interface', -44, 60, -22, -80, -70], ['XDATA cable', 9, 0, 113, 84, 40]].map(([text, x, y, z, dx, dy]) => [() => this.world(this.ozoneRig, this.ozoneAt(x, y, z)), text, { dx, dy }]) : [],
     temperature: () => [[this.sonde.getObjectByName('temperature'), 'Temperature sensor', { dx: 74, dy: -34 }]],
     pressure: () => [[this.sonde.userData.parts.rpm411.userData.module, 'RPM411', { dx: 96, dy: -110 }]],
@@ -169,8 +171,8 @@ class Home {
     let to = this.target();
     this.scrolled = to;
     if (calm.matches) to = Math.round(to);
-    this.pos = this.pos === null || calm.matches ? to : Math.abs(to - this.pos) < .0004 ? to : mix(this.pos, to, 1 - Math.exp(-Math.min(.2, gap / 1000) * 7));       // a slow computer gets there just as fast
-    if (this.rise < 1) this.rise = scrollY > 40 ? 1 : Math.min(1, this.rise + Math.min(.2, gap / 1000) / 3.6);   // the first visit starts with a climb
+    this.pos = this.pos === null || calm.matches ? to : Math.abs(to - this.pos) < .0004 ? to : mix(this.pos, to, 1 - Math.exp(-Math.min(.2, gap / 1000) * 11));       // a slow computer gets there just as fast
+    if (this.rise < 1) this.rise = scrollY > 40 ? 1 : Math.min(1, this.rise + Math.min(.2, gap / 1000) / 1.9);   // the first visit starts with a climb
 
     const dark = document.documentElement.dataset.theme === 'dark' ? 1 : 0;
     this.night = calm.matches ? dark : clamp(this.night + Math.sign(dark - this.night) * dt / 1.9, Math.min(dark, this.night), Math.max(dark, this.night));
@@ -193,7 +195,10 @@ class Home {
     $('app-switcher').classList.toggle('solid', !!(this.now.k < .5 ? this.now.a : this.now.b).away);
     document.documentElement.classList.toggle('pale', this.altitude < 8000 && this.night < .5);
     // the words come up where the model has arrived, once they are above the altitude, and leave before the sky changes, and before the menu or, on a phone, the model
-    const wide = innerWidth > 720, floor = wide ? this.root.querySelector('.h-hud').offsetTop : Infinity;
+    const wide = innerWidth > 720, hud = this.root.querySelector('.h-hud'), floor = wide ? hud.offsetTop : Infinity;
+    const foot = Math.max(0, innerHeight - this.root.querySelector('.h-foot').getBoundingClientRect().top);
+    hud.style.translate = wide ? `0 ${-foot.toFixed(1)}px` : '';     // the footer pushes it up, and on a phone the sonde
+    this.pushed = 2 * foot / innerHeight;
     for (const [n, { el }] of this.marks.entries()) {
       const far = Math.abs((calm.matches ? this.scrolled : this.pos) - n), words = far < 1 && el.tagName === 'ARTICLE' && el.lastElementChild;
       const clear = words ? Math.max(smooth(.05, .02, far), smooth(-48, 0, floor - 14 - words.getBoundingClientRect().bottom) * smooth(...(wide ? [36, 110] : [innerHeight * .1, innerHeight * .32]), el.firstElementChild.getBoundingClientRect().top)) : 1;
@@ -232,17 +237,19 @@ class Home {
     const narrow = innerWidth < 760;
     const [right, high, small] = narrow ? PHONE.map((d, n) => mix((a.phone || PHONE)[n], (b.phone || PHONE)[n], e)) : [mix(.4, .3, at('parachute')), 0, 1];
     stage.between(a, b, e);
-    stage.shift = right; stage.lift = high; stage.zoomOut = small;
+    stage.shift = right; stage.lift = high + (narrow ? this.pushed || 0 : 0); stage.zoomOut = small;
 
-    const up = this.rise < 1 ? (1 - smooth(.25, 1, this.rise)) * -46 : 0, sway = calm.matches ? 0 : at('sway');
-    this.rig.position.y = up + at('away') * 34;
+    if (this.here && this.come < 1) this.come = Math.min(1, this.come + dt / 1.1);
+    const sway = calm.matches ? 0 : at('sway');
+    this.rig.position.y = (1 - this.come) ** 3 * -46 + at('away') * 34;
     this.rig.rotation.set(Math.sin(time * .83) * .02 * sway, Math.sin(time * .21) * .3 * sway, Math.sin(time * .67) * .034 * sway);
-    this.rig.visible = at('away') < .97;
+    this.rig.visible = at('away') < .97 && !!this.here;
     this.sonde.userData.explode(at('open'));
-    this.sonde.userData.parts.back.position.x = 10.5 * smooth(0, 1, at('open'));        // out of the way of the pressure module
-    // the stick of the unwinder and the string go up and out of the way of the close views
+    for (const n of ['back', 'lowclip']) this.sonde.userData.parts[n].position.x = 10.5 * smooth(0, 1, at('open'));        // out of the way of the pressure module
+    // the stick of the unwinder and the string leave the close views: the stick slides off to the back, then up
     const lifted = Math.max(at('near'), at('open'), at('ozone')), { stick } = this.sonde.userData.parts;
-    stick.position.y = lifted * 24; this.string.position.y = this.stringAt + lifted * 24;
+    stick.position.y = smooth(.25, 1, lifted) * 26; stick.position.z = -smooth(0, .5, lifted) * 5;
+    this.string.position.y = this.stringAt + stick.position.y; this.string.position.z = this.stringFrom + stick.position.z;
     stick.visible = this.string.visible = lifted < .98;
     const loose = Math.max(at('open'), at('ozone'));        // without the stick nothing bends the strip
     this.sonde.userData.bend(...FLIGHT_BEND.map((x, n) => mix(x, LOOSE_BEND[n], loose)));

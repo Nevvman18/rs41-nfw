@@ -108,16 +108,16 @@ const NFW_FIELDS = [
   "extHeaterTemperatureValue",        // 88
   "humidityValue",                    // 89
   "pressureValue",                    // 90
-  "mainTemperatureCorrectionC",       // 91
-  "extHeaterTemperatureCorrectionC",  // 92
+  "mainTemperatureScale",             // 91
+  "extHeaterTemperatureScale",        // 92
   "autoTemperatureCalibration",       // 93
   "autoTemperatureCalibrationMethod", // 94
   "environmentStartupAirTemperature", // 95
   "autoHumidityModuleTemperatureCorrection", // 96
   "humidityModuleEnable",             // 97
   "zeroHumidityCalibration",          // 98
-  "humidityCapacitanceRangeDelta",    // 99
-  "zeroHumidityCapacitance",          // 100
+  "humidityRangeScale",               // 99
+  "drySensorCapacitance",             // 100
   "calibrationError",                 // 101
   "extHeaterPwmStatus",               // 102
   "referenceHeaterStatus",            // 103
@@ -199,9 +199,9 @@ const MW = { 0: '0.8 mW', 1: '1.6 mW', 2: '3 mW', 3: '6 mW', 4: '12 mW', 5: '25 
 // How a field is shown: either [digits, unit] or the words for its values. Any other field appears as it comes.
 const LOOKS = {
   mainTemperatureValue: [2, '°C'], extHeaterTemperatureValue: [1, '°C'], humidityValue: [1, '%'], humidityRawValue: [1, '%'], pressureValue: [2, 'hPa'], rpm411Pressure: [2, 'hPa'], seaLevelPressure: [2, 'hPa'],
-  thermistorTemp: TEMP, mcuTemperature: TEMP, radioTemp: [0, '°C'], rpm411InternalTemperature: TEMP, solarCorrection: [2, 'K'], mainTemperatureCorrectionC: [2, 'K'], extHeaterTemperatureCorrectionC: [2, 'K'],
+  thermistorTemp: TEMP, mcuTemperature: TEMP, radioTemp: [0, '°C'], rpm411InternalTemperature: TEMP, solarCorrection: [2, 'K'], mainTemperatureScale: [4, ''], extHeaterTemperatureScale: [4, ''],
   environmentStartupAirTemperature: TEMP, referenceAreaTargetTemperature: [0, '°C'], maxMainTemperature: TEMP, minMainTemperature: TEMP, maxInternalTemp: [0, '°C'], minInternalTemp: [0, '°C'],
-  zeroHumidityCapacitance: [2, 'pF'], humidityCapacitance: [2, 'pF'], humidityCapacitanceRangeDelta: [2, 'pF'],
+  drySensorCapacitance: [2, 'pF'], humidityCapacitance: [2, 'pF'], humidityRangeScale: [3, ''],
   batV: [2, 'V'], gpsAlt: [0, 'm'], gpsSpeedKph: [1, 'km/h'], vVCalc: [1, 'm/s'], gpsHAcc: [1, 'm'], gpsVAcc: [1, 'm'], gpsSAcc: [2, 'm/s'], gpsHdop: [1, ''], gpsUpdateRate: [0, 'Hz'],
   maxAlt: [0, 'm'], maxSpeed: [0, 'km/h'], maxAscentRate: [1, 'm/s'], maxDescentRate: [1, 'm/s'], flightStartClimbThreshold: [0, 'm'], ledAutoDisableHeight: [0, 'm'],
   ozoneP3mPa: [3, 'mPa'], ozonePpb: [1, 'ppb'], ozoneCurrentUa: [3, 'µA'], ozonePumpTemperature: [1, '°C'], ozoneBatteryV: [2, 'V'], ozonePumpCurrentMa: [1, 'mA'], ozoneExtV: [2, 'V'],
@@ -471,17 +471,16 @@ const coordinate = (key, a, b) => () => placed() ? `${Math.abs(value(key)).toFix
 const TABLES = {
   'gc-corrections': [
     ['Heating by sun and airflow', 'solarCorrection', 'Already subtracted from the air temperature. Zero on the ground.'],
-    ['Humidity before the lag correction', 'humidityRawValue', 'More than 100 % means a wet or iced sensor.', 'factory'],
+    ['Humidity before the lag correction', 'humidityRawValue', 'More than 100 % means a wet or iced sensor.'],
     ['RPM411, raw reading', 'rpm411Pressure', 'As the module measures it, before the correction factor and the filter. Divide the pressure of a barometer you trust by this value to get the factor of your module.'],
-    ['Air temperature offset', 'mainTemperatureCorrectionC', 'Added to the reading', 'nfw'],
-    ['Humidity sensor temperature offset', 'extHeaterTemperatureCorrectionC', 'Added to the reading', 'nfw'],
     ['Pressure comes from', 'pressureMode'], ['Sea-level pressure for the GPS altitude', 'seaLevelPressure', 'Used only when the pressure is worked out from the altitude'],
     ['Capacitance of the humidity sensor', 'humidityCapacitance'],
   ],
   'gc-calibration': [
     ['Calibration', 'measurementMode'], ['Sensor boom', 'sensorBoomEnable'], ['Serial number of the boom', 'boomSerialNumber', '', 'factory'], ['Serial number of the RPM411', 'RPM411SerialNumber'],
     ['Temperature calibration', 'autoTemperatureCalibration', '', 'nfw'], ['Its method', 'autoTemperatureCalibrationMethod', '', 'nfw'], ['Entered air temperature', 'environmentStartupAirTemperature', '', 'nfw'],
-    ['Dry point calibration', 'zeroHumidityCalibration', '', 'nfw'], ['Capacitance at 0 %RH', 'zeroHumidityCapacitance', '', 'nfw'], ['Range from 0 to 100 %RH', 'humidityCapacitanceRangeDelta', '', 'nfw'],
+    ['Scale of the main thermometer', 'mainTemperatureScale'], ['Scale of the one on the humidity sensor', 'extHeaterTemperatureScale'],
+    ['Dry point calibration', 'zeroHumidityCalibration', '', 'nfw'], ['Capacitance of the dry sensor', 'drySensorCapacitance'], ['Range scale', 'humidityRangeScale', '', 'nfw'],
   ],
   'gc-power': [
     ['Warning below', () => value('vBatWarnValue') > 0 ? decimal(value('vBatWarnValue'), 2) + ' V' : NOT_YET(tel.vBatWarnValue) ? DASH : 'Off'], ['Switches itself off below', () => value('batteryCutOffVoltage') > 0 ? decimal(value('batteryCutOffVoltage'), 2) + ' V' : NOT_YET(tel.batteryCutOffVoltage) ? DASH : 'Never'],
@@ -737,7 +736,7 @@ const COMMANDS = {
   recondition: { title: 'Clean the humidity sensor?', html: `It takes about a minute. ${HEAT}`, go: () => send('CMD:RECONDITION') },
   zerohum: { title: 'Find the dry point again?', html: `The sensor is heated until it holds no moisture, and its capacitance then counts as 0 %RH. ${HEAT}`, go: () => send('CMD:ZEROHUM') },
   tempcal: { title: 'Calibrate the temperature again?', html: 'The sonde compares its sensors with the reference chosen in the builder. The boom must have cooled down.', go: () => send('CMD:TEMPCAL') },
-  range: { title: 'Calibrate the humidity range?', html: 'You need air of 100 %RH, for example above boiling water. A window with the readings opens as soon as the sonde is ready. The sonde does not transmit until you stop it, or for 30 minutes at most.', go: () => send('CMD:HUMDEBUG') },
+  range: { title: 'Calibrate the humidity range?', html: 'You need air of 100 %RH, for example above hot water. A window with the readings opens as soon as the sonde is ready. The sonde does not transmit until you stop it, or for 30 minutes at most.', go: () => send('CMD:HUMDEBUG') },
   restart: { title: 'Restart the sonde?', html: 'It goes through the whole start-up again, with the check of the sensors.', go: () => insist('CMD:REBOOT', /^Rebooting/) },
   off: { title: 'Switch the sonde off?', html: 'It blinks red three times and is off. To switch it on again, hold its button.', go: () => insist('CMD:SHUTDOWN', /^SHUTDOWN/) },
 };
@@ -754,12 +753,12 @@ function drawRange() {
   if ((s === '25' || s === '26') && !ranging && performance.now() - closed > 8000) { ranging = true; box.classList.remove('hidden'); }
   if (!ranging) return;
   if (!['25', '26', '27'].includes(s)) { ranging = false; box.classList.add('hidden'); return; }
-  const cap = value('humidityCapacitance'), zero = value('zeroHumidityCapacitance'), peak = value('humidityCapacitanceRangeDelta');
+  const cap = value('humidityCapacitance'), rh = value('humidityRawValue'), scale = value('humidityRangeScale');
   write('range-cap', cap === null ? DASH : decimal(cap, 2));
-  write('range-now', cap === null || zero === null ? DASH : decimal((cap - zero) * 1.08, 2));       // the same factor as in humidityRangeCalibration()
-  write('range-peak', s === '25' || peak === null ? DASH : decimal(peak, 2));
-  write('range-text', s === '25' ? 'The sensor cools down below 40 °C first. Get the steam ready meanwhile.' : 'Hold the boom in the steam above boiling water, sensor up, so that no drops form on it. The highest value counts: wait until it stops growing.');
-  $('range-copy').disabled = s === '25' || !(peak > 0);
+  write('range-now', rh === null ? DASH : decimal(rh, 1));
+  write('range-scale', s === '25' || scale === null ? DASH : decimal(scale, 3));
+  write('range-text', s === '25' ? 'The sensor cools down below 40 °C first. Get the hot water ready meanwhile.' : 'Hold the boom in saturated air, for example above hot water, sensor up, so that no drops form on it. The highest reading counts as 100 %: wait until the scale stops changing. Sensors in order give 0.97 to 1.02.');
+  $('range-copy').disabled = s === '25' || !(scale > 0.8 && scale < 1.2);      // firmware up to v77 sends something else in this field
 }
 function closeRange() {
   ranging = false; closed = performance.now();
@@ -767,11 +766,11 @@ function closeRange() {
   insist('CMD:STOP', /^Stop requested/);
 }
 function copyRange() {
-  const peak = value('humidityCapacitanceRangeDelta');
+  const scale = value('humidityRangeScale');
   closeRange();
   switchApp('fw');
-  const field = $('cfg-humidityCapacitanceRangeDelta');
-  field.value = peak.toFixed(4);
+  const field = $('cfg-humidityRangeScale');
+  field.value = scale.toFixed(3);
   field.dispatchEvent(new Event('change', { bubbles: true }));
   field.scrollIntoView({ block: 'center' });
 }
@@ -892,7 +891,7 @@ function openTab(name, focus) {
 
 const ACTIONS = {
   connect, play: startFlight, stop: stopFlight, pause: () => { if (flight.time >= flight.end) jump(0); pause(!flight.paused); },
-  wiring: () => openGuide('serial'), lamps: () => openGuide('start'), guide: b => openGuide(b.dataset.guide), log: () => openTab('log'),
+  wiring: () => openGuide('cable'), lamps: () => openGuide('start'), guide: b => openGuide(b.dataset.guide), log: () => openTab('log'),
   clear: clearLog, follow: () => { follow = true; $('gc-follow').hidden = true; toEnd(); },
   'save-log': () => save(`rs41-nfw-${stamp()}.log`, 'text/plain', entries.map(e => `${e.time} [${e.tag}] ${e.words}`).join('\n') + '\n'), csv: saveCsv,
   'range-close': closeRange, 'range-copy': copyRange,

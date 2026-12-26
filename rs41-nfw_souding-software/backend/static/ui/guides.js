@@ -5,7 +5,7 @@
 import { demo } from './radio.js';
 import { calm, Stage } from './stage.js';
 import {
-  createBalloon, createJumper, createParachute, createRing, createSonde, createStlink, createUart, FLIGHT_BEND, LOOSE_BEND, onBoard, pinPosition, PINS, STICK_END,
+  createBalloon, createDriver, createJumper, createParachute, createRing, createSonde, createStlink, createTweezers, createUart, FLIGHT_BEND, LATCHES, LOOSE_BEND, onBoard, pinPosition, PINS, STICK_END,
 } from './models.js';
 import { Color, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, TextureLoader, Vector3 } from '../vendor/three/three.js';
 
@@ -14,24 +14,47 @@ const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), mix = (a, b, k) 
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const ASSETS = new URL('../', import.meta.url).href;
 
+// A movement with several stops. keys: [[time, ...values]]; between them the values follow one smooth curve that never overshoots
+// and stands still only where a value turns round, so that a tool does not stop and go.
+function track(keys, t) {
+  const last = keys.length - 1;
+  let i = 1;
+  while (i < last && keys[i][0] < t) i++;
+  const a = keys[i - 1], b = keys[i], h = b[0] - a[0], u = clamp((t - a[0]) / h), u2 = u * u, u3 = u2 * u;
+  const slope = (k, c) => {
+    if (k < 1 || k >= last) return 0;
+    const l = (keys[k][c] - keys[k - 1][c]) / (keys[k][0] - keys[k - 1][0]), r = (keys[k + 1][c] - keys[k][c]) / (keys[k + 1][0] - keys[k][0]);
+    return l * r > 0 ? 2 * l * r / (l + r) : 0;
+  };
+  return a.slice(1).map((from, n) => { const c = n + 1; return (2 * u3 - 3 * u2 + 1) * from + (u3 - 2 * u2 + u) * h * slope(i - 1, c) + (3 * u2 - 2 * u3) * b[c] + (u3 - u2) * h * slope(i, c); });
+}
+// The tools of “Open the case”. driver: 0 away, 1 in the left window, 2 levered, 3 in the right one, 4 levered, 5 away; values: from the left
+// window to the right one, up, out, how far the handle leans to the right, how far the left and the right side of the plate are up
+const DRIVER = [[0, 0, 1.8, 9, .1, 0, 0], [.62, 0, .16, .9, -.08, 0, 0], [1, 0, 0, 0, -.12, 0, 0], [2, 0, 0, .02, .8, 1, 0], [2.3, .12, .16, 1.3, .3, 1, 0], [2.72, .88, .16, 1.3, .05, 1, 0], [3, 1, 0, 0, .12, 1, 0], [4, 1, 0, .02, -.8, 1, 1], [5, 1, 1.8, 9, -.1, 1, 1]];
+// pry: the same tool at the clip of the stick. 0 away, 1 under the clip, 2 levered, 3 away; values: down, out, slope of the handle, the clip is loose
+const PRY = [[0, 2.4, 8, .62, 0], [.62, .5, .5, .8, 0], [1, 0, 0, .85, 0], [2, 0, 0, .42, 1], [3, 3, 8, .5, 1]];
+// tweezers: 0 away, 1 at the lower clip, 2 squeezed, 3 away; values: up, out, closed
+const TWEEZERS = [[0, 1.6, 8, 0], [.6, .2, 1.1, 0], [1, 0, 0, 0], [2, 0, 0, 1], [3, 1.6, 8, 0]];
+
 // A place on the back of the board, in pixels of its photo (see createBoard)
 const behind = (px, py, z = -.2) => onBoard(69 + (px - 72) / .9978, 629 - (py - 223) / .9926, z);
 
 // ── Scene: the sonde on the bench ──────────────────────────────────────────────────────────────
-// State. 0 = in its place, 1 = taken off, 2 = out of the picture: stick, clips, front, back, cells, module. lean: 0 = the strip
-// stands as it likes, 1 = bent for the flight. tool: 0..1 the programmer or the adapter arrives, wires:
+// State. 0 = in its place, 1 = taken off, 2 = out of the picture: stick, clips, front, back, cells, module. In detail: low = the lower
+// clip on its way out, plate = 1: the upper plate leaves, pry, tweezers, driver: see above. lean: 0 = the strip stands as it likes, 1 = bent for the flight. tool: 0..1 the programmer or the adapter arrives, wires:
 // how many are connected. pin: numbers to point at. led: what the lamp does. heat: the humidity sensor. mark: the sharper photo of the marking.
-const CLOSED = { stick: 0, clips: 0, front: 0, back: 0, cells: 0, module: 0, lean: 1, tool: 0, wires: 0, heat: 0, train: 0, rise: 0, mark: 0, led: 'off', pin: null };
-const OPEN = { ...CLOSED, stick: 1, clips: 1, front: 2, back: 2, lean: 0 };
+const CLOSED = { stick: 0, clips: 0, low: 0, tweezers: 0, plate: 0, driver: 0, pry: 0, front: 0, back: 0, cells: 0, module: 0, lean: 1, tool: 0, wires: 0, heat: 0, train: 0, rise: 0, mark: 0, led: 'off', pin: null };
+const OPEN = { ...CLOSED, stick: 1, clips: 1, front: 2, back: 2, lean: 0 }, FREE = { ...CLOSED, stick: 1, pry: 3, lean: 0 };
 
 const WIRE = { GND: 0x3c434d, SWCLK: 0xf0b429, SWDIO: 0x2f7fe6, '3.3V': 0xe23b2e, TX: 0xf0782d, RX: 0x35a853 };
 
-function bench(stage, { rpm411 = true, tool = null, wires = [], train = false, serial = 'X1234567' } = {}) {
-  const sonde = Stage.solid(createSonde({ serial, rpm411 })), parts = sonde.userData.parts, rig = new Group();
+const FOOT = new Vector3(0, 7.9, -.6);                 // where the stick turns while its clip is lifted
+function bench(stage, { rpm411 = true, tool = null, wires = [], train = false, serial = 'X1234567', hands = false } = {}) {
+  const sonde = Stage.solid(createSonde({ serial, rpm411, sticker: false })), parts = sonde.userData.parts, rig = new Group();
   rig.add(sonde);
   stage.scene.add(rig);
   const s = { sonde, parts, rig, defaults: CLOSED, ready: sonde.userData.ready };
-  const chip = sonde.getObjectByName('chip'), leds = parts.board.userData.leds;
+  const chip = sonde.getObjectByName('chip'), { lamp } = parts.board.userData;
   chip.material.emissive = new Color(0xff5a1c);
 
   // the programmer or the adapter under the connector, its pins up, the label to the camera behind the sonde
@@ -41,17 +64,18 @@ function bench(stage, { rpm411 = true, tool = null, wires = [], train = false, s
     t.rotation.set(Math.PI / 2, 0, 0);
     const holder = new Group();
     holder.add(t); holder.rotation.y = Math.PI;
-    holder.position.set(1.2, -14.6, -.6);
+    holder.position.set(1.2, -14.6, -1.38);
     s.holder = holder;
     rig.add(holder);
     rig.updateMatrixWorld(true);
     const up = new Vector3(0, 1, 0), down = new Vector3(0, -1, 0);
     for (const [name, pin] of wires) {
-      const w = createJumper(t.localToWorld(t.userData.pins[name].clone()), up, pinPosition(pin), down, WIRE[name], -.2);
+      const w = createJumper(t.localToWorld(t.userData.pins[name].clone()), up, sonde.worldToLocal(parts.board.localToWorld(pinPosition(pin))), down, WIRE[name], -.2);
       rig.add(w); lines.push(w);
     }
   }
-  const rings = [];
+  const rings = [], tweezers = hands && Stage.solid(createTweezers()), driver = hands && Stage.solid(createDriver());
+  if (hands) { rig.add(tweezers, driver); driver.rotation.order = 'YXZ'; }
 
   const mark = new Mesh(new PlaneGeometry(2.894, 1.785), new MeshStandardMaterial({ transparent: true, roughness: .5 }));
   mark.position.set(.0595, -3.812, -.0535); mark.rotation.y = Math.PI;
@@ -75,11 +99,28 @@ function bench(stage, { rpm411 = true, tool = null, wires = [], train = false, s
     parts.holder.position.set(8.6 * off(p.cells, .35, 1), 0, 6.5 * off(p.cells, 0, .6) - 4.5 * off(p.cells, .5, 1));
     if (parts.rpm411) parts.rpm411.position.set(-6.4 * off(p.module, .4, 1), 0, -4.6 * off(p.module, 0, .6));
     parts.front.visible = p.front < 1.99; parts.back.visible = p.back < 1.99;
-    parts.stick.position.y = 17 * smooth(0, 1, p.stick);
-    parts.stick.visible = p.stick < .995;
-    for (const [name, y] of [['plate part', 1.5], ['lowplate part', -1.5]]) {
-      const o = parts.front.getObjectByName(name);
-      if (o) { o.position.set(0, y * smooth(.3, 1, p.clips), 5 * smooth(0, 1, p.clips)); o.visible = p.clips < .995; }
+    // the stick: its clip comes loose, then it slides out of the back
+    const [under, away, slope, loose] = track(PRY, p.pry), tilt = .08 * Math.max(loose, smooth(0, .12, p.stick)), pull = clamp((p.stick - .06) / .94), { stick } = parts;
+    stick.rotation.x = tilt; stick.position.set(0, FOOT.y - FOOT.y * Math.cos(tilt) + FOOT.z * Math.sin(tilt), FOOT.z - FOOT.z * Math.cos(tilt) - FOOT.y * Math.sin(tilt) - 22 * pull ** 1.7);
+    stick.visible = p.stick < .995;
+    // the lower clip leaves through the back, squeezed so that its hooks pass
+    const [rise, out, closed] = track(TWEEZERS, p.tweezers), low = Math.max(p.low, p.clips), squeezed = Math.max(closed, smooth(0, .3, low)) * .1, pushed = 5.5 * smooth(0, 1, low);
+    parts.lowclip.scale.x = 1 - squeezed; parts.lowclip.position.set(LATCHES.low.x * squeezed, -2.6 * smooth(.45, 1, low), -pushed);
+    parts.lowclip.visible = low < .995;
+    // the upper plate comes up on one side, then on the other, and off
+    const [side, above, ahead, leant, first, second] = track(DRIVER, p.driver), gone = Math.max(p.plate, p.clips), left = Math.max(first, smooth(0, .3, p.clips)), right = Math.max(second, smooth(.2, .5, p.clips));
+    const one = .2 * (left - right), [hinge] = LATCHES.hinge, off3 = smooth(0, 1, gone);
+    parts.plate.rotation.y = one;
+    parts.plate.position.set(hinge.x - hinge.x * Math.cos(one) - hinge.z * Math.sin(one), 1.5 * off3, hinge.z - hinge.z * Math.cos(one) + hinge.x * Math.sin(one) + .42 * right + 6 * off3);
+    parts.plate.visible = gone < .995;
+    if (hands) {
+      tweezers.visible = p.tweezers > .01 && p.tweezers < 2.99; tweezers.rotation.set(1.22, 0, 0);
+      tweezers.position.copy(LATCHES.low); tweezers.position.y += rise; tweezers.position.z += out - Math.min(.8, pushed);
+      tweezers.userData.grip(closed);
+      const prying = p.pry > .01 && p.pry < 2.99;
+      driver.visible = prying || (p.driver > .01 && p.driver < 4.99);
+      if (prying) { driver.position.copy(LATCHES.stick); driver.position.y -= under; driver.position.z -= away; driver.rotation.set(-Math.PI + slope, 0, 0); }
+      else { driver.position.lerpVectors(LATCHES.left, LATCHES.right, side); driver.position.y += above; driver.position.z += ahead; driver.rotation.set(1.42, leant, 0); }
     }
     sonde.userData.bend(...FLIGHT_BEND.map((x, n) => mix(LOOSE_BEND[n], x, p.lean)));
 
@@ -107,8 +148,7 @@ function bench(stage, { rpm411 = true, tool = null, wires = [], train = false, s
     });
 
     const beat = still ? 1 : time % 1 < .5, five = still ? 1 : time % 4 < 1.5 && time % .3 < .16;
-    leds.red.visible = p.led === 'red' || p.led === 'orange' || (p.led === 'wait' && !!beat);
-    leds.green.visible = p.led === 'green' || p.led === 'orange' || (p.led === 'wait' && !!beat) || (p.led === 'five' && !!five);
+    lamp.set(p.led === 'wait' ? beat ? 'orange' : 'off' : p.led === 'five' ? five ? 'green' : 'off' : p.led, p.front < .5);
     chip.material.emissiveIntensity = p.heat * (still ? 1.4 : 1.3 + .7 * Math.sin(time * 2));
 
     if (s.train) {
@@ -128,13 +168,33 @@ const pinLabel = n => s => [n].flat().map((k, i) => [() => s.parts.board.localTo
 const onPart = (s, at) => () => s.parts.board.localToWorld(at.clone());
 
 const GUIDES = {
+  open: {
+    title: 'Open the case', about: 'Two latches, a pair of tweezers and a small screwdriver.',
+    build: stage => bench(stage, { hands: true }),
+    steps: [
+      { title: 'What holds the case together', text: 'A white plate at the top of the front and a small clip under the label. You need pointed tweezers and a small flat screwdriver.', eye: [10, 5, 48], look: [0, .6, 0], set: { ...CLOSED, lean: 0 },
+        labels: s => [[() => LATCHES.left.clone().setX(-.9), 'Upper plate', -80, -30], [() => LATCHES.low.clone(), 'Lower clip', -80, 40]] },
+      { title: 'Lift the clip of the stick', text: 'The stick of the unwinder sits in the back of the case. Its clip is in the long slot at the top edge. Lift it with a fingernail or with the screwdriver.', eye: [-9, 4, -24], look: [-.4, 6.6, -1.6], set: { ...CLOSED, lean: 0, pry: 2 }, time: 2.6 },
+      { title: 'Pull out the stick', text: 'Pull it towards you, firmly and with care. It slides out of the back, not upwards.', eye: [-24, 12, -44], look: [0, 6, -2], set: { ...CLOSED, lean: 0, pry: 3, stick: 1 }, time: 2.6 },
+      { title: 'Squeeze the lower clip', text: 'Look for the small window under the label. Put one tip of the tweezers on each side and squeeze the two white hooks towards each other.', eye: [-5, -5.2, 15], look: [-.3, -5.4, .8], set: { ...FREE, tweezers: 2 }, time: 2.4 },
+      { title: 'Push it out', text: 'Keep squeezing and push. The clip leaves through the back of the case.', eye: [-15, -13, -19], look: [0, -5.2, -1], set: { ...FREE, tweezers: 2, low: .72 },
+        labels: s => [[() => s.parts.lowclip.localToWorld(LATCHES.low.clone().setZ(-1.9)), 'Lower clip', 70, 40]] },
+      { title: 'Release one side of the plate', text: 'Put the screwdriver into the outer end of a window of the upper plate. Lean the handle towards the middle of the plate: the blade pushes the latch inwards and the edge of the plate outwards. It takes some force.', eye: [-6, 12.4, 14], look: [-.7, 6.8, 1.2], set: { ...FREE, tweezers: 3, low: 1, driver: 2 }, time: 3 },
+      { title: 'Release the other side', text: 'Do the same in the second window. The plate comes off.', eye: [4, 12.4, 14], look: [-.7, 6.8, 1.2], set: { ...FREE, tweezers: 3, low: 1, driver: 4 }, time: 3.2,
+        warn: 'Lever against the plastic, not against the foam: it dents easily.' },
+      { title: 'Lift the front off', text: 'Lay the sonde on its back and lift the front straight up. The board, the sensor boom and the antenna stay in the back half.', eye: [26, 8, 44], look: [0, 0, 0], set: { ...FREE, tweezers: 3, low: 1, driver: 5, plate: 1, front: .5 }, time: 2.2 },
+      { title: 'Take out the board', text: 'It lies loose in the back half. Hold it by its edges and guide the sensor boom out between the two latches.', eye: [24, 8, 44], look: [0, 0, 0], set: { ...FREE, tweezers: 3, low: 1, driver: 5, plate: 1, front: 2, back: .5 }, time: 2,
+        warn: 'Do not pull on the sensor boom or the antenna, and do not touch the sensors at its end.' },
+      { title: 'Close it again', text: 'Lay the strip into its slot and put the halves together. Press the plate on until both latches click, then push the lower clip in from the back.', eye: [22, 6, 52], look: [0, 1, 0], set: { ...CLOSED, lean: 0, stick: 1 }, plain: true, time: 2.4 },
+    ],
+  },
   sonde: {
     title: 'Inside the sonde', about: 'The case, the board, the sensors and the connectors.',
     build: stage => bench(stage),
     steps: [
       { title: 'The RS41', text: 'The foam case holds the electronics and two AA cells. The strip on top carries the sensors, the wire below is the antenna.', eye: [24, 6, 58], look: [0, 2.5, 0], set: CLOSED,
         labels: s => [[s.sonde.getObjectByName('humidity'), 'Sensor boom', -50, -20], [() => new Vector3(-1.5, -12, 0), 'Antenna', 60, 30], [() => STICK_END.clone().setY(15), 'Stick of the unwinder', 60, -10]] },
-      { title: 'Open the case', text: 'Pull out the stick, then the two plastic clips on the front. Now the halves come apart.', eye: [40, 10, 46], look: [0, 0, 0], set: { ...CLOSED, stick: 1, clips: 1, lean: 0, front: .5, back: .5 } },
+      { title: 'Open the case', text: 'A plastic plate at the top and a clip at the bottom hold the two halves together. The guide “Open the case” shows how to release them.', eye: [40, 10, 46], look: [0, 0, 0], set: { ...CLOSED, stick: 1, clips: 1, lean: 0, front: .5, back: .5 } },
       { title: 'Batteries', text: 'Two AA cells in series, 3 V. Use lithium cells (FR6): they keep working in the cold of the stratosphere.', eye: [9, 3, 38], look: [0, -.4, 0], set: { ...OPEN, back: 0 },
         labels: s => [[() => s.parts.holder.localToWorld(new Vector3(.8, .6, 1.6)), '2 × AA, 3 V', 76, -60]] },
       { title: 'Front of the board', text: 'The processor runs the firmware, its clock comes from the 24 MHz oscillator. The button and the LEDs sit under the label of the case.', eye: [-5, 2, 32], look: [.6, -.4, 0], set: { ...OPEN, back: 0, cells: 1 },
@@ -171,7 +231,7 @@ const GUIDES = {
     title: 'Fit the pressure module', about: 'The RPM411 plugs into the back of the board.',
     build: stage => bench(stage),
     steps: [
-      { title: 'Open the back', text: 'Switch the sonde off. Pull out the stick and the two clips and take the back half off.', eye: [-22, 6, -44], look: [0, 0, 0], set: { ...CLOSED, stick: 1, clips: 1, lean: 0, back: 1, module: 1 } },
+      { title: 'Open the back', text: 'Switch the sonde off. Release the two latches of the case, see “Open the case”, and take the back half off.', eye: [-22, 6, -44], look: [0, 0, 0], set: { ...CLOSED, stick: 1, clips: 1, lean: 0, back: 1, module: 1 } },
       { title: 'Find the connector', text: 'It is the black one in the middle of the back.', eye: [-7, 2, -25], look: [0, .8, 0], set: { ...CLOSED, stick: 1, clips: 1, lean: 0, back: 2, module: 1 },
         labels: s => [[onPart(s, behind(625, 562, -.25)), 'Connector', 76, 46]] },
       { title: 'Plug it in', text: 'The label of the module faces the board, the sensor faces you. The module lies across the board. Press it down evenly.', eye: [-9, 5, -24], look: [0, .8, 0], set: { ...CLOSED, stick: 1, clips: 1, lean: 0, back: 2 },
@@ -256,7 +316,9 @@ const GUIDES = {
       { title: 'What flies', text: 'A foam box with the pump, the ozone cell and the OIF411. The radiosonde is mounted on its side and connected with the XDATA cable.', eye: [-56, 14, 44], look: [-1, 3, 0], set: { ghost: 0, run: 0, fill: 0 } },
       { title: 'Settings', text: 'In the builder set the cable port to mode 3 and the pressure to mode 1, the RPM411. The pump efficiency depends on the pressure, so the pressure has to be right.', eye: [-46, 6, 52], look: [-1, -1, 4], set: { ghost: .35, run: 0, fill: 0 },
         labels: s => [[s.at(9, 0, 113), 'XDATA cable', 90, 40]] },
-      { title: 'Fill the cathode', text: '3.0 cm³ of cathode solution, then wait 2 minutes. The usual one is 1 % KI with full buffer for the SPC 6A and 0.5 % KI with half buffer for the EN-SCI.', eye: [-40, 9, 16], look: [-3, 2, 1], set: { ghost: 1, run: 0 }, labels: s => [[s.at(-44, 34, 17), 'Ozone cell', 90, 70]] },
+      { title: 'Prepare the solutions', text: 'For 1 litre of cathode solution dissolve in distilled water:', more: [['#4da3ff', 'SPC-6A: 10 g KI, 25 g KBr, 1.25 g NaH₂PO₄·H₂O, 5 g Na₂HPO₄·12H₂O'], ['#35c06a', 'EN-SCI: half of each'], ['#f0b429', 'Anode: add 125 g KI to 50 ml of it, some crystals must remain']],
+        note: 'The Operation Manual describes every step, other hydrates and the storage.', eye: [-44, 12, 24], look: [-3, 2, 1], set: { ghost: 1, run: 0 } },
+      { title: 'Fill the cathode', text: '3.0 cm³ of cathode solution, then wait 2 minutes, so that the bridge between the two chambers soaks it up.', eye: [-40, 9, 16], look: [-3, 2, 1], set: { ghost: 1, run: 0 }, labels: s => [[s.at(-44, 34, 17), 'Ozone cell', 90, 70]] },
       { title: 'Fill the anode', text: '1.5 cm³ of the same solution, saturated with KI.', eye: [-40, 9, 16], look: [-3, 2, 1], set: { ghost: 1, run: 0 }, labels: s => [[s.at(-44, 34, 17), 'Ozone cell', 90, 70]] },
       { title: 'Measure the pump', text: 'Take the time the pump needs for 100 ml of air with a soap bubble flow meter. Enter it in seconds in the builder.', eye: [-30, 14, 30], look: [-1, 6, 0], set: { ghost: 1, run: 1 }, labels: s => [[s.at(-4, 122, 14), 'Pump', 80, -70]] },
       { title: 'Measure the background current', text: 'Let the pump draw air without ozone through the filter until the current settles. WMO/ASOPOS recommends less than 0.05 µA. Enter it in the builder.', eye: [-46, 8, 34], look: [-2, 3, 0], set: { ghost: 1, run: 1 }, labels: s => [[s.at(-44, 60, -22), 'OIF411', -80, -60]] },
@@ -264,7 +326,7 @@ const GUIDES = {
     ],
   },
 };
-const ORDER = ['sonde', 'board', 'serial', 'slots', 'stlink', 'cable', 'start', 'launch', 'rpm411', 'ozone'];
+const ORDER = ['sonde', 'open', 'board', 'serial', 'slots', 'stlink', 'cable', 'start', 'launch', 'rpm411', 'ozone'];
 
 function ozoneScene(stage) {
   const s = { defaults: { ghost: 0, run: 0, sonde: 1 } }, rig = new Group();
@@ -331,7 +393,7 @@ class Player {
         this.scene = g.build(this.stage);
         this.now = this.from = this.to = { ...this.scene.defaults };
         this.stage.onFrame = (dt, t) => this.frame(dt, t);
-        this.scene.ready?.then(() => { if (!this.closed) this.point(); }, e => console.warn(e.message));
+        this.scene.ready?.then(() => { if (!this.closed) { this.stage.warm(); this.point(); } }, e => console.warn(e.message));
       } catch (e) { this.stage?.destroy(); this.stage = null; console.warn('3D is not available:', e.message); }
     }
     this.place = () => {
@@ -354,7 +416,7 @@ class Player {
   go(n) {
     const { steps, flat } = this.guide;
     if (n < 0 || n >= steps.length || n === this.n) return;
-    const s = steps[n], first = this.n === undefined;
+    const s = steps[n], first = this.n === undefined, far = s.plain || Math.abs(n - this.n) > 1;
     this.n = n;
     this.dots.forEach((b, i) => { b.classList.toggle('done', i <= n); i === n ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'); });
     this.root.querySelector('.back').disabled = n === 0;
@@ -362,17 +424,18 @@ class Player {
     const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text, className: cls ?? '' }), words = this.root.querySelector('.words');
     const list = document.createElement('ul');
     for (const [color, text] of s.more ?? []) { const li = document.createElement('li'), i = document.createElement('i'); i.style.setProperty('--c', color); li.append(i, text); list.append(li); }
-    words.replaceChildren(el('h3', s.title), el('p', s.text), ...(s.more ? [list] : []), ...(s.warn ? [el('p', s.warn, 'warn')] : []));
+    words.replaceChildren(el('h3', s.title), el('p', s.text), ...(s.more ? [list] : []), ...(s.note ? [el('p', s.note)] : []), ...(s.warn ? [el('p', s.warn, 'warn')] : []));
     if (!calm.matches && !first) words.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.7,.2,1)' });
 
     if (flat) return this.flat(s);
     if (!this.stage) return;
     this.from = { ...this.now }; this.to = { ...this.scene.defaults, ...s.set };
-    this.k = first || calm.matches ? 1 : 0;
+    if (far) for (const tool of ['pry', 'tweezers', 'driver']) this.from[tool] = this.to[tool];      // the tools do not repeat the steps in between
+    this.k = first || calm.matches ? 1 : 0; this.length = s.time ?? 1.5;
     this.stage.view(s.eye, s.look, first ? 0 : 1.5);
     this.stage.clearLabels();
     clearTimeout(this.later);
-    this.later = setTimeout(() => this.point(), first || calm.matches ? 60 : 1050);
+    this.later = setTimeout(() => this.point(), first || calm.matches ? 60 : this.length * 700);
   }
 
   // Labels, once the camera has arrived
@@ -385,7 +448,7 @@ class Player {
 
   frame(dt, time) {
     if (this.k < 1) {
-      this.k = Math.min(1, this.k + dt / 1.5);
+      this.k = Math.min(1, this.k + dt / this.length);
       const e = smooth(0, 1, this.k);
       this.now = Object.fromEntries(Object.entries(this.to).map(([n, v]) => [n, typeof v === 'number' && typeof this.from[n] === 'number' ? mix(this.from[n], v, e) : v]));
     } else this.now = this.to;

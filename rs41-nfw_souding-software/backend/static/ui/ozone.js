@@ -54,7 +54,7 @@ const soaked = () => extended(shaded(plain(0xf7f7f3, .34)), 'soaked', s => {
 // White foam that can turn to glass: ghost from 0 to 1
 function glassFoam() {
   const ghost = { value: 0 }, fade = { value: 1 };
-  const material = extended(shaded(plain(0xf6f6f3, .8), foamSkin(), false, .45), 'glassfoam', s => {
+  const material = extended(shaded(plain(0xf6f6f4, .9), foamSkin(), null, .42, true), 'glassfoam', s => {
     Object.assign(s.uniforms, { ghost, fade });
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float ghost, fade;')
       .replace('#include <opaque_fragment>', `float rim = pow(1. - abs(dot(normal, normalize(vViewPosition))), 2.);
@@ -213,7 +213,7 @@ export function createOzone() {
 
   const m = { alu: brushed(), rivet: shaded(plain(0x8d9196, .5, .9)), ptfe: shaded(plain(0xf7f7f3, .36)), steel: shaded(plain(0xc3c7cc, .22, 1)), brass: shaded(plain(0xd9a94f, .26, 1)), red: shaded(plain(0xb5301c, .36)), black: shaded(plain(0x1b1d20, .5)),
     cream: shaded(plain(0xe9e2c4, .5)), can: shaded(plain(0xc4c8cb, .27, 1)), green: shaded(plain(0x17693f, .5)), solder: shaded(plain(0xd9dcdf, .2, 1)), rubber: shaded(plain(0x191a1c, .62)), pcb: shaded(plain(0xe9ebe6, .5)),
-    nylon: shaded(plain(0xf4f3ec, .3)), white: shaded(plain(0xf5f5f1, .38)), gold: shaded(plain(0xe0b566, .25, 1)) };
+    nylon: shaded(plain(0xf4f3ec, .3)), white: shaded(plain(0xefefec, .42), null, null, 0, true), gold: shaded(plain(0xe0b566, .25, 1)) };
   const connector = [];                                                             // nylon connectors: in the cable of the pump and in that of the battery
   for (let k = 0; k < 2; k++) connector.push(new Group());
   g.userData.ready = loadParts('ozone.bin').then(parts => {

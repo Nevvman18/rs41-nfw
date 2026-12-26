@@ -81,15 +81,15 @@ function toggleTheme(){
     </article>
     <article data-scene="temperature">
       <h2>Temperature</h2>
-      <p>The platinum sensor at the tip of the boom is read with the factory calibration of your sonde. Heating by the sun, from 0.1 °C near the ground to about 1 °C at 35 km, and by the airflow after the burst is computed and subtracted. Typical difference from the official soundings: 0.1 °C (40 flights).</p>
+      <p>The platinum sensor at the tip of the boom is read with the factory calibration of your sonde. Uncertainty against the true air temperature: 0.3 °C up to 16 km and 0.5 °C above. 95 % of the readings are within 0.12 °C of the official sounding up to 16 km, and within 0.36 °C above.</p>
     </article>
     <article data-scene="pressure" class="low">
       <h2>Pressure</h2>
-      <p>Computed from the raw counts of the RPM411 and the coefficients stored in it, as the ground stations do it. A filter that follows the motion of the balloon removes the noise without a lag. Typical error: 0.1 hPa near the ground, 0.04 hPa in the stratosphere (23 flights). Without a module, pressure is computed from the GNSS altitude and the measured temperature profile.</p>
+      <p>Measured precisely by the RPM411 module, from its raw readings and calibration matrices.</p>
     </article>
     <article data-scene="humidity" class="low">
       <h2>Humidity</h2>
-      <p>The capacitive sensor is kept 5 °C warmer than the air, so that no ice forms on it in clouds. Corrections cover this heating, the air pressure and the slow response in the cold. Typical difference from the official soundings: 1.2 %RH (40 flights).</p>
+      <p>The capacitive sensor is kept 5 °C warmer than the air, so that no ice forms on it in clouds. Corrections cover this heating, the air pressure and the slow response in the cold. Uncertainty against the true humidity: 5 %RH. 95 % of the readings are within 2.4 %RH of the official sounding.</p>
     </article>
     <article data-scene="radio" class="low">
       <h2>Radio</h2>
@@ -136,6 +136,22 @@ function toggleTheme(){
         <li><h3>Compile and flash</h3><p>Connect an ST-Link and flash the sonde from the browser. The protection of the factory firmware is removed on the way.</p><button class="link-btn" data-on-click="openGuide('stlink')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z" /><circle cx="12" cy="12" r="10" /></svg>Show me</button></li>
         <li><h3>Fly</h3><p>Switch the sonde on outdoors, check the readings in Ground Control and launch when the LED is green.</p><button class="link-btn" data-on-click="openGuide('launch')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z" /><circle cx="12" cy="12" r="10" /></svg>Show me</button></li>
       </ol>
+    </div>
+  </section>
+
+  <section class="h-wide low" data-scene="specs">
+    <div class="h-panel h-specs">
+      <h2>Specifications</h2>
+      <h3>Uncertainty of the measurements</h3>
+      <p>Against the true value, on the way up, for 95 % of the readings (k = 2).</p>
+      <div class="h-table"><table><thead><tr><th scope="col"></th><th scope="col">Vaisala sounding</th><th scope="col">RS41-NFW using factory calibrations</th><th scope="col">RS41-NFW using fallback calibration method (old)</th></tr></thead><tbody><tr><th scope="row">Temperature, up to 16 km</th><td>0.3 °C</td><td>0.3 °C</td><td>0.6 °C</td></tr><tr><th scope="row">Temperature, above 16 km</th><td>0.4 °C</td><td>0.5 °C</td><td>0.8 °C</td></tr><tr><th scope="row">Humidity, air above −60 °C</th><td>4 %RH</td><td>5 %RH</td><td>6 %RH</td></tr><tr><th scope="row">Pressure with RPM411, up to 16 km</th><td>1.0 hPa</td><td>1.0 hPa</td><td>1.0 hPa</td></tr><tr><th scope="row">Pressure with RPM411, above 16 km</th><td>0.6 hPa</td><td>0.6 hPa</td><td>0.6 hPa</td></tr></tbody></table></div>
+      <p class="h-note">Vaisala: data sheet of the RS41-SGP. RS41-NFW: from simulations. The complete firmware processed the raw sensor data of 40 real RS41 flights from December 2026, and what its readings differ from the official soundings was added to the uncertainty of the sensors. The fallback method needs no calibration data, only the air temperature at the start. <a href="https://github.com/Nevvman18/rs41-nfw/blob/main/fw/OPERATION_MANUAL.md#accuracy" target="_blank" rel="noopener">How the numbers were made</a></p>
+      <div class="h-cols">
+        <div><h3>Radio</h3><dl><div><dt>Modes</dt><dd>Horus Binary V3 and V2, APRS, RTTY, Morse, Pip</dd></div><div><dt>Power</dt><dd>0.8 to 100 mW, set for each mode</dd></div><div><dt>Transmitter</dt><dd>Si4032, 70 cm band</dd></div><div><dt>Timing</dt><dd>Slots synchronised to GNSS time, within 0.2 s</dd></div></dl></div>
+        <div><h3>GNSS</h3><dl><div><dt>RSM4x4, RSM4x5</dt><dd>u-blox M10: GPS, Galileo, BeiDou, GLONASS, SBAS</dd></div><div><dt>RSM4x2, RSM4x1</dt><dd>u-blox 6: GPS</dd></div><div><dt>Protection</dt><dd>Detects jamming and false positions</dd></div></dl></div>
+        <div><h3>Hardware</h3><dl><div><dt>Processor</dt><dd>STM32L412 (RSM4x4, RSM4x5) or STM32F100 (RSM4x2, RSM4x1)</dd></div><div><dt>Supply</dt><dd>2 × AA lithium cells, 3 V</dd></div><div><dt>Size and mass</dt><dd>157 × 59 × 50 mm, 94 g with batteries</dd></div><div><dt>Ports</dt><dd>XDATA: serial cable, ST-Link, OIF411 ozone interface; RPM411 connector</dd></div></dl></div>
+        <div><h3>Software</h3><dl><div><dt>Firmware</dt><dd>Built for your sonde, 61 % of the flash on RSM4x4 and 90 % on RSM4x2 with the default settings</dd></div><div><dt>Telemetry on the cable</dt><dd>168 values per line, 115200 baud</dd></div><div><dt>Flash and Ground Control</dt><dd>Chrome, Edge or Opera on a computer</dd></div><div><dt>Licence</dt><dd>GPL-3.0, some modules source-available</dd></div></dl></div>
+      </div>
     </div>
   </section>
 
@@ -336,7 +352,7 @@ function toggleTheme(){
     <div class="dialog">
       <h3 id="range-title">Humidity range</h3>
       <p id="range-text"></p>
-      <dl class="gc-range"><div><dt>Capacitance</dt><dd><b id="range-cap">–</b> pF</dd></div><div><dt>Above the dry point</dt><dd><b id="range-now">–</b> pF</dd></div><div><dt>Highest so far</dt><dd><b id="range-peak">–</b> pF</dd></div></dl>
+      <dl class="gc-range"><div><dt>Capacitance</dt><dd><b id="range-cap">–</b> pF</dd></div><div><dt>Humidity now</dt><dd><b id="range-now">–</b> %</dd></div><div><dt>Scale so far</dt><dd><b id="range-scale">–</b></dd></div></dl>
       <div class="dialog-buttons"><button type="button" class="btn btn-slate" data-do="range-close">Stop</button><button type="button" class="btn btn-green" id="range-copy" data-do="range-copy">Use it in the builder</button></div>
     </div>
   </div>
@@ -1239,10 +1255,10 @@ function toggleTheme(){
 
     <div id="sensorcal-mode-wrap" class="md:col-span-2 mode-box">
       <div class="mode-head">Sensor calibration mode</div>
-      <p class="field-desc mb-2">Decides how temperature and humidity are computed. The rest of this section changes with it.</p>
+      <p class="field-desc mb-2">The calculation is the same in both modes. They differ in where the numbers that belong to your boom come from.</p>
       <div class="text-xs leading-relaxed space-y-1.5 mb-3">
-        <div><strong>Factory:</strong> the coefficients that Vaisala determined for this boom, downloaded from SondeHub by serial number. The results are close to those of the factory firmware.</div>
-        <div><strong>NFW:</strong> a calibration by the firmware itself at every start. Less accurate, but it works without factory data, for example when SondeHub never received the sonde.</div>
+        <div><strong>Factory:</strong> the coefficients that Vaisala determined for this boom, downloaded from SondeHub by serial number. The most accurate choice.</div>
+        <div><strong>NFW:</strong> for a boom that SondeHub does not know. The curves of the sensors are the same in every RS41, and the sonde measures the three numbers that differ most at every start: it compares its thermometers with the temperature that you enter and heats the humidity sensor to find its zero.</div>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div><label class="field-label">Calibration mode</label>
@@ -1287,7 +1303,7 @@ function toggleTheme(){
           <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-solarRadiationCorrection')">Sunlight and airflow correction</span>
           <p class="field-desc">The sun warms the sensor by 0.1 °C near the ground and by up to 1 °C at 35 km, and the fast airflow after the burst by up to 2 °C. The firmware computes both and subtracts them. Works in flight, with a position.</p></div>
         </div>
-        <div class="flex items-start gap-3" id="lag-correction-row">
+        <div class="flex items-start gap-3">
           <label class="toggle mt-1"><input type="checkbox" id="cfg-humidityLagCorrection" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
           <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-humidityLagCorrection')">Humidity lag correction</span>
           <p class="field-desc">At -60 °C the humidity sensor needs about 45 s to react. The firmware computes the true value from the rate of change. In warm air it changes nothing.</p></div>
@@ -1305,17 +1321,17 @@ function toggleTheme(){
   </div>
   <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-5">
     <div class="note md:col-span-2 space-y-1.5">
-      <div>The thermometer of every boom has a small offset of its own, typically 0 to 3 °C. This section finds it when the factory calibration is not used.</div>
-      <div><strong>Method 1, known temperature</strong> (within 1.5 °C): enter the temperature of the room or place where the sonde will be switched on. The firmware compares the sensor with it.</div>
+      <div>The two platinum thermometers of a boom have the same curve in every RS41, but their resistance differs from the average by up to 25 %. Each needs one number, its scale. This section finds it when the factory calibration is not used.</div>
+      <div><strong>Method 1, known temperature</strong> (the most accurate): enter the temperature of the place where the sonde will be switched on, measured with a good thermometer. The sonde must have been there for at least 15 minutes. An error of 1 °C here is an error of 0.7 °C at -60 °C.</div>
       <div><strong>Method 2, temperature of the board</strong> (within 3 °C): needs no thermometer. The sonde must have been switched off in the same place for at least 30 minutes.</div>
-      <div><strong>Fixed offset:</strong> let the sonde run until the reading settles and hold a thermometer next to the sensor. Offset = thermometer − reading. It belongs to this boom. More than 25 °C means a broken sensor.</div>
+      <div><strong>Fixed scale:</strong> let the sonde calibrate itself once, read both scales in Ground Control, enter them below and switch the automatic calibration off. They belong to this boom only.</div>
       <div>Red blinks of the LED mean that the calibration failed.</div>
     </div>
-    <!-- MAIN TEMPERATURE: auto-cal toggle, then either method+ambient OR manual offset -->
+    <!-- MAIN TEMPERATURE: auto-cal toggle, then either method+ambient OR fixed scale -->
     <div class="flex items-start gap-3 md:col-span-2">
       <label class="toggle mt-1"><input type="checkbox" id="cfg-autoTemperatureCalibration" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
       <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-autoTemperatureCalibration')">Auto temperature calibration</span>
-      <p class="field-desc">Determines the offset at every start. Ground Control shows it; enter it below to skip this step in the next build.</p></div>
+      <p class="field-desc">Determines the scale at every start. Ground Control shows it; enter it below to skip this step in the next build.</p></div>
     </div>
     <div id="cal-auto-box" class="md:col-span-2 mode-box">
       <div class="mode-head">Calibration method &amp; its reference temperature</div>
@@ -1330,17 +1346,17 @@ function toggleTheme(){
           <p class="field-desc">Air temperature at the moment of switching on, for method 1.</p></div>
       </div>
     </div>
-    <div id="cal-manual-box" class="md:col-span-2"><label class="field-label">Main sensor manual offset</label><div class="unit-wrap"><input type="number" step="0.01" class="input-base md:w-1/2" id="cfg-mainTemperatureCorrectionC" value="0" data-on-change="cfgChanged()"><span class="unit-label">°C</span></div>
-      <p class="field-desc">Fixed offset, used when the automatic calibration is off: reference minus reading.</p></div>
+    <div id="cal-manual-box" class="md:col-span-2"><label class="field-label">Scale of the main thermometer</label><input type="number" step="0.0001" min="0.8" max="1.8" class="input-base font-mono md:w-1/2" id="cfg-mainTemperatureScale" value="1.1754" data-on-change="cfgChanged()">
+      <p class="field-desc">Used when the automatic calibration is off. 1.01 to 1.47 in the sondes checked so far, 1.1754 is the average.</p></div>
 
-    <!-- HUMIDITY-MODULE HEATER TEMP: auto-correction toggle, then manual offset when off -->
+    <!-- HUMIDITY-MODULE HEATER TEMP: auto-correction toggle, then fixed scale when off -->
     <div class="flex items-start gap-3 md:col-span-2">
       <label class="toggle mt-1"><input type="checkbox" id="cfg-autoHumidityModuleTemperatureCorrection" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
       <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-autoHumidityModuleTemperatureCorrection')">Auto humidity-module temperature correction</span>
-      <p class="field-desc">Determines the offset of the thermometer on the humidity sensor. Switch it off to enter a fixed value.</p></div>
+      <p class="field-desc">Determines the scale of the thermometer on the humidity sensor by comparing it with the main one. Switch it off to enter a fixed value.</p></div>
     </div>
-    <div id="heatercorr-manual-box" class="md:col-span-2"><label class="field-label">Humidity-module heater-temp manual offset</label><div class="unit-wrap"><input type="number" step="0.1" class="input-base md:w-1/2" id="cfg-extHeaterTemperatureCorrectionC" value="35" data-on-change="cfgChanged()"><span class="unit-label">°C</span></div>
-      <p class="field-desc">Used when the automatic correction is off.</p></div>
+    <div id="heatercorr-manual-box" class="md:col-span-2"><label class="field-label">Scale of the thermometer on the humidity sensor</label><input type="number" step="0.0001" min="0.8" max="1.8" class="input-base font-mono md:w-1/2" id="cfg-extHeaterTemperatureScale" value="1.2974" data-on-change="cfgChanged()">
+      <p class="field-desc">Used when the automatic correction is off. 1.14 to 1.51 in the sondes checked so far, 1.2974 is the average.</p></div>
   </div>
 </div>
 
@@ -1352,10 +1368,10 @@ function toggleTheme(){
   </div>
   <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-5">
     <div class="note md:col-span-2 space-y-1.5">
-      <div>The firmware heats the humidity sensor above 100 °C, where the humidity is 0 %, and stores its capacitance. In flight the humidity follows from the difference to this value, corrected for the temperature of the sensor and its non-linearity.</div>
+      <div>The sensor is a small capacitor whose capacitance grows with the humidity. The curve, with its dependence on temperature and pressure, is the same in every RS41. Only the capacitance of the dry sensor differs, by up to 3 pF, which is 30 %RH. The firmware measures it at the start, at 128 °C, where any sensor is dry.</div>
       <div><strong>Zero-humidity calibration:</strong> switch the sonde on indoors, in still air at 5 to 40 °C and up to 60 %RH. It takes about a minute, the LED blinks orange. The boom gets up to 140 °C hot: do not touch it. Readings settle a minute after that.</div>
       <div><strong>Reconditioning:</strong> a minute at 140 °C drives out water and dirt before the zero is measured. The weather services do the same before a launch.</div>
-      <div><strong>Range:</strong> the difference in capacitance between 0 and 100 %RH. 6 is the average of several booms; the mode at the end of this section measures it for yours.</div>
+      <div><strong>Range scale:</strong> a correction for the readings at high humidity. The range of 434 sensors differed by 0.8 %, so 1 is right for nearly all of them. The mode at the end of this section is mainly a way to check a sensor.</div>
       <div><strong>Heating in flight</strong> keeps water and ice off the sensor. It is switched on in section 19.</div>
     </div>
     <div class="flex items-start gap-3 md:col-span-2">
@@ -1373,18 +1389,18 @@ function toggleTheme(){
       <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-zeroHumidityCalibration')">Zero-humidity calibration</span>
       <p class="field-desc">Heats the sensor above 100 °C, where the humidity is 0 %, and stores the value. Do it indoors: 5 to 40 °C, 0 to 60 %RH, still air.</p></div>
     </div>
-    <div><label class="field-label">Zero-humidity capacitance</label><input type="number" step="0.01" class="input-base font-mono" id="cfg-zeroHumidityCapacitance" value="0" data-on-change="cfgChanged()">
-      <p class="field-desc">0 = measured by the calibration at every start. To skip it, enter the capacitance shown by Ground Control and switch the calibration off.</p></div>
-    <div><label class="field-label">Capacitance range, 0 to 100 %RH</label><input type="number" step="0.01" class="input-base font-mono" id="cfg-humidityCapacitanceRangeDelta" value="6" data-on-change="cfgChanged()">
-      <p class="field-desc">6 is the average of several booms. The mode below measures it for yours.</p></div>
+    <div><label class="field-label">Capacitance of the dry sensor</label><div class="unit-wrap"><input type="number" step="0.01" min="0" max="60" class="input-base font-mono" id="cfg-drySensorCapacitance" value="0" data-on-change="cfgChanged()"><span class="unit-label">pF</span></div>
+      <p class="field-desc">0 = measured by the calibration at every start. To skip it, enter the value shown by Ground Control, 42 to 47 pF, and switch the calibration off. With 0 and no calibration the humidity is typically 10 %RH off.</p></div>
+    <div><label class="field-label">Range scale</label><input type="number" step="0.001" min="0.8" max="1.2" class="input-base font-mono" id="cfg-humidityRangeScale" value="1" data-on-change="cfgChanged()">
+      <p class="field-desc">1 is right for nearly all sensors.</p></div>
     <div class="flex items-start gap-3 md:col-span-2">
       <label class="toggle mt-1"><input type="checkbox" id="cfg-humidityCalibrationDebug" data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
-      <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-humidityCalibrationDebug')">Measure the capacitance range</span>
-      <p class="field-desc mb-2">Measures the range of your sensor, so that you can enter it above instead of the average 6. Use it once and switch it off again before a flight. It can also be started from Ground Control with <strong>Calibrate the humidity range</strong>, without a new firmware. Ground Control opens a window with the highest value so far.</p>
+      <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-humidityCalibrationDebug')">Check the range in saturated air</span>
+      <p class="field-desc mb-2">Checks the sensor in saturated air and finds its range scale. Use it once and switch it off again before a flight. It can also be started from Ground Control with <strong>Calibrate the humidity range</strong>, without a new firmware. Ground Control opens a window with the readings.</p>
       <ul class="help-list">
         <li>Switch the sonde on and wait until the zero-humidity calibration has finished.</li>
-        <li>Hold the sensor over boiling water without touching it, with the sensor on the upper side, so that no drops form on it.</li>
-        <li>Wait until the highest value stops growing and enter it as <strong>Capacitance range</strong>.</li>
+        <li>Hold the sensor in saturated air, for example over hot water without touching it, with the sensor on the upper side, so that no drops form on it.</li>
+        <li>Wait until the scale stops changing. Sensors in order give 0.97 to 1.02; anything else usually means that the air was not saturated.</li>
       </ul></div>
     </div>
   </div>
@@ -1632,8 +1648,14 @@ function toggleTheme(){
           </div>
         </div>
 
+        <button type="button" class="flash-guide" data-on-click="openGuide('stlink')">
+          <img src="__ASSETS__/guides/stlink.webp" width="640" height="400" loading="lazy" alt="">
+          <span><strong>How to connect the programmer</strong>Which four wires go where, step by step in 3D.</span>
+          <svg class="ico" aria-hidden="true"><use href="#i-circle-play"/></svg>
+        </button>
+
         <ol class="flash-steps">
-          <li>Connect the ST-Link to the XDATA connector of the sonde and switch the sonde on. The wiring is shown below and in the guide.</li>
+          <li>Connect the ST-Link to the XDATA connector of the sonde and switch the sonde on.</li>
           <li>On a new computer give the browser access to the ST-Link first (setup below).</li>
           <li>Press <strong>Flash</strong>. The protection of the factory firmware is removed automatically, then the new firmware is written and verified.</li>
         </ol>
