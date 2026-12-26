@@ -5,7 +5,7 @@
 const SPEEDS = [115200, 9600];     // cable modes 1 and 4, then mode 3
 const BUFFER_SIZE = 16384;         // the browser's default of 255 bytes is less than half a $NFW line
 const MAX_LINE = 4096;             // longer than any line of the firmware: this is noise
-const SONDE_LINE = /^(\$(NFW|STG)\||\[\w+\]:|\w+=.*; state=)/;
+const SONDE_LINE = /^(\$(NFW|STG|CFG)\||\[\w+\]:|\w+=.*; state=)/;
 
 export class SerialLink {
   // onLine(text), onState('open' | 'live' | 'lost' | 'closed', { speed, error })
@@ -26,6 +26,13 @@ export class SerialLink {
   async write(text) {
     const writer = this.port.writable.getWriter();
     try { await writer.write(new TextEncoder().encode(text)); } finally { writer.releaseLock(); }
+  }
+
+  // The sonde restarts and goes on at another speed. null: not known, find it
+  async reopen(speed) {
+    this.speeds = speed ? [speed, ...SPEEDS.filter(s => s !== speed)] : SPEEDS.slice();
+    this.again = true;
+    await this._reader?.cancel().catch(() => {});
   }
 
   async close() {
@@ -60,7 +67,7 @@ export class SerialLink {
     this.onState('closed', { error });
   }
 
-  // Reads until the port is closed ('closed'), disappears ('lost') or runs at another speed ('speed').
+  // Reads until the port is closed ('closed'), disappears ('lost'), runs at another speed ('speed') or is to be opened again ('again').
   async _read() {
     const decoder = new TextDecoder();
     let line = '', text = 0, noise = 0, live = false;
@@ -68,7 +75,7 @@ export class SerialLink {
 
     // Noise on the line ends the stream with an error, and the port offers a new one. There is
     // no new one when the adapter is gone.
-    while (this.wanted && this.port.readable) {
+    while (this.wanted && !this.again && this.port.readable) {
       const reader = this._reader = this.port.readable.getReader();
       try {
         for (;;) {
@@ -96,6 +103,7 @@ export class SerialLink {
         this._reader = null;
       }
     }
+    if (this.again) { this.again = false; return 'again'; }
     return this.wanted ? 'lost' : 'closed';
   }
 

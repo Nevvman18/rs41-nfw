@@ -36,6 +36,7 @@ function say(el, text, ok = null) {
 
 function hideModal(id) { document.getElementById(id).classList.add('hidden'); }
 function uppercaseInput(el) { el.value = el.value.toUpperCase(); }
+function aprsTableInput(el) { el.value = el.value.toUpperCase().replace(/[^\/0-9A-Z]/g, ''); }
 function aprsCallInput(el) { el.value = el.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); }
 function horusCallInput(el) { el.value = el.value.replace(/[^A-Za-z0-9\/-]/g, ''); }
 function factorySerialInput(el) { uppercaseInput(el); factoryCalDirty(); }
@@ -52,7 +53,7 @@ function scrollToVerify(e) {
 const ASSETS = new URL(document.documentElement.dataset.assets, document.baseURI).href;   // the address of the static files, with their version
 const PAGES = { home: ['', 'RS41-NFW - Versatile Radiosonde Firmware'], fw: ['builder', 'Firmware Builder - RS41-NFW'],
   gcs: ['ground-control', 'Ground Control - RS41-NFW'], guides: ['guides', 'Guides - RS41-NFW'] };
-let currentPage = null;
+let currentPage = null, nextPage = null;   // the browser changes the page a moment later, with an effect
 
 function switchApp(app) {
   const address = PAGES[app][0], url = location.pathname + location.search + (address && '#' + address);
@@ -61,9 +62,12 @@ function switchApp(app) {
 }
 
 function showPage(app) {
-  if (app === currentPage) { window.scrollTo(0, 0); return; }
+  if (app === nextPage) { window.scrollTo(0, 0); return; }
+  nextPage = app;
   const change = () => {
+    if (app !== nextPage || app === currentPage) return;   // another page was chosen in the meantime
     currentPage = app;
+    emit('page', app);           // before anything is hidden: Ground Control may have the form of the builder
     for (const name in PAGES) {
       document.getElementById('app-' + name).classList.toggle('hidden', name !== app);
       const tab = document.getElementById('sw-btn-' + name);
@@ -105,7 +109,7 @@ function followAddress() {
   }
   guides?.close();
   const app = Object.keys(PAGES).find(name => PAGES[name][0] === page) || 'home';
-  if (app !== currentPage) showPage(app);
+  if (app !== nextPage) showPage(app);
 }
 window.addEventListener('popstate', followAddress);
 
@@ -326,8 +330,8 @@ function exclusiveModeChanged(el) {
     off.push(other.id === 'cfg-foxHuntMode' ? 'Fox hunt' : 'Weather station');
   }
   const port = cfgField('xdataPortMode');
-  if (cfgOn('weatherStationMode') && port.value === '3') {
-    port.value = '4';
+  if (el.checked && port.value === '3') {
+    port.value = el.id === 'cfg-foxHuntMode' ? '1' : '4';
     off.push('the ozone interface on the cable port');
   }
   cfgChanged();
@@ -348,11 +352,11 @@ function limitedChanged(el) {
 
 function xdataModeChanged() {
   const port = cfgField('xdataPortMode');
-  if (cfgOn('weatherStationMode') && port.value === '3') {
-    port.value = '4';
+  if ((cfgOn('weatherStationMode') || cfgOn('foxHuntMode')) && port.value === '3') {
+    port.value = cfgOn('foxHuntMode') ? '1' : '4';
     showAdvisory({
       title: 'Only for flights', confirmText: 'OK', hideCancel: true,
-      html: 'The OIF411 (mode 3) works only in flight. A weather station can use the cable port in mode 1 or 4, or leave it off.',
+      html: 'The OIF411 (mode 3) works only in flight. A weather station or a fox hunt can use the cable port in another mode.',
     });
   }
   cfgChanged();
@@ -797,6 +801,8 @@ function factoryCalDirty() {
   }
 }
 
+let calDownload = null;   // AbortController while a calibration is on its way
+
 async function fetchSondeCal() {
   if (!ensureVerified(setFactoryCalStatus)) return;
   const inp = document.getElementById('factory-serial');
@@ -810,8 +816,9 @@ async function fetchSondeCal() {
   const old = btn.innerHTML;
   btn.innerHTML = '<span class="spinner"></span> Downloading';
   setFactoryCalStatus('Asking SondeHub for ' + serial, null);
+  const { signal } = calDownload = new AbortController();
   try {
-    const r = await fetch('/api/sonde_cal/' + encodeURIComponent(serial), { headers: authHeaders() });
+    const r = await fetch('/api/sonde_cal/' + encodeURIComponent(serial), { headers: authHeaders(), signal });
     if (r.status === 401) { authExpired(setFactoryCalStatus); return; }
     const d = await r.json();
     if (!d.ok) { factoryCal = null; setFactoryCalStatus(d.error || 'The calibration could not be downloaded.', false); return; }
@@ -854,11 +861,13 @@ async function fetchSondeCal() {
       ro.classList.remove('hidden');
     }
     setFactoryCalStatus('The calibration is loaded and goes into the firmware.', true);
-    configDirty = true;
+    cfgChanged();
   } catch(e) {
+    if (signal.aborted) return;
     factoryCal = null;
     setFactoryCalStatus('No connection to the server.', false);
   } finally {
+    calDownload = null;
     btn.disabled = false;
     btn.innerHTML = old;
   }
@@ -934,6 +943,7 @@ function setVerified(ok) {
   const pill = document.getElementById('verify-pill');
   pill.textContent = ok ? 'Verified' : 'Required';
   pill.className = 'badge ml-auto ' + (ok ? 'badge-ok' : 'badge-warn');
+  if (ok) document.getElementById('app-fw').classList.remove('verify');
   // the same reminder sits above the Compile button further down the page
   const cw = document.getElementById('compile-verify-warning');
   if (cw) cw.classList.toggle('hidden', ok);
@@ -947,6 +957,7 @@ function authExpired(statusSetter) {
   sessionStorage.removeItem('nfwAuthExp');
   setVerified(false);
   loadCaptcha();
+  document.getElementById('app-fw').classList.add('verify');      // Ground Control shows that card only when it is needed
   if (statusSetter) statusSetter('The verification has expired. Type the characters again.', false);
   document.getElementById('verify-card').scrollIntoView({behavior:'smooth', block:'center'});
 }
@@ -1037,9 +1048,12 @@ async function loadConfig(keepEdits = false) {
   try {
     const r = await fetch('/api/config');
     const d = await r.json();
-    if (!d.ok || (keepEdits && configDirty)) return;
-    applyConfigToForm(d.config);
-    configDirty = false;
+    const apply = () => {
+      if (!d.ok || (keepEdits && configDirty)) return;
+      applyConfigToForm(d.config);
+      configDirty = false;
+    };
+    if (lentForm) lentForm.late = apply; else apply();
   } catch(e) { console.error('Config load failed', e); }
 }
 
@@ -1078,6 +1092,7 @@ const FW_BOOL_FIELDS = new Set([
 const FW_FREQ_FIELDS = new Set(['horusV3FreqTable','horusFreqTable','aprsFreqTable']);
 
 function applyConfigToForm(cfg) {
+  heatingSnapshot = null;      // it belongs to the settings that were here before
   if (cfg._platform && cfg._platform !== 'none') {
     setPlatform(cfg._platform);
   }
@@ -1155,6 +1170,74 @@ function collectConfig() {
   return cfg;
 }
 
+// ── Lending the form ──
+// Ground Control shows the settings kept in a sonde in the same form (ui/settings.js). Meanwhile the settings of
+// the builder wait here, and go back into the form together with it.
+let lentForm = null;
+let formVersion = null;          // of the firmware in the sonde while the form is lent
+const formPlace = document.createComment('');
+const FORM_NOTES = ['factory-cal-status', 'factory-cal-readout', 'profile-status', 'profile-status-text', 'settings-load-status'];
+
+function formState() {
+  if (calDownload) {
+    calDownload.abort();
+    document.getElementById('factory-cal-status').classList.add('hidden');
+  }
+  return {
+    platform: currentPlatform, formVersion, factoryCal, heatingSnapshot, profileUndo, configDirty,
+    fields: [...document.querySelectorAll('[id^="cfg-"], #factory-serial')].map(el => [el, el.type === 'checkbox' ? el.checked : el.value]),
+    notes: FORM_NOTES.map(id => document.getElementById(id)).map(el => [el, el.className, [...el.childNodes]]),
+    marks: [...document.querySelectorAll('.just-set')],
+  };
+}
+
+function putForm(state) {
+  setPlatform(state.platform);
+  setFields(state.fields);
+  clearProfileMarks();
+  state.marks.forEach(el => el.classList.add('just-set'));
+  ({ formVersion, factoryCal, heatingSnapshot, profileUndo } = state);
+  syncAprsSymbolUI();
+  syncSharedCallsign();
+  updateRpm411Note();
+  cfgChanged();
+  configDirty = state.configDirty;
+  for (const [el, className, nodes] of state.notes) { el.className = className; el.replaceChildren(...nodes); }
+}
+
+// Before other settings come into the form: nothing of what belongs to the present ones stays
+function clearForm(version) {
+  formVersion = version;
+  factoryCal = heatingSnapshot = null;
+  profileUndo = [];
+  clearProfileMarks();
+  document.getElementById('factory-serial').value = '';
+  for (const id of ['factory-cal-status', 'factory-cal-readout', 'profile-status', 'settings-load-status']) document.getElementById(id).classList.add('hidden');
+}
+
+function lendForm(host) {
+  const form = document.getElementById('app-fw');
+  lentForm = formState();
+  form.replaceWith(formPlace);
+  host.append(form);
+  form.classList.add('in-sonde');
+  form.classList.remove('hidden');
+  cfgField('xdataPortMode').options[0].disabled = true;     // without the port there would be no way back
+}
+
+// Returns the state that the form had in Ground Control
+function returnForm() {
+  const form = document.getElementById('app-fw'), state = formState(), own = lentForm;
+  lentForm = null;
+  formPlace.replaceWith(form);
+  form.classList.remove('in-sonde', 'verify');
+  form.classList.toggle('hidden', currentPage !== 'fw');
+  cfgField('xdataPortMode').options[0].disabled = false;
+  putForm(own);
+  own.late?.();
+  return state;
+}
+
 // APRS map icon: a preset dropdown that reveals a free-text box for custom symbols
 function aprsSymbolPreset() {
   const sel = document.getElementById('aprs-symbol-preset');
@@ -1195,23 +1278,14 @@ function syncAprsSymbolUI() {
   }
 }
 
-// Clicking "Compile" first shows a friendly message modal; the actual build
-// only starts once the user confirms in the modal.
-let pendingCompilePlatform = null;
-function startCompile(platform) {
-  if (!ensureVerified()) return;
-  // Factory (Vaisala) calibration needs a downloaded coefficient set first. BUT only when the
-  // sensor boom is actually enabled - with the boom off there are no measurements, so no
-  // calibration is required.
-  const calSel = document.getElementById('cfg-sensorCalibrationMode');
-  const boomEl = document.getElementById('cfg-sensorBoomEnable');
-  const boomOn = !boomEl || boomEl.checked;
-  const needsFactory = boomOn && calSel && calSel.value === '2';
-  if (needsFactory && !(factoryCal && factoryCal.cal)) {
+// True, with a message at the right place, if these settings lack something that the sonde cannot work without
+function formProblem() {
+  // The factory calibration needs the coefficients of the sonde, unless the boom is off: then nothing is measured
+  if (cfgOn('sensorBoomEnable') && cfgField('sensorCalibrationMode').value === '2' && !(factoryCal && factoryCal.cal)) {
     updateSensorCalVisibility();
     setFactoryCalStatus('Download the calibration of your sonde first, or choose the NFW calibration.', false);
     document.getElementById('sensorcal-mode-wrap').scrollIntoView({behavior:'smooth', block:'center'});
-    return;
+    return true;
   }
   if (cfgOn('weatherStationMode') && cfgOn('aprsEnable') && stationPositionMissing()) {
     showAdvisory({
@@ -1220,8 +1294,16 @@ function startCompile(platform) {
           + 'Enter latitude, longitude and altitude, or switch the receiver on in section 14.',
       onConfirm: enterStationPosition,
     });
-    return;
+    return true;
   }
+  return false;
+}
+
+// Clicking "Compile" first shows a friendly message modal; the actual build
+// only starts once the user confirms in the modal.
+let pendingCompilePlatform = null;
+function startCompile(platform) {
+  if (!ensureVerified() || formProblem()) return;
   pendingCompilePlatform = platform;
   document.getElementById('compile-modal').classList.remove('hidden');
   document.querySelector('#compile-modal .btn-green').focus();
@@ -1626,7 +1708,7 @@ function downloadSettings() {
     '# ====================================================',
     '#  RS41-NFW settings',
     '#  Platform : ' + currentPlatform,
-    '#  Firmware : ' + (loadedFwVersion || '(unknown)'),
+    '#  Firmware : ' + (formVersion || loadedFwVersion || '(unknown)'),
     '#  Saved    : ' + new Date().toISOString().slice(0, 19).replace('T', ' '),
     '#',
     '#  Load this file back with "Load settings" in the Firmware Builder.',
@@ -1634,7 +1716,7 @@ function downloadSettings() {
     '# ====================================================',
     '',
     'platform = ' + currentPlatform,
-    'nfw_version = ' + (loadedFwVersion || ''),
+    'nfw_version = ' + (formVersion || loadedFwVersion || ''),
     '',
   ];
   const keys = Object.keys(cfg).filter(k => !k.startsWith('_')).sort();
@@ -1643,6 +1725,7 @@ function downloadSettings() {
     let v = cfg[k];
     if (Array.isArray(v)) v = v.join(', ');
     else if (typeof v === 'boolean') v = v ? 'true' : 'false';
+    else if (/^[\s"'{]|[\s"'};]$/.test(v)) v = `"${v}"`;       // or the reader takes these characters away
     lines.push(k.padEnd(width) + ' = ' + v);
   }
   const blob = new Blob([lines.join('\n') + '\n'], {type: 'text/plain'});
@@ -1698,7 +1781,7 @@ function loadSettingsFile(input) {
 
       // 1) Version check: refuse a settings file older than the firmware loaded in the builder.
       const fileV = _versionNumber(cfg._nfw_version);
-      const builderV = _versionNumber(loadedFwVersion);
+      const builderV = _versionNumber(formVersion || loadedFwVersion);
       if (fileV && builderV && fileV < builderV) {
         setStat(`Not loaded: the file is from v${fileV} and the firmware is v${builderV}. The meaning of settings may have changed, so please enter them again.`, false);
         return;
@@ -1706,6 +1789,7 @@ function loadSettingsFile(input) {
 
       // 2) Board conflict: ask to switch to the file's board, or cancel without reading it.
       const fileP = cfg._platform;
+      if (lentForm && fileP && fileP !== 'RSM4x4') { setStat(`Not loaded: the file is for the ${fileP}, this sonde has an RSM4x4.`, false); return; }
       if (fileP && fileP !== currentPlatform) {
         const ok = confirm(`These settings are for the ${fileP}, but the ${currentPlatform} is chosen here.\n\nChange to the ${fileP} and load them?`);
         if (!ok) { setStat(`Not loaded, the board stays ${currentPlatform}.`, null); return; }

@@ -71,7 +71,7 @@ let rows = [], here = null;
 const narrow = () => innerWidth <= 1080;
 function unfold(v) { side.classList.toggle('open', v); menu.setAttribute('aria-expanded', v); }        // the list on a narrow screen
 
-function go(target, card = target.closest('.card')) {
+export function go(target, card = target.closest('.card')) {
   unfold(false);
   for (let p = target.parentElement; p; p = p.parentElement) {            // what is folded gets opened
     if (p.tagName === 'DETAILS') p.open = true;
@@ -230,7 +230,7 @@ export function show() {
   });
   menu.addEventListener('click', () => { find.value = ''; listSections(); unfold(!side.classList.contains('open')); });
   document.addEventListener('keydown', e => {
-    if (e.key !== '/' || e.ctrlKey || e.metaKey || currentPage !== 'fw' || e.target.closest('input, select, textarea') || document.querySelector('.dialog-back:not(.hidden), #guide')) return;
+    if (e.key !== '/' || e.ctrlKey || e.metaKey || !find.checkVisibility() || e.target.closest('input, select, textarea') || document.querySelector('.dialog-back:not(.hidden), #guide')) return;
     e.preventDefault(); find.focus();
   });
   document.addEventListener('pointerdown', e => { if (!e.target.closest('.fw-side')) unfold(false); });

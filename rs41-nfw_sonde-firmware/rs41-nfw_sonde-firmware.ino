@@ -94,6 +94,14 @@ NfwTxScratch g_txScratch;
  *  from the revision selected in CONFIG.h.
  * ============================================================
  */
+// Horus V3 carries only these characters. Its encoder refuses a packet with any other callsign: the sonde would stay silent
+constexpr bool horusV3CallsignOk(const char* s, uint8_t length = 0) {
+  return !*s ? length > 0
+             : length < 15 && ((*s >= '0' && *s <= '9') || (*s >= 'A' && *s <= 'Z') || (*s >= 'a' && *s <= 'z') || *s == '-' || *s == '/')
+               && horusV3CallsignOk(s + 1, length + 1);
+}
+
+namespace compiled {
 #include "CONFIG.h"
 
 static_assert(!(weatherStationMode && foxHuntMode), "Choose one: weatherStationMode or foxHuntMode");
@@ -101,14 +109,16 @@ static_assert(stationReportInterval >= 60 && stationReportSpread <= stationRepor
 static_assert(!weatherStationMode || xdataPortMode != 3, "A weather station does not read an ozone sonde: xdataPortMode 0, 1 or 4");
 static_assert(xdataListInterval >= 100, "xdataListInterval is at least 100 ms");
 static_assert(!foxHuntMode || foxHuntFmMelody || foxHuntCwTone || foxHuntMorseMarker, "Fox-hunt mode has nothing to transmit: enable the melody, the CW tone or the Morse marker");
-
-// The encoder of Horus V3 refuses a packet with any other callsign: the sonde would stay silent
-constexpr bool horusV3CallsignOk(const char* s, uint8_t length = 0) {
-  return !*s ? length > 0
-             : length < 15 && ((*s >= '0' && *s <= '9') || (*s >= 'A' && *s <= 'Z') || (*s >= 'a' && *s <= 'z') || *s == '-' || *s == '/')
-               && horusV3CallsignOk(s + 1, length + 1);
-}
 static_assert(!horusV3Enable || horusV3CallsignOk(HORUS_V3_CALLSIGN), "HORUS_V3_CALLSIGN: 1 to 15 characters, only letters, digits, - and /");
+}
+
+#ifdef RSM4x4
+#include "settings.h"                    // Ground Control can change them, they are variables
+static bool settingsDamaged() { return settingsState == SETTINGS_DAMAGED; }
+#else
+using namespace compiled;                // constants: the memory of the older boards is too small for more
+static constexpr bool settingsDamaged() { return false; }
+#endif
 
 // Number to text, rounded to the given number of decimals (at most 6). String(float) and
 // dtostrf() do the same with the double-precision library, which takes 2 KB of flash on the F100.
@@ -129,6 +139,13 @@ static char* floatToText(char* buf, float v, uint8_t decimals) {
 }
 
 static inline int32_t roundToInt(float v) { return (int32_t)(v + (v < 0 ? -0.5f : 0.5f)); }
+
+// Entries of a frequency table. On the RSM4x4 it has room for more, with a zero after the last one (settings.h)
+static constexpr int frequencyCount(const float* table, int size) {
+  int count = 0;
+  while (count < size && table[count] > 0) count++;
+  return count;
+}
 
 //==== Firmware-internal definitions:
 #ifdef RSM4x4
@@ -379,7 +396,7 @@ char statusMessage[320];  // Status message
 char aprsLocationMsg[40];
 char* const aprsOthersMsg = g_txScratch.aprsOthers;   // shares g_txScratch (not live during Horus TX)
 char* const aprsWxMsg     = g_txScratch.aprsWx;
-constexpr int8_t aprsFormat = weatherStationMode ? 2 : aprsOperationMode;   // 1 = HAB, 2 = weather report
+const int8_t aprsFormat = weatherStationMode ? 2 : aprsOperationMode;   // 1 = HAB, 2 = weather report
 char aprsBitStuffingCounter = 0;  // Bit stuffing counter
 unsigned short aprsCrc = 0xffff;  // CRC for error checking
 unsigned int aprsPacketNum = 0;
@@ -1028,7 +1045,9 @@ int buildHorusV3Packet(char* uncoded_buffer){
 
   horusTelemetry& asnMessage = g_txScratch.horusMsg;   // shared off-stack instance (see g_txScratch)
   new (&asnMessage) horusTelemetry{
+#ifndef RSM4x4
         .payloadCallsign  = HORUS_V3_CALLSIGN,
+#endif
         .sequenceNumber = horusV3PacketCount,
         .timeOfDaySeconds  = gpsHours*3600 + gpsMinutes*60 + gpsSeconds,
         .latitude = (int)(gpsLat*100000),
@@ -1084,6 +1103,10 @@ int buildHorusV3Packet(char* uncoded_buffer){
             .milliVolts = true
         }
     };
+
+#ifdef RSM4x4
+    strcpy(asnMessage.payloadCallsign, HORUS_V3_CALLSIGN);   // a variable there, of the same size
+#endif
 
     if (!horusV3ExtraSensorsEnable) {
       asnMessage.exist.extraSensors = false;
@@ -1214,7 +1237,9 @@ int buildHorusV3PacketDataRecorder(char* uncoded_buffer, uint8_t page){
 
   horusTelemetry& asnMessage = g_txScratch.horusMsg;   // shared off-stack instance (see g_txScratch)
   new (&asnMessage) horusTelemetry{
+#ifndef RSM4x4
       .payloadCallsign = HORUS_V3_CALLSIGN,
+#endif
       .sequenceNumber = horusV3PacketCount,
       .timeOfDaySeconds = gpsHours * 3600 + gpsMinutes * 60 + gpsSeconds,
       .latitude = (int)(gpsLat * 100000),
@@ -1317,6 +1342,10 @@ int buildHorusV3PacketDataRecorder(char* uncoded_buffer, uint8_t page){
           .milliVolts = true
       }
   };
+
+#ifdef RSM4x4
+    strcpy(asnMessage.payloadCallsign, HORUS_V3_CALLSIGN);   // a variable there, of the same size
+#endif
 
     // Same field trimming as the standard packet (buildHorusV3Packet): a disabled sensor is
     // omitted, not sent as a present zero. This matters more here than in the standard packet,
@@ -1635,7 +1664,7 @@ void deviceStatusHandler() {
   // Connection timeout is informational only - not an LED error (timeouts are normal at boot).
   bool oif411Err = (xdataPortMode == 3) &&
                    (xdataOzoneDiagnostics != 0 && xdataOzoneDiagnostics != 0xFFFF);
-  if (sensorBoomFault || calibrationError || rpm411Error || vBatWarn || oif411Err) {
+  if (sensorBoomFault || calibrationError || rpm411Error || vBatWarn || oif411Err || settingsDamaged()) {
     err = true;
     ok = false;
   } else {
@@ -1665,6 +1694,7 @@ void serialStatusHandler() {
   if (sensorBoomFault)  xdataSerial.println(F("[err]: sensorBoom - sensor boom fault"));
   if (calibrationError) xdataSerial.println(F("[err]: calibration - calibration error"));
   if (rpm411Error)      xdataSerial.println(F("[err]: rpm411 - RPM411 connection error"));
+  if (settingsDamaged()) xdataSerial.println(F("[err]: settings - the saved settings are damaged, those from the build are in use"));
   if (vBatWarn)         xdataSerial.println(F("[warn]: vBat - low battery voltage"));
   if (gpsFixWarn)       xdataSerial.println(F("[warn]: gpsFix - no GPS fix, waiting..."));
   if (ok)               xdataSerial.println(F("[ok]: all systems nominal"));
@@ -3690,7 +3720,7 @@ void aprsLocationFormat(float latitude, float longitude, char* aprsMessage) {
 
   // Combine the latitude and longitude into the aprsMessage
   // Format: !ddmm.ssN/dddmm.ssE, with the symbol table in place of the slash
-  constexpr bool tableValid = aprsSymTable == '\\' || (aprsSymTable >= '0' && aprsSymTable <= '9') || (aprsSymTable >= 'A' && aprsSymTable <= 'Z');
+  const bool tableValid = aprsSymTable == '\\' || (aprsSymTable >= '0' && aprsSymTable <= '9') || (aprsSymTable >= 'A' && aprsSymTable <= 'Z');
   sprintf(aprsMessage, "!%s%c%s", latBuffer, tableValid ? aprsSymTable : '/', lonBuffer);
 }
 
@@ -4228,7 +4258,7 @@ void rttyTx() {
 
 #ifdef RSM4x4
 void horusTx() {
-  int freqTableSize = sizeof(horusFreqTable) / sizeof(horusFreqTable[0]);
+  int freqTableSize = frequencyCount(horusFreqTable, sizeof(horusFreqTable) / sizeof(horusFreqTable[0]));
 
   if (horusEnable) {
     if (xdataPortMode == 1) {
@@ -4275,8 +4305,7 @@ void horusTx() {
 #endif
 
 void horusV3Tx() {
-  // Calculate the number of frequencies in the table automatically
-  int freqTableSize = sizeof(horusV3FreqTable) / sizeof(horusV3FreqTable[0]);
+  int freqTableSize = frequencyCount(horusV3FreqTable, sizeof(horusV3FreqTable) / sizeof(horusV3FreqTable[0]));
 
   if (horusV3Enable) {
     if (xdataPortMode == 1) {
@@ -4356,8 +4385,7 @@ void horusV3Tx() {
 
 void aprsTx() {
   if (aprsEnable) {
-    // Calculate size locally from the global array
-    int tableSize = sizeof(aprsFreqTable) / sizeof(aprsFreqTable[0]);
+    int tableSize = frequencyCount(aprsFreqTable, sizeof(aprsFreqTable) / sizeof(aprsFreqTable[0]));
 
     if (xdataPortMode == 1) {
       xdataSerial.println("[info]: APRS mode enabled");
@@ -5068,6 +5096,9 @@ void generateSi4032FmTone(unsigned int toneFrequency, unsigned int lengthMs) {
 
 void foxHuntMiscHandler() {
   buttonHandlerSimplified();
+#ifdef RSM4x4
+  xdataCmdDrain();   // the way back from here for Ground Control: the settings
+#endif
   float vBat = readBatteryVoltage();
   if (vBat < vBatWarnValue) {
     orangeLed();
@@ -5083,6 +5114,9 @@ void foxHuntMiscHandler() {
 }
 
 void foxHuntModeLoop() {
+#ifdef RSM4x4
+  sensorBoomEnable = false;   // no commands that measure or heat
+#endif
   setRadioPower(foxHuntRadioPower);
   for (;;) {
     foxHuntMiscHandler();
@@ -5357,7 +5391,7 @@ void gpsQuietMode() {
             fixHeldSince = 0;   // no fix (or lost it) - restart the post-fix hold
         }
 
-        if (sensorBoomFault || calibrationError || rpm411Error || vBatWarn) {
+        if (sensorBoomFault || calibrationError || rpm411Error || vBatWarn || settingsDamaged()) {
           redLed();
         } else {
           orangeLed();
@@ -5592,6 +5626,7 @@ void schedulerLoop() {
         if (sensorBoomFault)  xdataSerial.print(F(" sensorBoom"));
         if (calibrationError) xdataSerial.print(F(" calibration"));
         if (rpm411Error)      xdataSerial.print(F(" rpm411"));
+        if (settingsDamaged()) xdataSerial.print(F(" settings"));
         if (vBatWarn)         xdataSerial.print(F(" vBat"));
         xdataSerial.println();
       } else {
@@ -5987,6 +6022,173 @@ static void commandReply(const __FlashStringHelper* text) {
   if (xdataPortMode != 4) xdataSerial.println(text);
 }
 
+#ifdef RSM4x4
+/* ---- The settings over the cable, see settings.h ----
+   From Ground Control                          Answer of the sonde
+     CMD:CFG?                                   $CFG|INFO|state|count|CRC-32 of all the values
+                                                state: 0 = as compiled, 1 = saved ones, 2 = saved ones damaged
+     CMD:CFGLIST                                $CFG|INFO..., $CFG|V|name|type|bytes|value|lowest|highest for each, $CFG|END.
+                                                $CFG|ERR|BUSY while the humidity sensor is hot, its heater needs all the attention
+     CMD:CFGOPEN                                $CFG|OPEN|CRC-32: the sonde stops its work and only takes the lines below.
+                                                It ends with a restart, also if nothing comes for 10 s
+     CMD:CFGSET|name|position|value*XX          $CFG|OK|name, or $CFG|ERR|name if it is out of the limits
+     CMD:CFGSAVE*XX                             $CFG|OK|SAVE and a restart, or $CFG|ERR|name if the settings contradict each other,
+                                                or $CFG|ERR|MEMORY if they do not read back as they were written
+     CMD:CFGCLEAR*XX                            $CFG|OK|CLEAR and a restart with the settings from the build
+   The values are the bytes of the variable in hexadecimal, without the zeros at the end, and the limits
+   those of a float. At most 32 bytes per CFGSET, a longer value goes in parts. Every line of the sonde has
+   the checksum of the $NFW frame. In flight there is only $CFG|INFO, and $CFG|ERR|FLIGHT for the rest. */
+struct ConfigLine {
+  uint8_t check = 0;
+  explicit ConfigLine(const char* what) { xdataSerial.print('$'); put("CFG"); field(what); }
+  ~ConfigLine() {
+    const uint8_t sum = check;
+    xdataSerial.print('*');
+    hex(&sum, 1);
+    xdataSerial.println();
+  }
+  void put(const char* text) { for (; *text; text++) { check ^= (uint8_t)*text; xdataSerial.print(*text); } }
+  void field(const char* text) { put("|"); put(text); }
+  void number(uint32_t n) { char text[12]; snprintf(text, sizeof(text), "%lu", (unsigned long)n); field(text); }
+  void crc() {
+    const uint32_t sum = crc32(0xFFFFFFFFUL, settingsImage, settingsRounded);
+    put("|");
+    hex((const uint8_t*)&sum, 4);
+  }
+  void limit(float v) { put("|"); hex((const uint8_t*)&v, 4); }
+  void hex(const uint8_t* data, uint8_t size) {
+    for (; size--; data++) {
+      const char text[3] = { "0123456789ABCDEF"[*data >> 4], "0123456789ABCDEF"[*data & 15], 0 };
+      put(text);
+    }
+  }
+};
+
+static void settingsInfo() {
+  ConfigLine line("INFO");
+  line.number(settingsState);
+  line.number(settingsCount);
+  line.crc();
+}
+
+static void settingsPrint() {
+  settingsInfo();
+  const uint8_t* value = (const uint8_t*)settingsImage;
+  for (const Setting& s : settingsList) {
+    feedWatchdog();
+    const char type[2] = { s.type, 0 };
+    uint8_t used = s.size;
+    while (used && !value[used - 1]) used--;
+    ConfigLine line("V");
+    line.field(s.name);
+    line.field(type);
+    line.number(s.size);
+    line.put("|");
+    line.hex(value, used);
+    if (s.high && s.type != 'b') {
+      line.limit(s.low);
+      line.limit(s.high);
+    }
+    value += s.size;
+  }
+  ConfigLine("END");
+}
+
+static void settingsRestart() {
+  xdataSerial.flush();
+  delay(100);
+  NVIC_SystemReset();
+}
+
+// CFGSET|name|position|value: puts the bytes into settingsImage
+static void settingsSet(char* text) {
+  char* place = strchr(text, '|');
+  char* hex   = place ? strchr(place + 1, '|') : nullptr;
+  if (!hex) { ConfigLine("ERR").field("LINE"); return; }
+  *place++ = 0;
+  *hex++   = 0;
+
+  uint8_t* value = (uint8_t*)settingsImage;
+  for (const Setting& s : settingsList) {
+    if (strcmp(s.name, text) != 0) { value += s.size; continue; }
+
+    uint8_t bytes[32];
+    const uint32_t position = atoi(place), digits = strlen(hex), size = digits / 2;
+    if (!size || digits % 2 || size > sizeof(bytes) || strspn(hex, "0123456789ABCDEF") != digits || position > s.size || size > s.size - position) break;
+    for (uint8_t i = 0; i < size; i++) bytes[i] = parseHex(hex + 2 * i, 2);
+    if (size == s.size && !settingValid(s, bytes)) {                 // the longer ones are checked before they are saved
+      ConfigLine("ERR").field(s.name);
+      return;
+    }
+    memcpy(value + position, bytes, size);
+    ConfigLine("OK").field(s.name);
+    return;
+  }
+  ConfigLine("ERR").field(text);
+}
+
+// The exchange with Ground Control. Never returns.
+static void settingsSession() {
+  radioDisableTx();
+  selectReferencesHeater(0);
+  humidityModuleHeaterPowerControl(0);
+  ConfigLine("OPEN").crc();
+
+  char line[160];
+  uint8_t length = 0;
+  for (uint32_t last = millis(); millis() - last < 10000UL;) {
+    IWDG->KR = 0xAAAA;
+    if (!xdataSerial.available()) { yield(); continue; }
+    const char c = xdataSerial.read();
+    if (c != '\r' && c != '\n') {
+      if (length < sizeof(line) - 1) line[length++] = c;             // the checksum finds one that is too long
+      continue;
+    }
+    line[length] = 0;
+    length = 0;
+
+    char* cmd = strstr(line, "CMD:CFG");
+    char* end = cmd ? strrchr(cmd, '*') : nullptr;
+    if (!cmd) continue;
+    uint8_t check = 0;
+    for (const char* p = cmd; end && p < end; p++) check ^= (uint8_t)*p;
+    if (strcmp(cmd, "CMD:CFGOPEN") == 0) {                           // the answer got lost
+      ConfigLine("OPEN").crc();
+      continue;
+    }
+    if (!end || strlen(end) != 3 || parseHex(end + 1, 2) != check) {
+      ConfigLine("ERR").field("LINE");
+      continue;
+    }
+    *end = 0;
+    last = millis();
+    if (strncmp(cmd, "CMD:CFGSET|", 11) == 0) {
+      settingsSet(cmd + 11);
+    } else if (strcmp(cmd, "CMD:CFGSAVE") == 0) {
+      const char* fault = settingsFault();
+      if (!fault && !settingsWrite(true)) fault = "MEMORY";
+      ConfigLine(fault ? "ERR" : "OK").field(fault ? fault : "SAVE");
+      if (!fault) settingsRestart();
+    } else if (strcmp(cmd, "CMD:CFGCLEAR") == 0) {
+      const bool done = settingsWrite(false);
+      ConfigLine(done ? "OK" : "ERR").field(done ? "CLEAR" : "MEMORY");
+      if (done) settingsRestart();
+    } else {
+      ConfigLine("ERR").field("LINE");
+    }
+  }
+  settingsRestart();
+}
+
+static void settingsCommand(const char* what) {
+  if (strcmp(what, "?") == 0) settingsInfo();
+  else if (beganFlying && !hasLanded) ConfigLine("ERR").field("FLIGHT");
+  else if (strcmp(what, "LIST") == 0 && nfwCurrentStage[0] == '2') ConfigLine("ERR").field("BUSY");
+  else if (strcmp(what, "LIST") == 0) settingsPrint();
+  else if (strcmp(what, "OPEN") == 0) settingsSession();
+}
+#endif
+
 // Runs a GCS command found in a line (from "CMD:" onward). Shared by xdataCmdDrain
 // (modes 1 and 4) and the ozone parser (mode 3). Returns true if a command matched.
 // The commands of the calibration mode that is not active are left out of the build.
@@ -5994,6 +6196,13 @@ bool runXdataCommand(const char* line) {
   const char* cmd = NULL;
   for (const char* p = strstr(line, "CMD:"); p != NULL; p = strstr(p + 1, "CMD:")) cmd = p;   // the last one, an earlier may be cut
   if (cmd == NULL) return false;
+
+#ifdef RSM4x4
+  if (strncmp(cmd, "CMD:CFG", 7) == 0) {
+    settingsCommand(cmd + 7);
+    return true;
+  }
+#endif
 
   // The long ones keep reading the port while they work, so another command can arrive inside.
   // Started from there, one after another, they would run out of stack.
@@ -6072,7 +6281,7 @@ static const char* stateName() {
   return hasLanded ? "landed" : burstDetected ? "descent" : beganFlying ? "ascent" : "ground";
 }
 static const char* faultName() {
-  return sensorBoomFault ? "boom" : calibrationError ? "check" : rpm411Error ? "rpm411" : vBatWarn ? "battery" : nullptr;
+  return sensorBoomFault ? "boom" : calibrationError ? "check" : rpm411Error ? "rpm411" : settingsDamaged() ? "settings" : vBatWarn ? "battery" : nullptr;
 }
 
 // Simple list of values (xdataPortMode 4), one line of "name=value" pairs. What is not available at
@@ -6851,6 +7060,9 @@ void setup() {
   setStage("01");
   if (xdataPortMode == 1) {
     xdataSerial.println("[info]: stage 01 - HW init");
+#ifdef RSM4x4
+    if (settingsState == SETTINGS_SAVED) xdataSerial.println(F("[info]: Saved settings in use"));
+#endif
   }
 
   if (rsm4x4) {

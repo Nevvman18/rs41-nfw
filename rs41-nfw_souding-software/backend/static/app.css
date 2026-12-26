@@ -2,8 +2,9 @@
    from ui/site.css. Sizes are for 100 %; the whole page is scaled there. */
 
 #app-gcs { background:var(--app-bg); color:var(--text); min-height:calc((100vh - var(--bar) - var(--dock)) / var(--zoom)); --in:clamp(12px,2.6vw,32px); }
-#app-gcs h1, #app-gcs h2 { margin:0; color:var(--text-strong); }
-#app-gcs dl, #app-gcs dd, #app-gcs ul, #app-gcs ol { margin:0; padding:0; list-style:none; }
+/* .in-sonde: the form of the builder, which has its own look */
+#app-gcs :is(h1, h2):not(.in-sonde *) { margin:0; color:var(--text-strong); }
+#app-gcs :is(dl, dd, ul, ol):not(.in-sonde *) { margin:0; padding:0; list-style:none; }
 /* what a sonde does not have, or has not said yet, is not there */
 #app-gcs:not(.is-factory) .only-factory, #app-gcs:not(.is-nfw) .only-nfw, #app-gcs:not(.has-ozone) .only-ozone, #app-gcs.is-4x2 .only-m10, #app-gcs:not(.is-4x2) .only-u6 { display:none; }
 
@@ -73,7 +74,7 @@
 .stale .gc-tile p, .stale .gc-checks b, .stale .gc-rows dd, .stale .gc-chart header b, .stale .gc-vitals dd { opacity:.42; }
 
 /* ── Cards ──────────────────────────────────────────────────────────────────────────────────── */
-#app-gcs .card { padding:16px 18px; min-width:0; }
+#app-gcs .card:not(.in-sonde *) { padding:16px 18px; min-width:0; }
 #app-gcs .card > header { display:flex; align-items:baseline; gap:12px; margin-bottom:10px; }
 #app-gcs .card > * + header { margin-top:22px; }
 #app-gcs .card h2 { font-size:1rem; font-weight:660; letter-spacing:-.014em; }
@@ -162,3 +163,36 @@ html[data-theme="dark"] #gc-map .leaflet-tile-pane { filter:invert(1) hue-rotate
   .gc-player { flex-wrap:wrap; gap:8px 10px; padding:9px 11px; } .gc-player .track { order:5; flex:1 1 100%; height:38px; } .gc-player p { flex:1; } .gc-playing .gc-main { padding-bottom:140px; }
 }
 @media (prefers-reduced-motion:reduce) { #gc-lamp, #app-gcs [role="tabpanel"] { animation:none !important; } }
+
+/* ── Settings of the sonde ──────────────────────────────────────────────────────────────────── */
+.set-head { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:10px 28px; padding-top:8px; }
+.set-head > div { flex:1 1 24rem; }
+#app-gcs .set-head h1 { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; font-size:1.8rem; font-weight:700; letter-spacing:-.03em; line-height:1.15; }
+.set-head .badge { letter-spacing:0; }
+.set-head p { max-width:46rem; margin:8px 0 0; font-size:.96rem; line-height:1.5; color:var(--text-muted); }
+.set-wait { display:flex; flex-wrap:wrap; align-items:center; gap:14px 20px; min-height:84px; padding:18px 22px; }
+.set-wait p { flex:1 1 20rem; margin:0; font-size:1rem; line-height:1.5; }
+#set-dock { --foot:64px; } #set-dock .btn { flex:none; }
+#set-say { flex:1; min-width:0; margin:0; font-size:.9rem; line-height:1.4; color:var(--text-muted); overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; }
+#set-say.good { color:var(--good); } #set-say.bad { color:var(--bad); }
+#set-bar { position:absolute; inset:-1px 0 auto; height:2px; background:var(--signal); transform:scaleX(0); transform-origin:left; transition:transform .25s; }
+.set-list { margin:0 0 14px; padding:0; list-style:none; max-height:42vh; overflow:auto; }
+.set-list li { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 18px; padding:8px 0; border-bottom:1px solid var(--border); }
+.set-list b { font-weight:640; color:var(--text-strong); overflow-wrap:anywhere; } .set-list s { margin-right:6px; font-weight:400; color:var(--text-muted); }
+
+/* the form of the builder, lent */
+#app-fw:not(.in-sonde) .sonde-only, #app-fw.in-sonde .build-only, #app-fw.in-sonde:not(.verify) #verify-card { display:none; }
+#app-fw.in-sonde { zoom:1; --top:calc(var(--bar) / var(--zoom) + 97px); margin-top:0; }
+.in-sonde .fw-shell { padding-inline:0; justify-content:start; grid-template-columns:13.6rem minmax(0,1fr); }
+.in-sonde .fw-main { padding-top:0; } .in-sonde .fw-cards > .fw-group:first-child { margin-top:20px; }
+.in-sonde .card { scroll-margin-top:92px; }
+.in-sonde .fw-dock { display:none; }
+@media (max-width:1080px) {
+  .in-sonde .fw-shell { grid-template-columns:minmax(0,1fr); }
+  .in-sonde .fw-side { margin-inline:calc(-1 * var(--in)); padding-inline:var(--in); }
+  .in-sonde .card { scroll-margin-top:148px; }
+  #app-fw.in-sonde #fw-nav { max-height:calc(100vh / var(--zoom) - 330px); }
+}
+@media (max-width:600px) {
+  #set-dock .fw-dock-in { flex-wrap:wrap; gap:6px 9px; padding-block:9px; } #set-say { flex:1 1 100%; -webkit-line-clamp:2; } #set-dock .btn { flex:1; }
+}

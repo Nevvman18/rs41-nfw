@@ -5,6 +5,7 @@
 import { showLast, TrendChart } from './charts.js';
 import { MODES, RadioView } from './radio.js';
 import { SerialLink } from './serial.js';
+import * as settings from './settings.js';
 
 const $ = id => document.getElementById(id);
 const root = $('app-gcs');
@@ -274,6 +275,7 @@ function linkChanged(state, { speed: baud, error }) {
   if (baud) speed = baud;
   if (state === 'open' && !openedAt) openedAt = now();
   if (state === 'closed') { link = null; openedAt = 0; }
+  if (state === 'closed' || state === 'lost') settings.unplugged();
   if (state === 'live') log('info', `Receiving at ${baud} baud`);
   if (state === 'lost') log('warn', 'The adapter was unplugged');
   if (error) log('err', `The port could not be opened again: ${error.message}`);
@@ -292,6 +294,7 @@ function parse(line) {
     NFW_FIELDS.forEach((name, i) => { if (name && i < parts.length) values[name] = parts[i]; });
     return frame(values);
   }
+  if (line.startsWith('$CFG|')) return settings.receive(line);
   if (line.startsWith('$STG|')) {                 // cable mode 3, until the first $NFW line
     const code = line.slice(5, 7);
     if (/^\d\d$/.test(code)) { tel.stage = code; soon(); }
@@ -365,6 +368,7 @@ const FAULTS = [
   { on: () => yes('temperatureCheckError'), title: 'The two temperature sensors do not agree', hint: 'At start-up they have to be within 3 °C of each other. If the boom is still warm from a heating, let it cool down and restart the sonde.' },
   { on: () => yes('humidityCheckError'), title: 'The humidity sensor did not pass its check', hint: 'It has to get hotter than 115 °C and then read less than 3 %RH. Run the check again, out of the wind. If it fails again, try another boom.' },
   { on: () => yes('calibrationError') && !yes('temperatureCheckError') && !yes('humidityCheckError'), title: 'The calibration failed', hint: 'The log says at which step. Run it again or restart the sonde.' },
+  { on: settings.damaged, title: 'The settings saved in the sonde are damaged', hint: 'It works with those it was compiled with. Open “Settings” to see them and to save yours again.' },
   { on: () => yes('rpm411Error'), title: 'The pressure module does not answer', hint: 'Switch the sonde off and check how the RPM411 is plugged in.', guide: 'rpm411' },
   { on: () => value('gpsCfgNak') > 0, dark: true, title: 'The GPS receiver refused a setting', hint: 'Restart the sonde. If it happens again, go back to the default GPS settings in the builder.' },
   { on: () => value('batV') > .5 && value('batV') < POOR_BATTERY && !HOT.has(tel.stage), dark: true, title: 'The batteries are low', hint: 'Use fresh lithium cells for the flight.' },
@@ -858,6 +862,8 @@ function soon() { due ||= requestAnimationFrame(refresh); }
 
 function refresh() {
   due = 0;
+  const offered = !flight && settings.offered();
+  if ($('gc-settings-tab').hidden === offered) { $('gc-settings-tab').hidden = !offered; if (!offered && tab === 'settings') return openTab('check'); }
   root.classList.toggle('is-factory', factory()); root.classList.toggle('is-nfw', tel.measurementMode === '1'); root.classList.toggle('is-4x2', tel.isRSM4x2 === '1');
   root.classList.toggle('has-ozone', ozone()); root.classList.toggle('stale', quiet() || (!live() && frames > 0));
   for (const [el, read] of cells) write(el, read());
@@ -877,6 +883,7 @@ function age() {                     // once a second: values that stopped comin
   const s = lastAt && !flight ? Math.round(now() - lastAt) : null;
   write('gc-age', flight ? 'Simulated' : s === null ? DASH : s < 3 ? 'Now' : s < 120 ? `${s} s ago` : `${Math.floor(s / 60)} min ago`);
   if (!flight && (openedAt || frames)) soon();
+  if (!flight) settings.tick();
 }
 
 function openTab(name, focus) {
@@ -885,6 +892,7 @@ function openTab(name, focus) {
   for (const p of root.querySelectorAll('[role="tabpanel"]')) p.hidden = p.id !== 'gc-' + name + '-panel';
   if (name === 'gps') openMap().catch(() => write('gc-map-note', 'The map could not be loaded.'));
   if (name === 'log') toEnd();
+  if (name === 'settings') settings.enter(); else settings.leave();
   if (scrollY > 120) scrollTo(0, 0);
   refresh();
 }
@@ -911,7 +919,7 @@ root.addEventListener('click', e => {
   }
 });
 $('gc-tabs').addEventListener('keydown', e => {
-  const names = [...root.querySelectorAll('[role="tab"]')].map(b => b.dataset.tab), i = names.indexOf(tab), to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: names.length - 1 }[e.key];
+  const names = [...root.querySelectorAll('[role="tab"]:not([hidden])')].map(b => b.dataset.tab), i = names.indexOf(tab), to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: names.length - 1 }[e.key];
   if (to === undefined) return;
   e.preventDefault(); openTab(names[(to + names.length) % names.length], true);
 });
@@ -921,8 +929,15 @@ $('gc-find').addEventListener('input', e => { const q = e.target.value.trim().to
 new MutationObserver(soon).observe(document.documentElement, { attributeFilter: ['data-theme'] });
 setInterval(age, 1000);
 
+settings.attach({
+  tel, write: text => link ? link.write(text) : Promise.reject(new Error('no port')), reopen: baud => link?.reopen(baud), changed: soon,
+  connected: () => !flight && (port === 'open' || port === 'live'), flying: () => yes('beganFlying') && !yes('hasLanded'), silent: () => !frames && !!openedAt && now() - openedAt > 6,
+});
+document.addEventListener('page', ({ detail }) => { if (detail !== 'gcs') settings.leave(); });
+
 // Called whenever the page opens. The model comes last: the page works without it.
 export function open() {
+  if (tab === 'settings') settings.enter();
   refresh();
   if (viewAsked) return;
   viewAsked = true;

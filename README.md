@@ -70,6 +70,7 @@ This project is an approach for reusing [all revisions](./hw/README.md#older-vs-
 * **Power saving** features, including GPS power management (together with powersaving modes and OFF mode for stationary use cases), flight modes, after-landing powersave and advanced heating algorithms.
 * **User-friendly** firmware and IDE allow users to easily customize the device operation
 * **Weather station mode** for a sonde that stays in one place - APRS weather reports at a set interval, averaged readings, pressure reduced to sea level, automatic cleaning of the humidity sensor ([how to set it up](./fw/OPERATION_MANUAL.md#weather-station))
+* **Settings kept in the sonde** (RSM4x4 / RSM4x5) - callsigns, frequencies, the factory calibration and everything else changed over the cable from Ground Control, without compiling and flashing again ([how it works](./fw/OPERATION_MANUAL.md#settings-kept-in-the-sonde-rsm4x4--rsm4x5))
 * **Simple list of values** on the serial port (`Tair=20.1C; RH=45.3%; ...`), once or twice a second, for data loggers and your own projects
 * Fox hunting mode, with CW and FM audio beacons
 * Flight controlling algorithms, including the ability to rapidly send packets when below a set altitude, to capture the lowest frames on descent
@@ -142,6 +143,7 @@ If you don't know how to connect the sonde to your computer via serial adapter, 
 * **Ground check** - what the sonde is doing now and what to do next, from switching it on to *ready for flight*, with a list of everything that is checked and the cause when something is wrong.
 * **Sensors, power, GPS and radio** - charts with the exact values under the cursor, raw readings and corrections, heaters, a map with the track, satellites of each system, and the transmissions on a waterfall. All readings can be saved as a CSV file.
 * **Log and all values** - everything the sonde writes, with a filter for warnings and errors, and every value of the serial frames with a search.
+* **Settings** (RSM4x4 / RSM4x5) - the settings of the connected sonde in the form of the Firmware Builder. Changes are [saved in its memory](./fw/OPERATION_MANUAL.md#settings-kept-in-the-sonde-rsm4x4--rsm4x5) and work without compiling and flashing again.
 * **Commands** - check, clean or calibrate the sensors, restart the sonde or switch it off.
 * **Simulated flight** - *Play a simulated flight* shows it all without a sonde.
 
@@ -183,6 +185,7 @@ The page is plain HTML, CSS and JavaScript without a build step, in `rs41-nfw_so
 | `flasher.js` | flashing over WebUSB |
 | `ui/builder.js`, `ui/builder.css` | list of sections, search, picture of the time slots, map of the flash memory |
 | `ui/ground.js`, `ui/serial.js`, `ui/charts.js`, `ui/sonde-view.js` | Ground Control |
+| `ui/settings.js` | settings kept in the sonde. The form is the one of the Firmware Builder, `lendForm()` in `app.js` lends it |
 | `ui/home.js`, `ui/guides.js`, `ui/site.css` | home page and guides |
 | `ui/sky.js`, `ui/stage.js`, `ui/models.js`, `ui/ozone.js`, `ui/radio.js` | sky, 3D stage, 3D models, time slots with the waterfall |
 
@@ -259,6 +262,7 @@ See: [hw/README.md](./hw/README.md)
     * **Data recorder on RSM4x2.** Its two switches in the Sounding Software did nothing, the recorder was always on.
   * **New**
     * **Weather station mode** (`weatherStationMode`) for a sonde that stays in one place: an APRS weather report every 10 minutes with averages of the last minute and the pressure reduced to sea level, a GNSS receiver that is switched off once the position is known, automatic cleaning of the humidity sensor, and a watchdog. Without GPS reception it sends its values as a status report until there is a position. In 26 simulated hours: 157 reports, errors 0.17 C, 0.3 %RH and 0.1 hPa. The [Operation Manual](./fw/OPERATION_MANUAL.md#weather-station) shows how to set it up.
+    * **Settings kept in the sonde** (RSM4x4 / RSM4x5). Ground Control has a tab with the settings of the connected sonde, in the form of the Firmware Builder. Changes are saved in the memory of the sonde and work after its restart, without compiling and flashing again. All 168 values are there, the coefficients of the factory calibration too, so one `.bin` fits every RSM4x4. They take 2 KB of the flash memory, with a checksum: a damaged page is recognised and not used, the sonde then works with the settings it was compiled with and reports it. See the [Operation Manual](./fw/OPERATION_MANUAL.md#settings-kept-in-the-sonde-rsm4x4--rsm4x5).
     * **Simple list of values.** Cable mode 4 for data loggers and your own projects: one line of `name=value` pairs once or twice a second instead of the `$NFW` frames, with raw sensor values for a calibration of your own.
     * **NFW calibration, rewritten,** for a boom whose factory data was never received. v77 added a fixed number of degrees to a general platinum curve, which is right only near the temperature of the start. A comparison of 434 sondes showed that all RS41 share the same curves and differ mainly in three numbers: the scales of the two temperature sensors and the capacitance of the dry humidity sensor. The firmware now measures these three at the start and uses the curves of the factory mode. Error on the way up, median of the 40 real flights: temperature 3.2 -> 0.16 C, humidity 26 -> 1.5 %RH. It also works on RSM4x2 / RSM4x1 again.
     * **Profiles in the Firmware Builder.** Best data, long endurance or weather station: one click sets everything that depends on the use, and *Undo* takes it back.

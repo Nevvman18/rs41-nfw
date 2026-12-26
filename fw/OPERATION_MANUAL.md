@@ -6,11 +6,12 @@ This manual describes how an RS41-NFW sonde behaves and how each feature works.
 > It is very hard to maintain such a large document all by myself. I do not guarantee that today while You are reading it all guides mentioned here are up-to-date. Instead - **for most recent information, refer to the [Firmware Builder at nfw.flada.ovh](https://nfw.flada.ovh)** - a web-based firmware builder with browser-flashing of the RS41 sondes. All options have long descriptions and you can be assured that the descriptions and manuals there are up-to-date. Thanks!
 
 > [!NOTE]
-> **Where the settings live:** all user options are in a single file, [`CONFIG.h`](../rs41-nfw_sonde-firmware/CONFIG.h), grouped into clearly numbered sections with a short comment on every line. You do **not** edit the main `.ino`. The easiest way to set everything is the **[NFW Sounding Software](../README.md#rs41-nfw-sounding-software)** ([nfw.flada.ovh](https://nfw.flada.ovh)), which shows the same options as a guided form and compiles the firmware for you. The per-line comments in `CONFIG.h` are always the authoritative reference; this manual explains the *why* and the *how it behaves*.
+> **Where the settings live:** all user options are in a single file, [`CONFIG.h`](../rs41-nfw_sonde-firmware/CONFIG.h), grouped into clearly numbered sections with a short comment on every line. You do **not** edit the main `.ino`. The easiest way to set everything is the **[NFW Sounding Software](../README.md#rs41-nfw-sounding-software)** ([nfw.flada.ovh](https://nfw.flada.ovh)), which shows the same options as a guided form and compiles the firmware for you. The per-line comments in `CONFIG.h` are always the authoritative reference; this manual explains the *why* and the *how it behaves*. On RSM4x4 / RSM4x5 the settings can also be [changed in the sonde](#settings-kept-in-the-sonde-rsm4x4--rsm4x5), over the cable.
 
 * [Firmware configuration overview](#firmware-configuration-overview)
   * [Board revision](#board-revision)
   * [First-time settings to change](#first-time-settings-to-change)
+  * [Settings kept in the sonde](#settings-kept-in-the-sonde-rsm4x4--rsm4x5)
 * [Device operation](#device-operation)
   * [Starting the sonde](#starting-the-sonde)
   * [Operation stages](#operation-stages)
@@ -72,6 +73,21 @@ For a first flight, review at least:
 All of these are explained below.
 
 The Firmware Builder has three **profiles** to start from: a flight with the best data, a flight with a long endurance and a [weather station](#weather-station). A profile sets what depends on the use - transmission intervals, GNSS, sensors, heating, data recorder and the cable port - and leaves callsigns, frequencies, power and calibration alone.
+
+### Settings kept in the sonde (RSM4x4 / RSM4x5)
+
+On the newer boards the settings can be changed without compiling and flashing again. Connect the sonde [over the cable](./FLASHING.md#connecting-the-serial-interface-to-the-sonde) and open the **Settings** tab of Ground Control. It appears by itself when the sonde can do it, and shows the settings of this sonde in the same form as the Firmware Builder. *Save in the sonde* lists the changes, writes them into the memory of the processor and restarts the sonde, which then works with them. They stay there without power as well.
+
+* **What can be changed.** Every setting of the Firmware Builder: callsigns, frequencies, intervals, power, sensors, pressure, heating, GNSS, the profiles. The factory calibration too: enter the serial number of the sonde, download its data and save. So one `.bin` fits every RSM4x4, and what makes the sondes different is entered over the cable.
+* **NFW calibration.** After the sonde has calibrated itself, the tab offers to keep the measured scales. The next start is then shorter and does not depend on the surroundings.
+* **The build stays.** The settings the firmware was compiled with are not overwritten. *Settings of the build* erases the changes and brings them back, and so does flashing: new firmware always starts with the settings it was built with.
+* **The cable port cannot be closed.** `xdataPortMode = 0` is not available here, because there would be no way back. The ozone port (mode 3, 9600 bps) and the list of values (mode 4) are: Ground Control finds the sonde there as well.
+* **During a transmission the sonde does not listen,** and Ground Control waits. When the transmissions are very long, switch the sonde off and on: it listens at the start.
+* **On the ground only.** In flight the sonde refuses changes.
+
+**Damaged memory.** The settings take one page (2 KB) of the flash memory, with a checksum over all of them. The checksum is written last, and before the restart the sonde reads everything back and compares it. If something is different, Ground Control has it written again, three times at most. If the page still does not hold the values, it is erased and Ground Control says that nothing was saved. When the page does not agree with its checksum at the start, or the processor reports a memory error while reading it, none of it is used. The sonde works with the settings it was compiled with, lights the red LED, and Ground Control tells you that the saved settings are damaged. Saving them again repairs the page. The processor allows 10,000 erasures of a page.
+
+On RSM4x2 / RSM4x1 there is no room for this in the memory, so the settings are always the compiled ones.
 
 
 ## Device operation
@@ -397,7 +413,7 @@ The limits are loose on purpose: in doubt the GPS is right. The fastest of 40 re
 ## XDATA port and OIF411 ozone
 
 The XDATA expansion port on the bottom of the sonde is configured by `xdataPortMode` (Section 12):
-* **0** - disabled.
+* **0** - disabled. Ground Control cannot connect then.
 * **1** - **combined log + telemetry (recommended).** Emits human-readable `[info]` / `[warn]` / `[err]` lines and periodic compact `$NFW` telemetry frames at 115200 bps. This is the mode for **Ground Control**.
 * **3** - **OIF411 ozone sonde** (9600 bps). The `$NFW` telemetry frames are sent in this mode too, at the same speed.
 * **4** - [simple list of values](#simple-list-of-values) (115200 bps) for data loggers and your own projects.

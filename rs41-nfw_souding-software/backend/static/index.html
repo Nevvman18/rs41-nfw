@@ -150,7 +150,7 @@ function toggleTheme(){
         <div><h3>Radio</h3><dl><div><dt>Modes</dt><dd>Horus Binary V3 and V2, APRS, RTTY, Morse, Pip</dd></div><div><dt>Power</dt><dd>0.8 to 100 mW, set for each mode</dd></div><div><dt>Transmitter</dt><dd>Si4032, 70 cm band</dd></div><div><dt>Timing</dt><dd>Slots synchronised to GNSS time, within 0.2 s</dd></div></dl></div>
         <div><h3>GNSS</h3><dl><div><dt>RSM4x4, RSM4x5</dt><dd>u-blox M10: GPS, Galileo, BeiDou, GLONASS, SBAS</dd></div><div><dt>RSM4x2, RSM4x1</dt><dd>u-blox 6: GPS</dd></div><div><dt>Protection</dt><dd>Detects jamming and false positions</dd></div></dl></div>
         <div><h3>Hardware</h3><dl><div><dt>Processor</dt><dd>STM32L412 (RSM4x4, RSM4x5) or STM32F100 (RSM4x2, RSM4x1)</dd></div><div><dt>Supply</dt><dd>2 × AA lithium cells, 3 V</dd></div><div><dt>Size and mass</dt><dd>157 × 59 × 50 mm, 94 g with batteries</dd></div><div><dt>Ports</dt><dd>XDATA: serial cable, ST-Link, OIF411 ozone interface; RPM411 connector</dd></div></dl></div>
-        <div><h3>Software</h3><dl><div><dt>Firmware</dt><dd>Built for your sonde, 61 % of the flash on RSM4x4 and 90 % on RSM4x2 with the default settings</dd></div><div><dt>Telemetry on the cable</dt><dd>168 values per line, 115200 baud</dd></div><div><dt>Flash and Ground Control</dt><dd>Chrome, Edge or Opera on a computer</dd></div><div><dt>Licence</dt><dd>GPL-3.0, some modules source-available</dd></div></dl></div>
+        <div><h3>Software</h3><dl><div><dt>Firmware</dt><dd>Built for your sonde, 84 % of the flash on RSM4x4 and 90 % on RSM4x2 with the default settings</dd></div><div><dt>Telemetry on the cable</dt><dd>168 values per line, 115200 baud</dd></div><div><dt>Flash and Ground Control</dt><dd>Chrome, Edge or Opera on a computer</dd></div><div><dt>Licence</dt><dd>GPL-3.0, some modules source-available</dd></div></dl></div>
       </div>
     </div>
   </section>
@@ -199,6 +199,7 @@ function toggleTheme(){
       <button type="button" role="tab" id="gc-radio-tab" data-tab="radio" aria-controls="gc-radio-panel" aria-selected="false" tabindex="-1">Radio</button>
       <button type="button" role="tab" id="gc-log-tab" data-tab="log" aria-controls="gc-log-panel" aria-selected="false" tabindex="-1">Log <span id="gc-problems" hidden></span></button>
       <button type="button" role="tab" id="gc-all-tab" data-tab="all" aria-controls="gc-all-panel" aria-selected="false" tabindex="-1">All values</button>
+      <button type="button" role="tab" id="gc-settings-tab" data-tab="settings" aria-controls="gc-settings-panel" aria-selected="false" tabindex="-1" hidden>Settings</button>
     </div>
   </div>
 
@@ -338,6 +339,24 @@ function toggleTheme(){
       <div class="gc-tools"><label class="fw-find"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="gc-find" placeholder="Search a name" aria-label="Search a value"></label></div>
       <div class="gc-all" id="gc-all"></div>
     </div>
+
+    <!-- Settings kept in the sonde, RSM4x4. The form of the Firmware Builder comes in here, see ui/settings.js -->
+    <div id="gc-settings-panel" role="tabpanel" aria-labelledby="gc-settings-tab" hidden>
+      <header class="set-head">
+        <div><h1>Settings of the sonde <span class="badge" id="set-badge"></span></h1><p id="set-about"></p></div>
+        <button type="button" class="btn btn-slate" id="set-build"><svg class="ico" aria-hidden="true"><use href="#i-refresh-cw"/></svg>Settings of the build</button>
+      </header>
+      <div class="card set-wait" id="set-wait"><p id="set-wait-text" aria-live="polite"></p><button type="button" class="btn btn-slate" id="set-again" hidden><svg class="ico" aria-hidden="true"><use href="#i-refresh-cw"/></svg>Try again</button></div>
+      <div id="set-form"></div>
+      <div class="fw-dock" id="set-dock" hidden>
+        <i id="set-bar"></i>
+        <div class="fw-dock-in">
+          <p id="set-say" aria-live="polite"></p>
+          <button type="button" class="btn btn-slate" id="set-discard"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg>Discard</button>
+          <button type="button" class="btn btn-green" id="set-save"><svg class="ico" aria-hidden="true"><use href="#i-save"/></svg>Save in the sonde</button>
+        </div>
+      </div>
+    </div>
   </main>
 
   <div class="gc-player" id="gc-player" hidden>
@@ -420,7 +439,7 @@ function toggleTheme(){
   <nav id="fw-nav" aria-label="Sections of the builder"></nav>
 </aside>
 <main class="fw-main">
-<header class="fw-head">
+<header class="fw-head build-only">
   <div>
     <h1>Firmware Builder</h1>
     <p>Set up the firmware for your RS41, compile it on this server and flash it from the browser.</p>
@@ -458,7 +477,7 @@ function toggleTheme(){
 </div>
 
 <!-- FIRMWARE SOURCE -->
-<div class="card" id="sec-source" data-group="Start">
+<div class="card build-only" id="sec-source" data-group="Start">
   <div class="card-header">
     <svg class="ico" aria-hidden="true"><use href="#i-cloud-download"/></svg>
     <h3>Firmware source</h3>
@@ -485,7 +504,7 @@ function toggleTheme(){
 </div>
 
 <!-- SECTION 1 - BOARD REVISION -->
-<div class="card" id="sec-board" data-group="Start">
+<div class="card build-only" id="sec-board" data-group="Start">
   <div class="card-header">
     <svg class="ico" aria-hidden="true"><use href="#i-circuit-board"/></svg>
     <h3><span class="no">1</span>Board</h3>
@@ -745,7 +764,7 @@ function toggleTheme(){
       </select>
       <input type="text" class="input-base font-mono mt-2 hidden" id="cfg-aprsSymbolOverlay" value="O" maxlength="1" data-on-change="cfgChanged()" placeholder="symbol code">
       <p class="field-desc">Balloon = O, weather station = _. “Custom” accepts any APRS symbol code.</p></div>
-    <div class="flight-only"><label class="field-label">Symbol table</label><input type="text" class="input-base font-mono" id="cfg-aprsSymTable" value="/" maxlength="1" data-on-input="uppercaseInput(this)" data-on-change="cfgChanged()"><p class="field-desc">/ is the standard table with the balloon, the weather station and most other icons. A digit or a letter picks the other table and is drawn on the icon.</p></div>
+    <div class="flight-only"><label class="field-label">Symbol table</label><input type="text" class="input-base font-mono" id="cfg-aprsSymTable" value="/" maxlength="1" data-on-input="aprsTableInput(this)" data-on-change="cfgChanged()"><p class="field-desc">/ is the standard table with the balloon, the weather station and most other icons. A digit or a letter picks the other table and is drawn on the icon.</p></div>
     <div><label class="field-label">Digipeater path</label><input type="text" class="input-base font-mono" id="cfg-aprsDigi" value="WIDE2" maxlength="6" data-on-input="aprsCallInput(this)" data-on-change="cfgChanged()"><p class="field-desc">WIDE2 with SSID 1 is usual for flights. Empty = no relaying.</p></div>
     <div><label class="field-label">Digipeater SSID</label><input type="number" class="input-base" id="cfg-aprsDigiSsid" value="1" min="0" max="15" data-on-change="cfgChanged()"><p class="field-desc">Number of hops, the n in WIDE2-n.</p></div>
     <div class="md:col-span-2 flight-only"><label class="field-label">Operation mode</label>
@@ -970,7 +989,7 @@ function toggleTheme(){
     <div id="list-interval-row" class="mt-4 md:w-1/3"><label class="field-label">Time between two lines</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-xdataListInterval" value="1000" min="100" max="65535" data-on-change="limitedChanged(this)"><span class="unit-label">ms</span></div>
       <p class="field-desc">A measurement takes 0.4 s, with an RPM411 0.6 s. In flight, where the radio comes first, a line comes about every 3 s.</p></div>
     <div class="mt-3 space-y-2 text-xs">
-      <div class="flex gap-2 items-baseline"><span class="font-mono w-16 shrink-0 font-bold">Mode 0</span><span>Nothing is sent or received.</span></div>
+      <div class="flex gap-2 items-baseline"><span class="font-mono w-16 shrink-0 font-bold">Mode 0</span><span>Nothing is sent or received. <span class="sonde-only">It can only be compiled in: without the port there would be no way back to these settings.</span></span></div>
       <div class="flex gap-2 items-baseline"><span class="font-mono w-16 shrink-0 font-bold">Mode 1</span><span><strong>115200 baud.</strong> Diagnostic messages in plain text and telemetry frames for Ground Control, which can also send commands to the sonde. Choose this for checks before the flight.</span></div>
       <div class="flex gap-2 items-baseline"><span class="font-mono w-16 shrink-0 font-bold">Mode 3</span><span><strong>9600 baud.</strong> Reads the ozone interface and sends the telemetry for Ground Control at the same time. The receiving line of the sonde (XDATA_RX) belongs to the instrument: to watch the measurements while the OIF411 is plugged in, connect only GND and the RX pin of your adapter. Commands work only without the instrument.</span></div>
       <div class="flex gap-2 items-baseline"><span class="font-mono w-16 shrink-0 font-bold">Mode 4</span><span class="min-w-0"><strong>115200 baud.</strong> One line of plain text per measurement for a data logger or your own project: name, value and unit, separated by semicolons. What is not available is left out.<code class="block mt-1 overflow-x-auto whitespace-nowrap">Tair=20.10C; Trh=25.20C; RH=45.3%; Tdew=7.8C; Prpm=1003.25hPa; Psea=1019.80hPa; ... Ubat=3.02V; ... state=ok</code></span></div>
@@ -1331,7 +1350,11 @@ function toggleTheme(){
     <div class="flex items-start gap-3 md:col-span-2">
       <label class="toggle mt-1"><input type="checkbox" id="cfg-autoTemperatureCalibration" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
       <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-autoTemperatureCalibration')">Auto temperature calibration</span>
-      <p class="field-desc">Determines the scale at every start. Ground Control shows it; enter it below to skip this step in the next build.</p></div>
+      <p class="field-desc">Determines the scale at every start. Ground Control shows it; enter it below to skip this step from then on.</p></div>
+    </div>
+    <div id="set-measured" class="sonde-only md:col-span-2 note" hidden>
+      <div>Found at this start: scales <strong id="set-found"></strong>. Entered as fixed values, they save the sonde the calibration at every start. They belong to this boom only.</div>
+      <button type="button" class="btn btn-slate mt-3" id="set-keep"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>Use them as fixed values</button>
     </div>
     <div id="cal-auto-box" class="md:col-span-2 mode-box">
       <div class="mode-head">Calibration method &amp; its reference temperature</div>
@@ -1581,9 +1604,27 @@ function toggleTheme(){
   </div>
 </div>
 
+<!-- SETTINGS FILE: written and read in the browser -->
+<div class="card" id="sec-file" data-group="System">
+  <div class="card-header">
+    <svg class="ico" aria-hidden="true"><use href="#i-file-down"/></svg>
+    <h3>Settings file</h3>
+    <span class="tag">Local only</span>
+  </div>
+  <div class="p-5">
+    <p class="text-sm mb-3">All settings as a text file, to use them again later. It is written and read by the browser and not uploaded.</p>
+    <div class="flex flex-wrap gap-2">
+      <button class="btn btn-slate" data-on-click="downloadSettings()"><svg class="ico" aria-hidden="true"><use href="#i-save"/></svg> Save settings</button>
+      <button class="btn btn-slate" data-on-click="pickSettingsFile()"><svg class="ico" aria-hidden="true"><use href="#i-folder-open"/></svg> Load settings</button>
+      <input type="file" id="settings-file-input" accept=".txt,.cfg,.ini,text/plain" class="hidden" data-on-change="loadSettingsFile(this)">
+    </div>
+    <p id="settings-load-status" class="text-xs mt-3 hidden"></p>
+  </div>
+</div>
+
 <!-- COMPILE & DOWNLOAD -->
-<h2 class="fw-group">Build</h2>
-<div class="card" id="sec-compile" data-group="Build">
+<h2 class="fw-group build-only">Build</h2>
+<div class="card build-only" id="sec-compile" data-group="Build">
   <div class="card-header">
     <svg class="ico" aria-hidden="true"><use href="#i-hammer"/></svg>
     <h3>Compile and flash</h3>
@@ -1591,18 +1632,6 @@ function toggleTheme(){
   </div>
   <div class="p-5 space-y-4">
     <p class="text-xs">Takes a few seconds, or about a minute for the first build after an update. If other people are compiling, you wait in a queue.</p>
-
-    <!-- Settings file: save the current configuration or reload a previous one, entirely in the browser -->
-    <div class="note">
-      <div class="text-xs font-semibold mb-1">Settings file <span class="tag">local only</span></div>
-      <p class="text-[11px] leading-relaxed mb-2">Your configuration as a text file. It is written and read by the browser and not uploaded.</p>
-      <div class="flex flex-wrap gap-2">
-        <button class="btn btn-slate" data-on-click="downloadSettings()"><svg class="ico" aria-hidden="true"><use href="#i-save"/></svg> Save settings</button>
-        <button class="btn btn-slate" data-on-click="pickSettingsFile()"><svg class="ico" aria-hidden="true"><use href="#i-folder-open"/></svg> Load settings</button>
-        <input type="file" id="settings-file-input" accept=".txt,.cfg,.ini,text/plain" class="hidden" data-on-change="loadSettingsFile(this)">
-      </div>
-      <p id="settings-load-status" class="text-[11px] mt-2 hidden"></p>
-    </div>
 
     <!-- Mirror of the verification notice, so it is also visible down here where
          people actually press Compile. Toggled by setVerified(). -->
@@ -1744,7 +1773,7 @@ sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger</pre>
 
 </div><!-- /fw-cards -->
 
-<footer class="fw-foot">
+<footer class="fw-foot build-only">
   <p><strong>Privacy.</strong> The configuration is processed on this server and on your device and is not shared with third parties. Visitors and IP addresses are not tracked. The build log and the configuration of a build are kept on the server of the author, to run the service and to find errors.</p>
   <p><strong>Disclaimer.</strong> The author (Franek SP5FRA, Nevvman18) accepts no liability for flights and transmissions made with this firmware or software. You alone are responsible for following the rules for unmanned balloons and for radio transmissions in your country.</p>
   <p>GPL-3.0</p>
@@ -1788,7 +1817,7 @@ sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger</pre>
   </div>
 </div>
 
-<div class="fw-dock" id="fw-dock">
+<div class="fw-dock build-only" id="fw-dock">
   <div class="fw-dock-in">
     <div class="seg" role="group" aria-label="Board">
       <button type="button" id="dock-4x4" data-on-click="selectPlatform('RSM4x4')">RSM4x4</button>
