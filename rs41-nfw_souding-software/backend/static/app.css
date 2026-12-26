@@ -196,3 +196,19 @@ html[data-theme="dark"] #gc-map .leaflet-tile-pane { filter:invert(1) hue-rotate
 @media (max-width:600px) {
   #set-dock .fw-dock-in { flex-wrap:wrap; gap:6px 9px; padding-block:9px; } #set-say { flex:1 1 100%; -webkit-line-clamp:2; } #set-dock .btn { flex:1; }
 }
+
+/* ── A sonde read by a phone ────────────────────────────────────────────────────────────────── */
+#app-sonde { display:flex; flex-direction:column; gap:14px; max-width:46rem; margin:0 auto; padding:26px var(--in,18px) 48px; }
+#app-sonde h1 { display:flex; align-items:center; gap:12px; font-size:1.9rem; font-weight:700; letter-spacing:-.03em; line-height:1.15; color:var(--text-strong); }
+#app-sonde h1 i { flex:none; display:grid; place-items:center; width:32px; height:32px; border-radius:50%; background:var(--good-weak); color:var(--good); } #app-sonde h1 .ico { width:19px; height:19px; stroke-width:3; }
+#app-sonde h1 i.bad { background:var(--bad-weak); color:var(--bad); } #app-sonde h1 i.wait { background:var(--accent-weak); color:var(--accent); }
+.so-head p { margin:.6rem 0 0; font-size:1.02rem; line-height:1.5; } #app-sonde .so-name { margin:0 0 .35rem; font-size:.88rem; color:var(--text-muted); }
+#app-sonde .gc-tiles { grid-template-columns:repeat(3,1fr); } #app-sonde .gc-tile { padding:12px 15px; }
+#app-sonde .card { padding:16px 18px; min-width:0; } #app-sonde .card > header { margin-bottom:9px; } #app-sonde .card h2 { font-size:1.06rem; font-weight:660; letter-spacing:-.014em; color:var(--text-strong); }
+.so-finder p { margin:0; font-size:.95rem; line-height:1.5; } .so-finder h3 { margin-top:13px; font-size:.84rem; color:var(--text-muted); }
+#app-sonde .so-message { font-size:1.12rem; font-weight:600; color:var(--text-strong); overflow-wrap:anywhere; }
+.so-mode { padding:8px 0; border-top:1px solid var(--border); font-size:.92rem; line-height:1.45; } .so-mode:nth-child(2) { border-top:0; } .so-mode b { display:block; font-weight:600; color:var(--text-strong); } .so-mode span { color:var(--text-muted); font-variant-numeric:tabular-nums; }
+#so-map { height:230px; margin:0 0 6px; border-radius:12px; background:var(--surface-2); z-index:0; font:inherit; } html[data-theme="dark"] #so-map .leaflet-tile-pane { filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.6); }
+#app-sonde a { color:var(--accent); } .so-foot { margin:4px 2px 0; font-size:.84rem; line-height:1.5; color:var(--text-muted); }
+.so-buttons { display:flex; flex-wrap:wrap; gap:9px; margin-top:13px; } #app-sonde .so-buttons a.btn-slate { color:var(--btn-slate-fg); }
+@media (max-width:600px) { #app-sonde { padding-top:20px; } .so-buttons .btn { flex:1 1 100%; } #app-sonde .gc-tiles { grid-template-columns:repeat(2,1fr); } }

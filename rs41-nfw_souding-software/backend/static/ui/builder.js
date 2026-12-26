@@ -61,7 +61,7 @@ function drawSchedule() {
 /* ── List of sections ───────────────────────────────────────────────────────────────────────── */
 // The dot behind a section that can be switched off
 const SWITCH = { 'sec-pip': 'pipEnable', 'sec-horusv3': 'horusV3Enable', 'sec-horusv2': 'horusEnable', 'sec-aprs': 'aprsEnable', 'sec-rtty': 'rttyEnable', 'sec-morse': 'morseEnable', 'sec-fox': 'foxHuntMode',
-  'sec-station': 'weatherStationMode', 'sec-leds': 'ledStatusEnable', 'sec-boom': 'sensorBoomEnable', 'sec-humidity': 'humidityModuleEnable', 'sec-private': 'privateLandingModeEnable', 'sec-recorder': 'dataRecorderEnable' };
+  'sec-station': 'weatherStationMode', 'sec-leds': 'ledStatusEnable', 'sec-boom': 'sensorBoomEnable', 'sec-humidity': 'humidityModuleEnable', 'sec-private': 'privateLandingModeEnable', 'sec-nfc': 'nfcEnable', 'sec-recorder': 'dataRecorderEnable' };
 const cards = [...document.querySelectorAll('.fw-cards > .card')];
 const titleOf = card => { const h = card.querySelector('h3'); return [...h.childNodes].filter(n => !(n.classList?.contains('no'))).map(n => n.textContent).join('').trim(); };
 const iconOf = card => card.querySelector('.card-header > .ico').cloneNode(true);

@@ -115,6 +115,7 @@ static_assert(!horusV3Enable || horusV3CallsignOk(HORUS_V3_CALLSIGN), "HORUS_V3_
 #ifdef RSM4x4
 #include "settings.h"                    // Ground Control can change them, they are variables
 static bool settingsDamaged() { return settingsState == SETTINGS_DAMAGED; }
+#include "nfc.h"                         // a phone can read the sonde, see nfcHandler()
 #else
 using namespace compiled;                // constants: the memory of the older boards is too small for more
 static constexpr bool settingsDamaged() { return false; }
@@ -1547,16 +1548,27 @@ void hardwarePowerShutdown() {
 // crazy when plugged for example into a programmer). Three times in a row, because a press can switch
 // the sonde off and a single bad conversion must not.
 static bool buttonPressed() {
-  for (uint8_t i = 0; i < 3; i++) {
+#ifdef RSM4x4
+  const uint8_t times = nfcOn ? 40 : 3;     // the field of a phone looks the same. A phone soon makes gaps in it, a finger does not
+#else
+  constexpr uint8_t times = 3;
+#endif
+  for (uint8_t i = 0; i < times; i++) {
     if (i) delay(10);
     const int battery = analogRead(VBAT_PIN);
     if (battery <= 80 || analogRead(VBTN_PIN) + 50 <= battery) return false;
+#ifdef RSM4x4
+    if (nfcNear()) return false;
+#endif
   }
   return true;
 }
 
 void buttonHandlerSimplified() {  //no special effects compared to normal button handler
   if (weatherStationMode) IWDG->KR = 0xAAAA;   // all procedures that take long look at the button here: feed the watchdog, see weatherStationLoop()
+#ifdef RSM4x4
+  nfcHandler();
+#endif
   if (buttonPressed()) {
     if (buttonMode > 0) {
       hardwarePowerShutdown();
@@ -1686,6 +1698,9 @@ void deviceStatusHandler() {
   } else {
     bothLedOff();
   }
+#ifdef RSM4x4
+  nfcHandler();
+#endif
 }
 
 void serialStatusHandler() {
@@ -3413,6 +3428,9 @@ static bool humidityCapacitanceValid() {
 // [RS41-NFW-SA] Source-Available Module - NOT under GPL-3.0. See LICENSING.md and LICENSE.source-available.
 void sensorBoomHandler() {
   if (sensorBoomEnable) {
+#ifdef RSM4x4
+    nfcWait();
+#endif
 
     int lastReferenceHeaterStatus = referenceHeaterStatus;
     selectReferencesHeater(0);
@@ -3665,6 +3683,9 @@ void sendAprsPacket(char packet_type) {
    * FCS      : 2 bytes calculated from HEADER + PAYLOAD
    */
   writeRegister(0x72, 0x00);
+#ifdef RSM4x4
+  nfcListen(false);         // an answer to a phone would take time from the tones
+#endif
 
   aprsTone = 0;
   sendAprsFlag(100);
@@ -5334,6 +5355,9 @@ void humidityModuleHeaterPowerControl(unsigned int heaterPower) {  //0 - OFF, 1-
     xdataSerial.println("/500");
   }
 
+#ifdef RSM4x4
+  NfcPause pause;                 // one of the two outputs below uses the same timer
+#endif
   if (heaterPower == 0) {
     analogWrite(HEAT_HUM1, 0);
     analogWrite(HEAT_HUM2, 0);
@@ -6342,6 +6366,168 @@ void valueList() {
   xdataSerial.println();
 }
 
+#ifdef RSM4x4
+/* ---- What a phone reads over NFC, see nfc.h ----
+   A web address with these bytes after #sonde/. The page of the Sounding Software shows them, see
+   static/ui/sonde.js. Numbers with more than one byte begin with the lowest.
+     0  u8   1 = this layout             1  u8   version of the firmware
+     2  u16  states, see below           4  u8   operation stage, 0x59 for example
+     5  u16  minutes since the start     7  u16  battery, mV
+     9  i16  air temperature, 0.1 C (0x7FFF = none)
+    11  u8   relative humidity, 0.5 % (255 = none)
+    12  u16  pressure, 0.1 hPa (0 = none)
+    14  i32  latitude, longitude, 0.00001 degrees (both 0 = none)
+    22  i24  altitude, m                25  u8   satellites
+    26  u16  highest altitude of the flight, m
+    28  u32  settings that are switched on, see below
+    32  u8   sensorCalibrationMode | pressureMode << 2 | gpsOperationMode << 4 | buttonMode << 6
+    33  u8   xdataPortMode              34  u16  horusPayloadId
+    36  u8   PDOP, 0.1 (0 = none)       37  u8   satellites of GPS, Galileo, BeiDou, GLONASS
+    41  i8   electronics, C             42  i16  humidity sensor, C (0x7FFF = none)
+    44  u8   power of its heater, %     45  i8   RPM411, C (127 = none)
+    46  u16  minutes from the launch to the landing
+    48  u16  minutes since the landing (0xFFFF = none yet)
+    50  u16  highest speed, km/h        52  u8   fastest climb and fall, m/s
+    54  i8   coldest air, C
+    55  u16  ozone, 0.01 mPa (0xFFFF = no OIF411)
+    57  u16  current of its cell, nA    59  i8   its pump, C      60  u8  its battery, 0.1 V
+    61  u8   number of transmissions, then for each of them
+             u8 kind | power << 4, u8 number of frequencies, u24 each of the first four in 100 Hz,
+             u16 seconds between two packets, u16 packets sent (0xFFFF = not counted)
+        five texts, each with a zero after it: HORUS_V3_CALLSIGN, CALLSIGN, aprsCall with SSID,
+        boomSerialNumber, nfwBuildId */
+static uint16_t nfcFlightMinutes = 0;
+
+static void nfcRefresh() {
+  uint8_t data[230], *p = data;
+  auto put = [&](int32_t value, uint8_t bytes) __attribute__((noinline)) { while (bytes--) { *p++ = value; value >>= 8; } };
+  auto bits = [&](std::initializer_list<bool> list, uint8_t bytes) __attribute__((noinline)) {
+    uint32_t all = 0, bit = 1;
+    for (bool b : list) { if (b) all |= bit; bit <<= 1; }
+    put(all, bytes);
+  };
+  auto text = [&](const char* s) __attribute__((noinline)) { do *p++ = *s; while (*s++); };
+  auto mode = [&](bool on, uint8_t kind, uint8_t power, const float* table, int size, uint16_t seconds, uint16_t sent = 0xFFFF) __attribute__((noinline)) {
+    if (!on) return;
+    data[61]++;
+    put(kind | power << 4, 1);
+    const int frequencies = frequencyCount(table, size);
+    put(frequencies, 1);
+    for (int i = 0; i < min(frequencies, 4); i++) put(roundToInt(table[i] * 10000), 3);
+    put(seconds, 2);
+    put(sent, 2);
+  };
+
+  put(1, 1);
+  put(atoi(strchr(NFW_VERSION, 'v') + 1), 1);
+  bits({ sensorBoomFault, calibrationError, rpm411Error, vBatWarn, xdataPortMode == 3 && xdataOzoneDiagnostics != 0 && xdataOzoneDiagnostics != 0xFFFF,
+         settingsDamaged(), settingsState == SETTINGS_SAVED, gpsJamWarning, beganFlying, burstDetected, hasLanded,
+         weatherStationMode, foxHuntMode, !radioEnablePA, pressureMeasured(), privateLandingActive }, 2);
+  put(strtol(nfwCurrentStage, nullptr, 16), 1);
+  put(min(realMillis() / 60000UL, 65535UL), 2);
+  put(roundToInt(readBatteryVoltage() * 1000), 2);
+  put(airTemperatureValid() && !isnan(mainTemperatureValue) ? roundToInt(mainTemperatureValue * 10) : 0x7FFF, 2);
+  put(humidityValid() && !isnan(humidityValue) ? roundToInt(humidityValue * 2) : 255, 1);
+  put(pressureStarted ? roundToInt(pressureValue * 10) : 0, 2);
+  put(roundToInt(gpsLat * 100000), 4);
+  put(roundToInt(gpsLong * 100000), 4);
+  put(roundToInt(gpsAlt), 3);
+  put(gpsSats, 1);
+  put(maxAlt, 2);
+  bits({ sensorBoomEnable, humidityModuleEnable, factoryTemperatureCheck, factoryHumidityCheck, autoTemperatureCalibration, reconditioningEnabled,
+         zeroHumidityCalibration, solarRadiationCorrection, humidityLagCorrection, referenceHeating, humidityModuleHeating, heatersPowerOptimisation,
+         sensorBoomPowerSaving, dataRecorderEnable, privateLandingModeEnable, ultraPowerSaveAfterLanding, ledStatusEnable, improvedGpsPerformance,
+         gpsSpoofingDetection, autoResetEnable }, 4);
+  put(sensorCalibrationMode | pressureMode << 2 | gpsOperationMode << 4 | buttonMode << 6, 1);
+  put(xdataPortMode, 1);
+  put(horusPayloadId, 2);
+
+  put(constrain(roundToInt(gpsHdop * 10), 0, 255), 1);
+  put(gps.satGps, 1);
+  put(gps.satGal, 1);
+  put(gps.satBds, 1);
+  put(gps.satGlo, 1);
+  put(roundToInt(readAvgIntTemp()), 1);
+  put(humidityValid() ? roundToInt(extHeaterTemperatureValue) : 0x7FFF, 2);
+  put(extHeaterPwmStatus / 5, 1);
+  put(pressureMode == 1 && !rpm411Error ? constrain(roundToInt(rpm411InternalTemperature), -126, 126) : 127, 1);
+  put(nfcFlightMinutes, 2);
+  put(hasLanded ? min((realMillis() - landingTimeMillis) / 60000UL, 65534UL) : 0xFFFF, 2);
+  put(maxSpeed, 2);
+  put(constrain(maxAscentRate, 0, 255), 1);
+  put(constrain(-maxDescentRate, 0, 255), 1);
+  put(minMainTemperature, 1);
+  const bool ozone = xdataPortMode == 3 && ozoneFrameTotal != 0;
+  put(ozone ? constrain(roundToInt(xdataOzonePartialPressure * 100), 0, 65534) : 0xFFFF, 2);
+  put(constrain(roundToInt(xdataOzoneCurrent * 1000), 0, 65535), 2);
+  put(roundToInt(xdataOzonePumpTemperature), 1);
+  put(constrain(roundToInt(xdataOzoneBatteryVoltage * 10), 0, 255), 1);
+
+  put(0, 1);
+  if (foxHuntMode) {
+    mode(true, 6, foxHuntRadioPower, &foxHuntFrequency, 1, 0);
+  } else if (weatherStationMode) {
+    mode(aprsEnable, 3, aprsRadioPower, aprsFreqTable, 16, stationReportInterval, aprsPacketNum);
+  } else {
+    mode(pipEnable,     0, pipRadioPower,     &pipFrequencyMhz,   1,  pipTimeSyncSeconds);
+    mode(horusV3Enable, 1, horusV3RadioPower, horusV3FreqTable,   16, horusV3TimeSyncSeconds, horusV3PacketCount);
+    mode(horusEnable,   2, horusRadioPower,   horusFreqTable,     16, horusTimeSyncSeconds, horusPacketCount);
+    mode(aprsEnable,    3, aprsRadioPower,    aprsFreqTable,      16, aprsTimeSyncSeconds, aprsPacketNum);
+    mode(rttyEnable,    4, rttyRadioPower,    &rttyFrequencyMhz,  1,  rttyTimeSyncSeconds, rttyFrameCounter);
+    mode(morseEnable,   5, morseRadioPower,   &morseFrequencyMhz, 1,  morseTimeSyncSeconds);
+  }
+
+  text(HORUS_V3_CALLSIGN);
+  text(CALLSIGN);
+  text(aprsCall);
+  if (aprsSsid) { p += sprintf((char*)p - 1, "-%u", aprsSsid); }
+  text(boomSerialNumber);
+  text(nfwBuildId);
+  static_assert(62 + 6 * 6 + (3 * 4 + 3) * 3 + sizeof(HORUS_V3_CALLSIGN) + sizeof(CALLSIGN) + sizeof(aprsCall) + 3 + sizeof(boomSerialNumber) + 13 <= sizeof(data) && sizeof(nfwBuildId) <= 13, "too much for the tag");
+  nfcStore(data, p - data);
+}
+
+// Called by everything that repeats. Listens for a phone, except during the flight: there is none
+void nfcHandler() {
+  const bool listen = nfcEnable && !(beganFlying && !hasLanded && gpsSats >= 4 && fabsf(vVCalc) > 1);
+  static uint32_t last = 0, ground = 0;
+  if (beganFlying && !hasLanded) nfcFlightMinutes = min((realMillis() - ground) / 60000UL, 65535UL);
+  else                           ground = realMillis();
+  const bool due = !last || millis() - last >= 2000;
+  if (listen && due) {
+    last = millis() | 1;
+    nfcRefresh();
+  }
+  nfcListen(listen);
+  if (!due) return;
+
+  static uint32_t shown = 0;
+  if (xdataPortMode == 1 && nfcGaps != shown) {
+    shown = nfcGaps;
+    xdataSerial.print(F("[nfc]: phone near, gaps "));
+    xdataSerial.print(nfcGaps);
+    xdataSerial.print(F(" requests "));
+    xdataSerial.print(nfcFrames);
+    xdataSerial.print(F(" damaged "));
+    xdataSerial.print(nfcBadFrames);
+    xdataSerial.print(F(" answers "));
+    xdataSerial.println(nfcAnswers);
+  }
+}
+
+// A reading of the boom stops the interrupts for 30-60 ms at a time, and the phone would get no answer. So
+// it may finish first, within 3 s. Not while the humidity sensor is being baked: its heater needs the readings.
+void nfcWait() {
+  static uint32_t enough = 0;
+  if (extHeaterPwmStatus && (nfwCurrentStage[0] == '1' || nfwCurrentStage[0] == '2')) return;
+  if (enough && millis() - enough < 10000) return;
+  enough = 0;
+  for (const uint32_t begin = millis(); nfcReading(); delay(5)) {
+    if (millis() - begin > 3000) { enough = millis(); return; }
+  }
+}
+#endif
+
 void interfaceHandler() {
   xdataCmdDrain();
   if (xdataPortMode == 4) valueList();
@@ -7081,6 +7267,11 @@ void setup() {
       xdataSerial.println("[info]: ADC 12bit ok");
     }
   }
+
+#ifdef RSM4x4
+  nfcBegin();
+  nfcHandler();                // the phone that switched the sonde on is still there
+#endif
 
   analogWriteResolution(8);    // Set PWM resolution
   analogWriteFrequency(1000);  // Set PWM frequency

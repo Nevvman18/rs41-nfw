@@ -261,6 +261,7 @@ function changes() {
     if (!(row.name in cfg)) continue;
     let bytes, wrong;
     try { bytes = encode(row, cfg[row.name]); } catch (e) { wrong = e.message; }
+    if (row.name === 'HORUS_V3_CALLSIGN' && cfg.horusV3Enable && !cfg[row.name]) wrong = 'is empty';     // the sonde would refuse it
     if (wrong || !same(bytes, row.bytes)) list.push({ row, bytes, wrong });
   }
   return list;

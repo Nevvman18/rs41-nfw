@@ -50,7 +50,7 @@ This manual describes how an RS41-NFW sonde behaves and how each feature works.
 
 ## Firmware configuration overview
 
-`CONFIG.h` is organised into sections (board revision, TX timing, each radio mode, fox-hunt and weather station modes, status LEDs, XDATA / OIF411, power, GPS, sensor boom, temperature and humidity calibration, pressure, heating, fast-TX, flight computing, system, button, data recorder, and the filter/PID constants). Each value carries a comment; read it before changing anything.
+`CONFIG.h` is organised into sections (board revision, TX timing, each radio mode, fox-hunt and weather station modes, status LEDs, XDATA / OIF411, power, GPS, sensor boom, temperature and humidity calibration, pressure, heating, fast-TX, flight computing, system, button, NFC, data recorder, and the filter/PID constants). Each value carries a comment; read it before changing anything.
 
 ### Board revision
 
@@ -96,7 +96,7 @@ On RSM4x2 / RSM4x1 there is no room for this in the memory, so the settings are 
 
 Turn the sonde on by either:
 * Briefly pressing the onboard button, or
-* Holding an NFC-enabled phone (13.56 MHz) against the bottom of the sonde near the button.
+* Holding a phone with NFC (13.56 MHz) against the bottom of the sonde near the button. On RSM4x4 / RSM4x5 the same phone can then [read the sonde](#nfc-rsm4x4--rsm4x5).
 
 On power-up the firmware runs its start-up sequence (hardware init, sensor boom and GPS init, then any enabled calibration) before entering the main loop. Watch the [operation stage](#operation-stages) and the [LEDs](#status-leds) to follow progress.
 
@@ -137,6 +137,34 @@ LEDs can be disabled entirely (`ledStatusEnable = false`) and turn themselves of
   * long hold = power off
 
 The button only acts after start-up has fully completed. Hold time may vary roughly 1.5-3 s depending on CPU load.
+
+### NFC (RSM4x4 / RSM4x5)
+
+Hold a phone to the sonde and it shows how the sonde is doing. No app, no cable, nothing to set up. Switch NFC on, hold the phone against the lower end of the sonde, near the button, and tap the notification. The antenna of an iPhone is at its upper edge (XS and newer read tags without an app), that of most Android phones in the middle of the back.
+
+The page has:
+* what the sonde is doing now, *Ready to fly* for example, and what to check when something is wrong,
+* temperature, humidity, pressure, battery voltage, dew point and the temperatures inside,
+* the position on a map, with the satellites and the accuracy,
+* after a flight: when it landed, the time in the air, the highest point, the fastest climb and fall, the coldest air,
+* every transmission with its callsign, frequencies, power, interval and the packets sent so far,
+* the most important settings, and the readings of an [ozone instrument](#xdata-port-and-oif411-ozone),
+* the build of its firmware: when it was compiled, the `.bin` and the settings to download, and a button that opens them in the Firmware Builder,
+* a few words for whoever finds the sonde, in English, Polish, German or Czech, with your callsign and your message.
+
+Settings (Section 23b):
+* `nfcEnable` - on by default.
+* `nfwBuildId` - the number of the build. The Firmware Builder fills it in, and the page finds the build on the server with it. The sonde keeps only these 12 characters. Without it, when you compile on your own, the page simply has no build and no message.
+
+**Message for the finder.** Type it in the Firmware Builder before compiling, a phone number for example. Up to 200 characters in any language. The server keeps it together with the build, so it takes no space in the sonde. Anybody who has the sonde in their hands can read it, and download its settings too.
+
+Good to know:
+* **The values are those of the moment.** Take the phone away and hold it to the sonde again for new ones.
+* **A phone switches the sonde on,** just like the button does. It then needs a few minutes for the start-up, so read it again after that.
+* **Not while the humidity sensor is being heated** at the start-up: the measurement comes first. Wait until it has finished.
+* **Not in flight.** The NFC is off from the climb to the landing.
+* **Your data.** The readings are in the address that the phone opens, behind the `#`. Browsers do not send this part to the server, and the page removes it from the address bar. The server gets only the number of the build, and OpenStreetMap is asked for the map of the area. The page is loaded from the internet, so the phone has to be online.
+* **Your own page.** The address is `nfcPage` in `nfc.h`, `nfw.flada.ovh` by default. Change it when you host the Sounding Software [yourself](../README.md#self-hosting): only the server that compiled a build knows it. It needs `https://`.
 
 
 ## Transmission modes

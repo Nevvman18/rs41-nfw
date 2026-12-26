@@ -52,7 +52,7 @@ function scrollToVerify(e) {
 // Every page has an address, so that it can be linked to and the Back button works.
 const ASSETS = new URL(document.documentElement.dataset.assets, document.baseURI).href;   // the address of the static files, with their version
 const PAGES = { home: ['', 'RS41-NFW - Versatile Radiosonde Firmware'], fw: ['builder', 'Firmware Builder - RS41-NFW'],
-  gcs: ['ground-control', 'Ground Control - RS41-NFW'], guides: ['guides', 'Guides - RS41-NFW'] };
+  gcs: ['ground-control', 'Ground Control - RS41-NFW'], guides: ['guides', 'Guides - RS41-NFW'], sonde: ['sonde', 'Your sonde - RS41-NFW'] };
 let currentPage = null, nextPage = null;   // the browser changes the page a moment later, with an effect
 
 function switchApp(app) {
@@ -71,6 +71,7 @@ function showPage(app) {
     for (const name in PAGES) {
       document.getElementById('app-' + name).classList.toggle('hidden', name !== app);
       const tab = document.getElementById('sw-btn-' + name);
+      if (!tab) continue;        // the page of a sonde is only for phones that have read one
       tab.classList.toggle('sw-active', name === app);
       name === app ? tab.setAttribute('aria-current', 'page') : tab.removeAttribute('aria-current');
     }
@@ -80,6 +81,7 @@ function showPage(app) {
     if (app === 'home') { hints(); load('home').then(m => m.open()); }
     if (app === 'guides') loadGuides().then(m => m.list());
     if (app === 'gcs') load('ground').then(m => m.open());
+    if (app === 'sonde') load('sonde').then(m => m.open());
     if (app === 'fw') { load('builder').then(m => m.show()); pollQueue(); }
   };
   if (document.startViewTransition && currentPage && !document.hidden) document.startViewTransition(change).ready.catch(() => {});   // a slow computer skips the effect
@@ -99,8 +101,9 @@ let guides = null;
 const loadGuides = () => load('guides').then(m => guides = m);
 function openGuide(id) { loadGuides().then(m => m.show(id)); }
 
-// #builder, #ground-control, #guides, #guides/<name>
+// #builder, #ground-control, #guides, #guides/<name>, #sonde/<what a phone has read from a sonde>
 function followAddress() {
+  if (keepSonde() && currentPage === 'sonde') load('sonde').then(m => m.open());      // read again
   const [page, guide] = location.hash.slice(1).split('/');
   if (page === 'guides' && guide) {           // a guide opens over the page that is there
     if (!currentPage) showPage('guides');
@@ -1077,7 +1080,7 @@ const FW_BOOL_FIELDS = new Set([
   'ubloxGpsAirborneMode','improvedGpsPerformance','disableGpsImprovementInFlight','simultaneousGnssSetup',
   'gpsSbasEnable','gpsAssistNowAutonomous','gpsSpoofingDetection','gpsHardwareJammingMonitor',
   'gpsQzssEnable',
-  'sensorBoomEnable','sensorBoomPowerSaving',
+  'sensorBoomEnable','sensorBoomPowerSaving','nfcEnable',
   'autoTemperatureCalibration','autoHumidityModuleTemperatureCorrection',
   'humidityModuleEnable','reconditioningEnabled','zeroHumidityCalibration',
   'humidityCalibrationDebug',
@@ -1185,7 +1188,7 @@ function formState() {
   }
   return {
     platform: currentPlatform, formVersion, factoryCal, heatingSnapshot, profileUndo, configDirty,
-    fields: [...document.querySelectorAll('[id^="cfg-"], #factory-serial')].map(el => [el, el.type === 'checkbox' ? el.checked : el.value]),
+    fields: [...document.querySelectorAll('[id^="cfg-"], #factory-serial, #finder-message')].map(el => [el, el.type === 'checkbox' ? el.checked : el.value]),
     notes: FORM_NOTES.map(id => document.getElementById(id)).map(el => [el, el.className, [...el.childNodes]]),
     marks: [...document.querySelectorAll('.just-set')],
   };
@@ -1358,7 +1361,7 @@ async function runCompile(platform) {
     const r = await fetch('/api/compile', {
       method: 'POST',
       headers: authHeaders({'Content-Type': 'application/json'}),
-      body: JSON.stringify({platform, config: cfg, serial})
+      body: JSON.stringify({platform, config: cfg, serial, message: document.getElementById('finder-message').value})
     });
     if (r.status === 401) { authExpired(); compileDone(false, 'The verification has expired. Type the characters again and compile once more.'); return; }
     const d = await r.json();
@@ -1703,7 +1706,7 @@ function _settingsFilename() {
 }
 
 function downloadSettings() {
-  const cfg = collectConfig();
+  const cfg = { ...collectConfig(), finderMessage: document.getElementById('finder-message').value };
   const lines = [
     '# ====================================================',
     '#  RS41-NFW settings',
@@ -1770,40 +1773,62 @@ function loadSettingsFile(input) {
   if (!file) return;
   if (file.size > 512 * 1024) { say(document.getElementById('settings-load-status'), 'This file is too large for a settings file.', false); return; }
   const reader = new FileReader();
-  reader.onload = () => {
-    try {
-      const cfg = parseSettingsText(String(reader.result));
-      const n = Object.keys(cfg).filter(k => !k.startsWith('_')).length;
-      const status = document.getElementById('settings-load-status');
-      const setStat = (t, ok) => say(status, t, ok);
-
-      if (!n) { setStat('There are no settings in this file.', false); return; }
-
-      // 1) Version check: refuse a settings file older than the firmware loaded in the builder.
-      const fileV = _versionNumber(cfg._nfw_version);
-      const builderV = _versionNumber(formVersion || loadedFwVersion);
-      if (fileV && builderV && fileV < builderV) {
-        setStat(`Not loaded: the file is from v${fileV} and the firmware is v${builderV}. The meaning of settings may have changed, so please enter them again.`, false);
-        return;
-      }
-
-      // 2) Board conflict: ask to switch to the file's board, or cancel without reading it.
-      const fileP = cfg._platform;
-      if (lentForm && fileP && fileP !== 'RSM4x4') { setStat(`Not loaded: the file is for the ${fileP}, this sonde has an RSM4x4.`, false); return; }
-      if (fileP && fileP !== currentPlatform) {
-        const ok = confirm(`These settings are for the ${fileP}, but the ${currentPlatform} is chosen here.\n\nChange to the ${fileP} and load them?`);
-        if (!ok) { setStat(`Not loaded, the board stays ${currentPlatform}.`, null); return; }
-      }
-
-      applyConfigToForm(cfg);   // applies the board (setPlatform) and every field
-      configDirty = true;
-      setStat(`${n} settings loaded from ${file.name}.`
-        + ('mainTemperatureCorrectionC' in cfg ? ' The NFW calibration works differently since v78, so its automatic calibrations are on.' : ''), true);
-    } catch (e) {
-      say(document.getElementById('settings-load-status'), 'The file could not be read: ' + e.message, false);
-    }
-  };
+  reader.onload = () => loadSettingsText(String(reader.result), file.name);
   reader.readAsText(file);
+}
+
+// The settings of an earlier build, asked for by the page of a scanned sonde
+async function loadBuildSettings(id, message) {
+  const r = await fetch(`/api/job/${id}/config`);
+  if (!r.ok) throw new Error('The server does not have these settings any more.');
+  const text = await r.text();
+  switchApp('fw');
+  loadSettingsText(text, 'the build of your sonde');
+  document.getElementById('finder-message').value = message;
+  setTimeout(() => document.getElementById('settings-load-status').scrollIntoView({ block: 'center' }), 600);
+}
+
+function loadSettingsText(text, name) {
+  try {
+    const cfg = parseSettingsText(text);
+    const n = Object.keys(cfg).filter(k => !k.startsWith('_')).length;
+    const status = document.getElementById('settings-load-status');
+    const setStat = (t, ok) => say(status, t, ok);
+
+    if (!n) { setStat('There are no settings in this file.', false); return; }
+
+    // 1) Version check: refuse a settings file older than the firmware loaded in the builder.
+    const fileV = _versionNumber(cfg._nfw_version);
+    const builderV = _versionNumber(formVersion || loadedFwVersion);
+    if (fileV && builderV && fileV < builderV) {
+      setStat(`Not loaded: the file is from v${fileV} and the firmware is v${builderV}. The meaning of settings may have changed, so please enter them again.`, false);
+      return;
+    }
+
+    // 2) Board conflict: ask to switch to the file's board, or cancel without reading it.
+    const fileP = cfg._platform;
+    if (lentForm && fileP && fileP !== 'RSM4x4') { setStat(`Not loaded: the file is for the ${fileP}, this sonde has an RSM4x4.`, false); return; }
+    if (fileP && fileP !== currentPlatform) {
+      const ok = confirm(`These settings are for the ${fileP}, but the ${currentPlatform} is chosen here.\n\nChange to the ${fileP} and load them?`);
+      if (!ok) { setStat(`Not loaded, the board stays ${currentPlatform}.`, null); return; }
+    }
+
+    // The coefficients of the factory calibration are not among the settings, the number of their sonde is
+    const factory = !lentForm && String(cfg.sensorCalibrationMode) === '2' && cfg.boomSerialNumber;
+    if (factory) {
+      document.getElementById('factory-serial').value = factory;
+      factoryCalDirty();
+    }
+
+    applyConfigToForm(cfg);   // applies the board (setPlatform) and every field
+    configDirty = true;
+    if (factory && !factoryCal) setFactoryCalStatus('Download the calibration of this sonde again before compiling.', null);
+    if ('finderMessage' in cfg) document.getElementById('finder-message').value = cfg.finderMessage;
+    setStat(`${n} settings loaded from ${name}.`
+      + ('mainTemperatureCorrectionC' in cfg ? ' The NFW calibration works differently since v78, so its automatic calibrations are on.' : ''), true);
+  } catch (e) {
+    say(document.getElementById('settings-load-status'), 'The file could not be read: ' + e.message, false);
+  }
 }
 
 // Init

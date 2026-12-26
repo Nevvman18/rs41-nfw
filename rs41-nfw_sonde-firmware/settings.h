@@ -210,6 +210,7 @@ constexpr auto& HORUS_V3_CALLSIGN = horusV3CallsignText;
   NUMBER(burstDetectionThreshold, 1, 65535) \
   SWITCH(autoResetEnable) \
   NUMBER(buttonMode, 0, 2) \
+  SWITCH(nfcEnable) \
   SWITCH(dataRecorderEnable) \
   NUMBER(dataRecorderInterval, 1000, 4e9) \
   SWITCH(dataRecorderFlightNoiseFiltering)
@@ -235,6 +236,7 @@ using compiled::pressureKalmanErrorEst;
 using compiled::extHeaterProportionalK;
 using compiled::extHeaterIntegralK;
 using compiled::extHeaterDerivativeK;
+using compiled::nfwBuildId;
 
 // ---- The variables ------------------------------------------------------------------------------
 #define NFW_SWITCH(name)              bool name;

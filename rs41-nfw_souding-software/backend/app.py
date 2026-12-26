@@ -1,6 +1,6 @@
 import os, re, json, uuid, hashlib, functools, gzip, mimetypes, shutil, threading, queue, subprocess, zipfile, base64, secrets, time, random, sys, logging
 import requests   # used directly in api_sonde_cal's except clause; also (re-)used by rs41_subframe
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from io import BytesIO
 from flask import Flask, abort, g, request, jsonify, send_file, send_from_directory
@@ -46,13 +46,6 @@ MAX_QUEUE = 10   # refuse new builds past this, so the queue can't be flooded
 MAX_QUEUE_PER_SESSION = 3   # and one visitor can't take the whole queue
 MAX_CONFIG_KEYS = 500   # CONFIG.h has ~180; each key costs time in the build worker
 MAX_JOBS  = 200  # finished builds kept in memory (status, download, rating); oldest go first
-
-# Delete build folders in LOGS_DIR older than this many days. 0 (default) keeps everything.
-try:
-    LOG_RETENTION_DAYS = max(0, int(os.environ.get('LOG_RETENTION_DAYS', '').strip() or 0))
-except ValueError:
-    LOG_RETENTION_DAYS = 0
-    logging.warning('LOG_RETENTION_DAYS is not a whole number, keeping all logs')
 
 # Set ALLOW_ZIP_UPLOAD=0 in docker-compose before publishing to leave only GitHub fetch.
 ALLOW_ZIP_UPLOAD = os.environ.get('ALLOW_ZIP_UPLOAD', '1').strip().lower() in ('1', 'true', 'yes', 'on')
@@ -248,6 +241,7 @@ FQBN = {
 }
 
 jobs = {}
+build_dirs = {}   # build id -> its folder in LOGS_DIR, of all builds since the beginning
 firmware_state = {'source': None, 'path': None, 'l412_installed': False}
 
 # Persist which firmware is loaded (github vs uploaded zip) across server/container
@@ -494,7 +488,8 @@ _EXP_DEFINE = re.compile(r'^#define\s+(\w+)(?:\s+(.+))?$')
 _EXP_SECTION = re.compile(r'SECTION\s+([0-9]+[a-z]?)\s*-\s*(.+)')
 _EXP_NUMSFX = re.compile(r'\b(\d*\.?\d+(?:[eE][+-]?\d+)?)[fFlLuU]+\b')
 # Internal / non-config identifiers that should never appear in the export.
-_EXP_SKIP = {'NFW_VERSION', 'RSM4x4', 'RSM4x2', 'RSM4x1', 'NFW_CONFIG_H', 'FACTORY_CAL_ACTIVE'}
+# nfwBuildId stays out of it too: whoever has the id can ask the server for the build.
+_EXP_SKIP = {'nfwBuildId', 'NFW_VERSION', 'RSM4x4', 'RSM4x2', 'RSM4x1', 'NFW_CONFIG_H', 'FACTORY_CAL_ACTIVE'}
 
 
 def _export_strip_comments(ino):
@@ -529,7 +524,7 @@ def _export_strip_comments(ino):
         yield section, ''.join(out)
 
 
-def export_config_text(ino: str) -> str:
+def export_config_text(ino: str, version: str = '?') -> str:
     """Render a complete, human-readable config.txt from a build's CONFIG.h: every
     declared variable (#define string macros, constexpr/const/plain scalars, char[]
     and String values, arrays / calibration matrices), grouped under its section header
@@ -540,8 +535,8 @@ def export_config_text(ino: str) -> str:
         platform = 'RSM4x4'
     elif re.search(r'^#define\s+RSM4x2\b', ino, re.M):
         platform = 'RSM4x2'
-    mv = re.search(r'#define\s+NFW_VERSION\s+"([^"]*)"', ino)
-    version = mv.group(1) if mv else '?'
+    if mv := re.search(r'#define\s+NFW_VERSION\s+"([^"]*)"', ino):
+        version = mv.group(1)
 
     order, bysec, seen = [], {}, set()
     buf = {'text': '', 'sec': None}
@@ -907,7 +902,7 @@ def do_compile(job):
         version = extract_version(ino)
         now = datetime.now()
         stamp_file = now.strftime('%y-%m-%d_%H-%M-%S')   # goes in front of the .bin name
-        stamp_dir  = now.strftime('%Y-%m-%d_%H-%M-%S')   # name of this build's log folder
+        stamp_dir  = f"{now.strftime('%Y-%m-%d_%H-%M-%S')}_{job_id}"   # its folder in the logs, see find_build()
         serial     = job.get('serial') or ''
         serial_tag = f'_{serial}' if serial else ''
         out_name   = f'{stamp_file}_rs41-nfw_{version}_{platform}{serial_tag}.bin'
@@ -938,8 +933,12 @@ def do_compile(job):
         except Exception:
             logging.exception('could not summarise build identifiers')
 
+        if job['message']:
+            (log_dir / 'message.txt').write_text(job['message'], encoding='utf-8')
+
         job.update(status='done', bin_path=str(final_bin), bin_name=out_name,
                    log_dir=str(log_dir))
+        build_dirs[job_id] = log_dir
         log(f'[{ts()}] Done, built {out_name}')
         (log_dir / 'compile.log').write_text('\n'.join(job['logs']), encoding='utf-8')
 
@@ -973,38 +972,29 @@ def compile_worker():
             compile_queue.task_done()
 
 
-_LOG_DIR_RE = re.compile(r'(\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d)(_FAILED)?')
+_BUILD_DIR_RE = re.compile(r'(\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d)_([A-Za-z0-9_-]{12})')
+_BUILD_BIN_RE = re.compile(r'[\d_-]+_rs41-nfw_v\d+_(RSM4x\d)(?:_([A-Z0-9]+))?\.bin')
 
 
-def prune_logs():
-    """Delete build folders past LOG_RETENTION_DAYS. Only folders named like the ones this
-    app creates are touched, so subframes/ and anything put there by hand always stay."""
-    if not LOG_RETENTION_DAYS:
-        return
-    cutoff = datetime.now() - timedelta(days=LOG_RETENTION_DAYS)
-    removed = 0
-    for d in LOGS_DIR.iterdir():
-        m = _LOG_DIR_RE.fullmatch(d.name)
-        if not m or d.is_symlink() or not d.is_dir():
-            continue
-        try:
-            built = datetime.strptime(m.group(1), '%Y-%m-%d_%H-%M-%S')
-        except ValueError:
-            continue
-        if built < cutoff:
-            shutil.rmtree(d, ignore_errors=True)
-            removed += 1
-    if removed:
-        logging.info('log retention: removed %d build folders older than %d days', removed, LOG_RETENTION_DAYS)
-
-
-def _retention_worker():
-    while True:
-        try:
-            prune_logs()
-        except Exception:
-            logging.exception('log retention failed')
-        time.sleep(6 * 60 * 60)
+def find_build(job_id):
+    """A build by its id: one of this run, or a finished one from the logs. The id is in the
+    sonde as well, so that a phone held to it can ask for its build years later."""
+    if job := jobs.get(job_id):
+        return job
+    log_dir = build_dirs.get(job_id)
+    if not log_dir:
+        return None
+    try:
+        name = next(f.name for f in log_dir.iterdir() if _BUILD_BIN_RE.fullmatch(f.name))
+        note = log_dir / 'message.txt'
+        message = note.read_text(encoding='utf-8') if note.exists() else ''
+    except (OSError, StopIteration):
+        return None
+    platform, serial = _BUILD_BIN_RE.fullmatch(name).groups()
+    created = datetime.strptime(log_dir.name[:19], '%Y-%m-%d_%H-%M-%S').astimezone().isoformat()
+    return {'id': job_id, 'status': 'done', 'platform': platform, 'serial': serial or '', 'message': message,
+            'bin_name': name, 'bin_path': str(log_dir / name), 'log_dir': str(log_dir), 'error': None,
+            'created': created, 'logs': []}
 
 
 # ─── routes ────────────────────────────────────────────────────────────────────
@@ -1344,14 +1334,17 @@ def api_compile():
     # filtered to plain filename-safe characters.
     serial = re.sub(r'[^A-Za-z0-9]', '', str(body.get('serial', '') or ''))[:12].upper()
 
+    # For whoever finds the sonde. The page that a phone opens over NFC asks for it.
+    message = ''.join(c if c.isprintable() else ' ' for c in str(body.get('message') or ''))[:200].strip()
+
     # Whoever knows the id can download the binary and its config, so it must be unguessable.
-    job_id = secrets.token_urlsafe(16)
+    job_id = secrets.token_urlsafe(9)
     job = {
         'id': job_id, 'status': 'queued', 'platform': platform,
-        'fw_path': fw_path, 'config': sanitize_config(config),
-        'serial': serial,
+        'fw_path': fw_path, 'config': {**sanitize_config(config), 'nfwBuildId': job_id},
+        'serial': serial, 'message': message,
         'logs': [], 'bin_path': None, 'bin_name': None, 'error': None,
-        'log_dir': None, 'created': datetime.now().isoformat(),
+        'log_dir': None, 'created': datetime.now().astimezone().isoformat(timespec='seconds'),
         'session': request.headers.get('X-NFW-Auth'),
     }
 
@@ -1393,12 +1386,12 @@ def api_queue():
 
 @app.route('/api/job/<job_id>')
 def api_job(job_id):
-    job = jobs.get(job_id)
+    job = find_build(job_id)
     if not job:
         return jsonify(ok=False, error='Not found'), 404
     order, _, waiting = _queue_counts()
     # Explicit list, so server paths and other internals never leak by accident.
-    out = {k: job[k] for k in ('id', 'status', 'platform', 'serial', 'bin_name', 'error', 'created')}
+    out = {k: job[k] for k in ('id', 'status', 'platform', 'serial', 'message', 'bin_name', 'error', 'created')}
     # ?from=<number of lines the page already has> saves sending the whole log every second
     out['logs'] = job['logs'][max(0, request.args.get('from', 0, type=int)):]
     out['queue_position'] = order.index(job_id) if job_id in order else -1
@@ -1408,7 +1401,7 @@ def api_job(job_id):
 
 @app.route('/api/job/<job_id>/download')
 def api_download(job_id):
-    job = jobs.get(job_id)
+    job = find_build(job_id)
     if not job or job['status'] != 'done':
         return jsonify(ok=False, error='Not ready'), 400
     p = Path(job['bin_path'])
@@ -1420,7 +1413,7 @@ def api_download(job_id):
 
 @app.route('/api/job/<job_id>/config')
 def api_job_config(job_id):
-    job = jobs.get(job_id)
+    job = find_build(job_id)
     if not job or not job.get('log_dir'):
         return jsonify(ok=False, error='Config not available'), 404
     log_dir = Path(job['log_dir'])
@@ -1429,7 +1422,8 @@ def api_job_config(job_id):
         src = log_dir / 'config.ino'
     if not src.exists():
         return jsonify(ok=False, error='Config not available'), 404
-    text = export_config_text(src.read_text(encoding='utf-8'))
+    version = re.search(r'_(v\d+)_', job['bin_name'])[1]     # the builder refuses the settings of older firmware
+    text = export_config_text(src.read_text(encoding='utf-8'), version)
     buf = BytesIO(text.encode('utf-8'))
     buf.seek(0)
     return send_file(buf, as_attachment=True, download_name='rs41-nfw-config.txt',
@@ -1472,6 +1466,9 @@ def _bootstrap():
     for d in (REPOS_DIR, SKETCH_DIR, BUILD_DIR, TMP_DIR, LOGS_DIR, SUBFRAMES_DIR):
         d.mkdir(parents=True, exist_ok=True)
     _load_state()   # restore "which firmware is loaded" marker after a restart
+    for d in LOGS_DIR.iterdir():
+        if m := _BUILD_DIR_RE.fullmatch(d.name):
+            build_dirs[m.group(2)] = d
     # Clear transient leftovers from a previous run (keep build cache, sketch, logs).
     if TMP_DIR.exists():
         for child in TMP_DIR.iterdir():
@@ -1481,8 +1478,6 @@ def _bootstrap():
                 try: child.unlink()
                 except OSError: pass
     threading.Thread(target=compile_worker, daemon=True).start()
-    if LOG_RETENTION_DAYS:
-        threading.Thread(target=_retention_worker, daemon=True).start()
 
 
 _bootstrap()

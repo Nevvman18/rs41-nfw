@@ -30,6 +30,17 @@ function toggleTheme(){
   document.documentElement.setAttribute('data-theme', next);
   try{ localStorage.setItem('nfwTheme', next); }catch(e){}
 }
+// The address that a phone reads from a sonde contains its position. Take it out of the address
+// bar before anything else is loaded, so that it does not get into the statistics of a server.
+function keepSonde(){
+  var m = /^#sonde\/([\w-]+)$/.exec(location.hash);
+  if(!m) return false;
+  window.nfwSonde = { data: m[1], at: Date.now() };
+  try{ sessionStorage.setItem('nfwSonde', JSON.stringify(window.nfwSonde)); }catch(e){}
+  history.replaceState(null, '', location.pathname + location.search + '#sonde');
+  return true;
+}
+keepSonde();
 </script>
 </head>
 <body>
@@ -150,7 +161,7 @@ function toggleTheme(){
         <div><h3>Radio</h3><dl><div><dt>Modes</dt><dd>Horus Binary V3 and V2, APRS, RTTY, Morse, Pip</dd></div><div><dt>Power</dt><dd>0.8 to 100 mW, set for each mode</dd></div><div><dt>Transmitter</dt><dd>Si4032, 70 cm band</dd></div><div><dt>Timing</dt><dd>Slots synchronised to GNSS time, within 0.2 s</dd></div></dl></div>
         <div><h3>GNSS</h3><dl><div><dt>RSM4x4, RSM4x5</dt><dd>u-blox M10: GPS, Galileo, BeiDou, GLONASS, SBAS</dd></div><div><dt>RSM4x2, RSM4x1</dt><dd>u-blox 6: GPS</dd></div><div><dt>Protection</dt><dd>Detects jamming and false positions</dd></div></dl></div>
         <div><h3>Hardware</h3><dl><div><dt>Processor</dt><dd>STM32L412 (RSM4x4, RSM4x5) or STM32F100 (RSM4x2, RSM4x1)</dd></div><div><dt>Supply</dt><dd>2 × AA lithium cells, 3 V</dd></div><div><dt>Size and mass</dt><dd>157 × 59 × 50 mm, 94 g with batteries</dd></div><div><dt>Ports</dt><dd>XDATA: serial cable, ST-Link, OIF411 ozone interface; RPM411 connector</dd></div></dl></div>
-        <div><h3>Software</h3><dl><div><dt>Firmware</dt><dd>Built for your sonde, 84 % of the flash on RSM4x4 and 90 % on RSM4x2 with the default settings</dd></div><div><dt>Telemetry on the cable</dt><dd>168 values per line, 115200 baud</dd></div><div><dt>Flash and Ground Control</dt><dd>Chrome, Edge or Opera on a computer</dd></div><div><dt>Licence</dt><dd>GPL-3.0, some modules source-available</dd></div></dl></div>
+        <div><h3>Software</h3><dl><div><dt>Firmware</dt><dd>Built for your sonde, 90 % of the flash on RSM4x4 and 90 % on RSM4x2 with the default settings</dd></div><div><dt>Telemetry on the cable</dt><dd>168 values per line, 115200 baud</dd></div><div><dt>Flash and Ground Control</dt><dd>Chrome, Edge or Opera on a computer</dd></div><div><dt>Licence</dt><dd>GPL-3.0, some modules source-available</dd></div></dl></div>
       </div>
     </div>
   </section>
@@ -166,6 +177,9 @@ function toggleTheme(){
     <p>Written and maintained by <strong>Franek "nevvman" (SP5FRA)</strong>, built for the ballooning community, with passion. 🎈</p>
   </footer>
 </div>
+
+<!-- ===================== A SONDE READ BY A PHONE: filled in by ui/sonde.js ===================== -->
+<main id="app-sonde" class="hidden"></main>
 
 <!-- ===================== GUIDES ===================== -->
 <div id="app-guides" class="hidden">
@@ -407,6 +421,7 @@ function toggleTheme(){
   <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
   <symbol id="i-map-pin" viewBox="0 0 24 24"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></symbol>
   <symbol id="i-navigation" viewBox="0 0 24 24"><path d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z"/></symbol>
+  <symbol id="i-smartphone-nfc" viewBox="0 0 24 24"><rect width="7" height="12" x="2" y="6" rx="1"/><path d="M13 8.32a7.43 7.43 0 0 1 0 7.36"/><path d="M16.46 6.21a11.76 11.76 0 0 1 0 11.58"/><path d="M19.91 4.1a15.91 15.91 0 0 1 .01 15.8"/></symbol>
   <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></symbol>
   <symbol id="i-radio" viewBox="0 0 24 24"><path d="M16.247 7.761a6 6 0 0 1 0 8.478"/><path d="M19.075 4.933a10 10 0 0 1 0 14.134"/><path d="M4.925 19.067a10 10 0 0 1 0-14.134"/><path d="M7.753 16.239a6 6 0 0 1 0-8.478"/><circle cx="12" cy="12" r="2"/></symbol>
   <symbol id="i-radio-tower" viewBox="0 0 24 24"><path d="M4.9 16.1C1 12.2 1 5.8 4.9 1.9"/><path d="M7.8 4.7a6.14 6.14 0 0 0-.8 7.5"/><circle cx="12" cy="9" r="2"/><path d="M16.2 4.8c2 2 2.26 5.11.8 7.47"/><path d="M19.1 1.9a9.96 9.96 0 0 1 0 14.1"/><path d="M9.5 18h5"/><path d="m8 22 4-11 4 11"/></symbol>
@@ -1581,6 +1596,25 @@ function toggleTheme(){
   </div>
 </div>
 
+<!-- SECTION 23b - NFC -->
+<div class="card rsm4x4-only" id="sec-nfc" data-group="System">
+  <div class="card-header">
+    <svg class="ico" aria-hidden="true"><use href="#i-smartphone-nfc"/></svg>
+    <h3><span class="no">23b</span>NFC</h3>
+    <span class="tag">RSM4x4 only</span>
+  </div>
+  <div class="p-5 grid grid-cols-1 gap-5">
+    <div class="note">Hold a phone to the lower end of the sonde, and a page opens with its state, position, measurements and settings. No app and no cable. In flight the NFC is off.</div>
+    <div class="flex items-start gap-3">
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-nfcEnable" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+      <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-nfcEnable')">Enable NFC</span>
+      <p class="field-desc">Without it a phone still switches the sonde on, but cannot read it.</p></div>
+    </div>
+    <div class="build-only"><label class="field-label" for="finder-message">Message for the finder</label><input type="text" class="input-base" id="finder-message" value="" maxlength="200" placeholder="If you have found this sonde, please call ..." data-on-change="cfgChanged()">
+      <p class="field-desc">Whoever finds the sonde and scans it sees this first. A phone number or an e-mail address is a good idea. The message is kept on the server together with the build, not in the sonde, and anyone who scans the sonde can read it.</p></div>
+  </div>
+</div>
+
 <!-- SECTION 24 - DATA RECORDER -->
 <div class="card flight-only" id="sec-recorder" data-group="System">
   <div class="card-header">
@@ -1774,7 +1808,7 @@ sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger</pre>
 </div><!-- /fw-cards -->
 
 <footer class="fw-foot build-only">
-  <p><strong>Privacy.</strong> The configuration is processed on this server and on your device and is not shared with third parties. Visitors and IP addresses are not tracked. The build log and the configuration of a build are kept on the server of the author, to run the service and to find errors.</p>
+  <p><strong>Privacy.</strong> The configuration is processed on this server and on your device and is not shared with third parties. Visitors and IP addresses are not tracked. Every build is kept on the server of the author with its log, configuration and message for the finder, to run the service, to find errors, and so that a phone held to the sonde can look it up.</p>
   <p><strong>Disclaimer.</strong> The author (Franek SP5FRA, Nevvman18) accepts no liability for flights and transmissions made with this firmware or software. You alone are responsible for following the rules for unmanned balloons and for radio transmissions in your country.</p>
   <p>GPL-3.0</p>
 </footer>

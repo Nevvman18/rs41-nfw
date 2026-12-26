@@ -71,6 +71,7 @@ This project is an approach for reusing [all revisions](./hw/README.md#older-vs-
 * **User-friendly** firmware and IDE allow users to easily customize the device operation
 * **Weather station mode** for a sonde that stays in one place - APRS weather reports at a set interval, averaged readings, pressure reduced to sea level, automatic cleaning of the humidity sensor ([how to set it up](./fw/OPERATION_MANUAL.md#weather-station))
 * **Settings kept in the sonde** (RSM4x4 / RSM4x5) - callsigns, frequencies, the factory calibration and everything else changed over the cable from Ground Control, without compiling and flashing again ([how it works](./fw/OPERATION_MANUAL.md#settings-kept-in-the-sonde-rsm4x4--rsm4x5))
+* **NFC** (RSM4x4 / RSM4x5) - hold a phone to the sonde and a page opens with its state, readings, position, last flight, settings and firmware build, and with your message for whoever finds it. No app and no cable ([how it works](./fw/OPERATION_MANUAL.md#nfc-rsm4x4--rsm4x5))
 * **Simple list of values** on the serial port (`Tair=20.1C; RH=45.3%; ...`), once or twice a second, for data loggers and your own projects
 * Fox hunting mode, with CW and FM audio beacons
 * Flight controlling algorithms, including the ability to rapidly send packets when below a set altitude, to capture the lowest frames on descent
@@ -167,14 +168,14 @@ Settings (the `environment` section of `docker-compose.yml`):
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `ALLOW_ZIP_UPLOAD` | `0` | Lets visitors build firmware from their own zip, which means **running their code on your server**. Keep it at `0` on anything reachable from the internet. |
-| `LOG_RETENTION_DAYS` | `0` | Deletes build folders in `logs/` older than this many days, `0` keeps them forever. The calibration archive in `logs/subframes/` is never deleted. |
 | `ANALYTICS_HEAD` | empty | HTML snippet (for example an Umami `<script>` tag) added to the page. Hosts named in it are allowed by the Content-Security-Policy automatically. |
 | `CSP_CONNECT_EXTRA` | empty | More hosts the analytics script may report to, space separated, for example `https://collect.example.com`. |
 
 Good to know when exposing it:
 * Put it behind an HTTPS reverse proxy: WebUSB and Web Serial only work on `https://` or `localhost`. Make sure port `5005` itself is not reachable from outside.
 * The Content-Security-Policy allows only the page's own scripts and Cloudflare (bot detection and Web Analytics). Cloudflare **Rocket Loader** is not covered, leave it off.
-* Every build starts from a clean `CONFIG.h`, so settings never carry over between visitors. A build is reachable only through its random id, and the server remembers the last 200 builds until it restarts.
+* Every build starts from a clean `CONFIG.h`, so settings never carry over between visitors. A build is reachable only through its random id.
+* Every finished build stays in `logs/`, about 200 KB each, in a folder with its date and id: the `.bin`, `CONFIG.h`, the log and the message for the finder. Nothing there is deleted, because a [sonde read over NFC](./fw/OPERATION_MANUAL.md#nfc-rsm4x4--rsm4x5) asks for its build by this id, maybe years later. Include the folder in your backups.
 
 ### Changing the page
 The page is plain HTML, CSS and JavaScript without a build step, in `rs41-nfw_souding-software/backend/static`:
@@ -186,6 +187,7 @@ The page is plain HTML, CSS and JavaScript without a build step, in `rs41-nfw_so
 | `ui/builder.js`, `ui/builder.css` | list of sections, search, picture of the time slots, map of the flash memory |
 | `ui/ground.js`, `ui/serial.js`, `ui/charts.js`, `ui/sonde-view.js` | Ground Control |
 | `ui/settings.js` | settings kept in the sonde. The form is the one of the Firmware Builder, `lendForm()` in `app.js` lends it |
+| `ui/sonde.js` | the page that a phone opens over NFC. The data of the sonde come in the address, see `nfcRefresh()` in the firmware, and its build from the server |
 | `ui/home.js`, `ui/guides.js`, `ui/site.css` | home page and guides |
 | `ui/sky.js`, `ui/stage.js`, `ui/models.js`, `ui/ozone.js`, `ui/radio.js` | sky, 3D stage, 3D models, time slots with the waterfall |
 
@@ -262,7 +264,8 @@ See: [hw/README.md](./hw/README.md)
     * **Data recorder on RSM4x2.** Its two switches in the Sounding Software did nothing, the recorder was always on.
   * **New**
     * **Weather station mode** (`weatherStationMode`) for a sonde that stays in one place: an APRS weather report every 10 minutes with averages of the last minute and the pressure reduced to sea level, a GNSS receiver that is switched off once the position is known, automatic cleaning of the humidity sensor, and a watchdog. Without GPS reception it sends its values as a status report until there is a position. In 26 simulated hours: 157 reports, errors 0.17 C, 0.3 %RH and 0.1 hPa. The [Operation Manual](./fw/OPERATION_MANUAL.md#weather-station) shows how to set it up.
-    * **Settings kept in the sonde** (RSM4x4 / RSM4x5). Ground Control has a tab with the settings of the connected sonde, in the form of the Firmware Builder. Changes are saved in the memory of the sonde and work after its restart, without compiling and flashing again. All 168 values are there, the coefficients of the factory calibration too, so one `.bin` fits every RSM4x4. They take 2 KB of the flash memory, with a checksum: a damaged page is recognised and not used, the sonde then works with the settings it was compiled with and reports it. See the [Operation Manual](./fw/OPERATION_MANUAL.md#settings-kept-in-the-sonde-rsm4x4--rsm4x5).
+    * **Settings kept in the sonde** (RSM4x4 / RSM4x5). Ground Control has a tab with the settings of the connected sonde, in the form of the Firmware Builder. Changes are saved in the memory of the sonde and work after its restart, without compiling and flashing again. All 169 values are there, the coefficients of the factory calibration too, so one `.bin` fits every RSM4x4. They take 2 KB of the flash memory, with a checksum: a damaged page is recognised and not used, the sonde then works with the settings it was compiled with and reports it. See the [Operation Manual](./fw/OPERATION_MANUAL.md#settings-kept-in-the-sonde-rsm4x4--rsm4x5).
+    * **NFC** (RSM4x4 / RSM4x5). Hold a phone to the lower end of the sonde and a page opens: how the sonde is doing, its readings, the position on a map, the last flight, the transmissions and the settings, and for a finder what this thing is and whose. The board has no NFC chip, only a coil with a detector and a transistor, so the firmware does all of it: it takes the requests of the phone apart gap by gap and answers 321 μs later as a read-only NFC Forum Type 5 tag. In a simulation that plays the phone gap by gap, half of 712 readings took less than 0.5 s and 95 % less than 1.4 s, although the sonde went on measuring and transmitting. In 120 random flights a phone read 2939 addresses, and the page understood all of them. See the [Operation Manual](./fw/OPERATION_MANUAL.md#nfc-rsm4x4--rsm4x5).
     * **Simple list of values.** Cable mode 4 for data loggers and your own projects: one line of `name=value` pairs once or twice a second instead of the `$NFW` frames, with raw sensor values for a calibration of your own.
     * **NFW calibration, rewritten,** for a boom whose factory data was never received. v77 added a fixed number of degrees to a general platinum curve, which is right only near the temperature of the start. A comparison of 434 sondes showed that all RS41 share the same curves and differ mainly in three numbers: the scales of the two temperature sensors and the capacitance of the dry humidity sensor. The firmware now measures these three at the start and uses the curves of the factory mode. Error on the way up, median of the 40 real flights: temperature 3.2 -> 0.16 C, humidity 26 -> 1.5 %RH. It also works on RSM4x2 / RSM4x1 again.
     * **Profiles in the Firmware Builder.** Best data, long endurance or weather station: one click sets everything that depends on the use, and *Undo* takes it back.
@@ -272,7 +275,7 @@ See: [hw/README.md](./hw/README.md)
     * **Fixed.** The progress bar of the browser flasher stayed at 0 %, the picture for the verification cut off its last character, and the OpenOCD commands that remove the factory protection (here and in [FLASHING.md](./fw/FLASHING.md)) failed on the old boards since OpenOCD 0.11, while on the new ones they waited for a power cycle that nobody mentioned.
     * Calibration data from SondeHub is validated on the server and shown as plain text (it could carry HTML that ran in the browser). Leaflet and Tailwind are served locally, with a Content-Security-Policy on top.
     * Settings of one build no longer leak into the next one, and firmware cannot be replaced while a build is running. On a slow connection the defaults arriving late no longer overwrite what you have already entered.
-    * Build ids are long and random, one rating per build, limits on request sizes, queue use and memory, optional log retention. Pinned dependencies and `arduino-cli`. New [self-hosting](#self-hosting) docs.
+    * Build ids are long and random, one rating per build, limits on request sizes, queue use and memory. Pinned dependencies and `arduino-cli`. New [self-hosting](#self-hosting) docs.
   * **Removed settings** that did nothing: `horusV3Bdr`, `oif411MsgWaitTime`. All option descriptions and the documentation were checked against the code.
   * **Tests**
     * The real firmware code ran in a simulator on a PC, with models of the GPS receiver, the sensor boom, the RPM411, the radio, the cable and the clocks around it, on both boards. During the work on this version that made about 53,000 simulated flights, more than a third of them with checks for memory errors. The final code went through these, without a crash or a hang:

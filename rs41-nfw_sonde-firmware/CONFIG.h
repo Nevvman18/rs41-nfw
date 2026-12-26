@@ -970,6 +970,27 @@ constexpr int8_t buttonMode = 0;
 
 
 /* ============================================================
+   SECTION 23b - NFC   (RSM4x4 / RSM4x5 only)
+
+   A phone held against the lower end of the sonde opens a page with
+   its state, position, measurements and settings, without any app and
+   without a cable. The finder of a sonde gets there the same way.
+
+   In flight the NFC is off.
+
+   The Firmware Builder puts the number of the build into nfwBuildId.
+   With it the page finds what the server has kept: the date, the
+   settings, the .bin and your message for the finder. Leave it empty
+   when you compile on your own.
+   ============================================================ */
+
+#ifdef RSM4x4
+constexpr bool nfcEnable    = true;
+constexpr char nfwBuildId[] = "";
+#endif
+
+
+/* ============================================================
    SECTION 24 - DATA RECORDER
 
    Every dataRecorderInterval sends a series of Horus V3 packets, one per page below. Each
