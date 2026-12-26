@@ -74,17 +74,17 @@ async function detectSonde(stlink, logger) {
   try {
     return await stlink.detect_cpu([], null);
   } catch (first) {
-    logger.warning('Could not identify the sonde on the first try (' + errText(first)
-      + '). Retrying with the sonde held in reset...');
+    logger.warning('Could not identify the sonde (' + errText(first)
+      + '). Trying again with the sonde held in reset.');
     try {
       await stlink.connect_under_reset();
       return await stlink.detect_cpu([], null);
     } catch (second) {
       // Report whichever failure is more informative. If the reset path failed for its own
       // reason (an ST-Link too old for the NRST command, say), the first error is the real one.
-      const err = new Error('Could not identify the MCU over SWD, with the sonde running and with it '
-        + 'held in reset. Check the ST-Link wiring (SWDIO, SWCLK, GND, and NRST if your adapter has '
-        + 'it) and that the sonde is powered. (' + errText(first) + ' / then ' + errText(second) + ')');
+      const err = new Error('Could not identify the MCU, neither with the sonde running nor held in reset. '
+        + 'Check the wires (SWDIO, SWCLK, GND, and NRST if your adapter has it) and whether the sonde is '
+        + 'switched on. (' + errText(first) + '; ' + errText(second) + ')');
       err.cause = first;
       throw err;
     }
@@ -100,18 +100,18 @@ async function flashFirmware({ platform, binUrl, logEl, onState }) {
   const state = (t, k) => { if (onState) onState(t, k || 'info'); };
 
   if (!('usb' in navigator)) {
-    throw new Error('WebUSB is not available in this browser. Use desktop Chrome, Edge or Opera.');
+    throw new Error('This browser has no WebUSB. Use Chrome, Edge or Opera on a computer.');
   }
   if (!boardSupportedInBrowser(platform)) {
-    throw new Error('Browser flashing is not available for board "' + platform + '". Use OpenOCD or '
-      + 'STM32CubeProgrammer - see the flashing guide.');
+    throw new Error('The browser cannot flash the board ' + platform + '. Use OpenOCD or '
+      + 'STM32CubeProgrammer, see the flashing guide.');
   }
 
-  state('Downloading the compiled firmware...');
+  state('Downloading the firmware');
   const resp = await fetch(binUrl);
-  if (!resp.ok) throw new Error('Could not fetch the compiled firmware (' + resp.status + ').');
+  if (!resp.ok) throw new Error('The firmware could not be downloaded (error ' + resp.status + ').');
   const data = new Uint8Array(await resp.arrayBuffer());
-  if (!data.length) throw new Error('The compiled firmware is empty.');
+  if (!data.length) throw new Error('The downloaded firmware is empty.');
 
   if (logEl) {
     logEl.replaceChildren();
@@ -127,16 +127,15 @@ async function flashFirmware({ platform, binUrl, logEl, onState }) {
   // the only one who can see them.
   const logger = new libstlink.Logger(2, logEl || null);
 
-  state('Select your ST-Link in the browser prompt...');
+  state('Choose your ST-Link in the window of the browser');
   let device;
   try {
     device = await navigator.usb.requestDevice({ filters: libstlink.usb.filters });
   } catch (e) {
     if (e && e.name === 'NotFoundError') {
-      const err = new Error('No ST-Link selected. If it was already there, try again and pick it. '
-        + 'If the picker was empty, your OS is not giving the browser access yet: open '
-        + '"First-time setup" below (Zadig/WinUSB on Windows, a udev rule on Linux), then reconnect the '
-        + 'ST-Link. As an alternative you can flash with a desktop tool (see the flashing guide, Method D).');
+      const err = new Error('No ST-Link was chosen. If the list was empty, the browser has no access to it '
+        + 'yet: see the first-time setup below (WinUSB on Windows, a udev rule on Linux), then plug the '
+        + 'ST-Link in again. The flashing guide also describes desktop programs, Methods A to C.');
       err.openSetup = true;   // hint to the UI to expand the first-time-setup section
       throw err;
     }
@@ -151,17 +150,17 @@ async function flashFirmware({ platform, binUrl, logEl, onState }) {
   let unlockAttempted = false;
   for (let pass = 1; pass <= 2; pass++) {
     const stlink = new WebStlink(logger);
-    state(pass === 1 ? 'Connecting to the ST-Link...' : 'Re-connecting after unlock...');
+    state(pass === 1 ? 'Connecting to the ST-Link' : 'Connecting to the ST-Link again');
     await stlink.attach(device, logger);
     let didUnlock = false;
     try {
-      state('Detecting the sonde MCU...');
+      state('Looking for the sonde');
       const info = await detectSonde(stlink, logger);
 
       const types = (stlink._mcus || []).map(m => m.type).join('/');
       if (!wanted.some(w => types.indexOf(w) !== -1)) {
-        throw new Error('The connected MCU (' + (types || 'unknown') + ') does not match the selected board '
-          + platform + '. Pick the board that matches your sonde.');
+        throw new Error('The microcontroller of this sonde (' + (types || 'unknown') + ') does not match the '
+          + 'selected board ' + platform + '.');
       }
 
       // Clear protection if present, so we always program a fully open MCU. This runs on
@@ -172,10 +171,10 @@ async function flashFirmware({ platform, binUrl, logEl, onState }) {
         ? await drv.read_protection() : null;
 
       if (prot && prot.level2) {
-        throw new Error('This MCU is at RDP level 2, which is permanent. It cannot be unlocked by any tool.');
+        throw new Error('This microcontroller is at RDP level 2, which is permanent. No tool can unlock it.');
       }
       if (prot && (prot.rdp_locked || prot.wrp_active) && !unlockAttempted) {
-        state('Factory-locked sonde detected. Clearing read-out and write protection - this mass-erases the chip...');
+        state('This sonde still has its factory protection. Removing it also erases the memory');
         unlockAttempted = true;
         await drv.unlock_option_bytes();
         // Make the new option bytes actually take effect. The L4 path ends with OBL_LAUNCH,
@@ -186,17 +185,16 @@ async function flashFirmware({ platform, binUrl, logEl, onState }) {
           await stlink._stlink.drive_nrst('pulse');
         } catch (e) {
           logger.warning('Could not pulse NRST after unlocking (' + errText(e) + '). If the sonde '
-            + 'still reports as protected, power-cycle it and flash again.');
+            + 'still reports as protected, switch it off and on and flash again.');
         }
-        logger.info('Sonde unlocked and erased successfully (read-out + write protection cleared).');
+        logger.info('Sonde unlocked and erased (read-out and write protection removed).');
         didUnlock = true;
       } else if (prot && (prot.rdp_locked || prot.wrp_active)) {
         // Second pass and still protected: the option bytes did not take. Flashing now would
         // silently fail to write the protected sectors, so stop instead of claiming success.
-        throw new Error('The sonde is still protected after the unlock attempt (read-out protection '
-          + (prot.rdp_locked ? 'ON' : 'off') + ', write protection ' + (prot.wrp_active ? 'ON' : 'off')
-          + '). Power-cycle the sonde and try again, or clear it with STM32CubeProgrammer - see the '
-          + 'flashing guide.');
+        throw new Error('The sonde is still protected (read-out protection '
+          + (prot.rdp_locked ? 'on' : 'off') + ', write protection ' + (prot.wrp_active ? 'on' : 'off')
+          + ').');
       }
 
       if (!didUnlock) {
@@ -204,31 +202,30 @@ async function flashFirmware({ platform, binUrl, logEl, onState }) {
         // That is expected on a locked chip and resolves itself after the unlock, but if we get
         // here with it unresolved we do not know the real flash size, so we must not program.
         if (info && info.flash_size_unknown) {
-          throw new Error('The sonde reports no readable flash size, but its protection registers read '
-            + 'as unlocked. Refusing to flash a part of unknown size. Power-cycle the sonde and try '
-            + 'again, or use STM32CubeProgrammer - see the flashing guide.');
+          throw new Error('The memory of this microcontroller is of unknown size, although it is not '
+            + 'protected. Nothing was written.');
         }
-        state('Found ' + types + '. Flashing ' + data.length + ' bytes (erase, program, verify)...');
+        state('Found ' + types + '. Writing and checking ' + data.length + ' bytes');
         await stlink.halt();
         await stlink.flash(FLASH_BASE, data);
-        state('Resetting the sonde to start the new firmware...');
+        state('Restarting the sonde');
         // Issue an MCU system reset over SWD so the sonde restarts into the new firmware
         // on its own (works on both the F100 Cortex-M3 and the L412 Cortex-M4).
         try { await stlink.reset(false); } catch (e) { /* falls back to a manual power cycle */ }
-        logger.info('Flash complete and verified. The sonde has been reset and should be running the new firmware.');
-        state('Done. ' + data.length + ' bytes flashed and verified. The sonde was reset automatically - '
-          + 'if it does not start, power-cycle it (remove and reinsert the batteries). Then disconnect the ST-Link.', 'ok');
+        logger.info('Written and checked. The sonde has been restarted.');
+        state('Done, ' + data.length + ' bytes are written and checked. The sonde has restarted with the new '
+          + 'firmware. If it does not start, take the batteries out and put them back. The ST-Link can go now.', 'ok');
         return;
       }
     } finally {
       try { await stlink.detach(); } catch (e) { /* ignore */ }
     }
     // reached only right after an unlock: let the target settle, then re-attach and flash
-    state('Sonde unlocked and erased successfully. Re-attaching to write the firmware...');
+    state('The sonde is unlocked. Connecting again to write the firmware');
     await sleep(1500);
   }
-  throw new Error('The sonde was unlocked and erased, but could not be re-attached automatically to flash it. '
-    + 'Power-cycle the sonde (and reconnect the ST-Link if needed), then click Flash again - it is now an open MCU.');
+  throw new Error('The sonde is unlocked and erased, but did not answer afterwards. Take its batteries out and '
+    + 'put them back, then click Flash again.');
 }
 
 // console.warn rather than .info: DevTools hides info-level logs under any non-default level

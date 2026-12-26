@@ -1,9 +1,9 @@
-import os, re, json, uuid, hashlib, functools, shutil, threading, queue, subprocess, zipfile, base64, secrets, time, random, sys, logging
+import os, re, json, uuid, hashlib, functools, gzip, mimetypes, shutil, threading, queue, subprocess, zipfile, base64, secrets, time, random, sys, logging
 import requests   # used directly in api_sonde_cal's except clause; also (re-)used by rs41_subframe
 from datetime import datetime, timedelta
 from pathlib import Path
 from io import BytesIO
-from flask import Flask, g, request, jsonify, send_file, send_from_directory
+from flask import Flask, abort, g, request, jsonify, send_file, send_from_directory
 
 logging.basicConfig(
     format='%(asctime)s %(levelname)-8s %(message)s',
@@ -21,12 +21,16 @@ MAX_UPLOAD_BYTES = 50 * 1024 * 1024   # 50 MB
 MAX_JSON_BYTES   = 256 * 1024
 app.config['MAX_CONTENT_LENGTH'] = MAX_JSON_BYTES
 
-# Do not let the browser hold on to the page or the flasher modules. flasher.js is an ES
-# module that imports vendor/webstlink/*.js, and every one of those is cached independently,
-# so after a server update a browser can happily keep running the previous release - the
-# server looks updated, the page does not, and the mismatch is invisible from both ends.
-# The files are small and served locally, so there is nothing to gain from caching them.
+# Browsers, and any CDN in front of the site, cache every file on its own. After an update
+# they could go on running modules of the previous release - the server looks updated, the
+# page does not, and the mismatch is invisible from both ends. So the page itself is never
+# cached, and everything it loads carries the version of the static files in its address:
+# /assets/<version>/flasher.js, and the modules that one imports. Those copies may be kept
+# for good, because an update changes their address.
 app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 0
+mimetypes.add_type('text/javascript', '.js')   # not in the tables of every Python release
+mimetypes.add_type('font/woff2', '.woff2')
+mimetypes.add_type('image/webp', '.webp')
 
 
 @app.errorhandler(413)
@@ -79,8 +83,8 @@ def _build_csp(nonce=None):
         ['script-src'] + own + ([f"'nonce-{nonce}'"] if nonce else [])
             + ['https://static.cloudflareinsights.com'] + _ANALYTICS_ORIGINS,
         ['script-src-attr', "'none'"],
-        ['style-src'] + own + ["'unsafe-inline'", 'https://fonts.googleapis.com'],
-        ['font-src'] + own + ['https://fonts.gstatic.com'],
+        ['style-src'] + own + ["'unsafe-inline'"],
+        ['font-src'] + own,
         ['img-src'] + own + ['data:', 'https://*.tile.openstreetmap.org'] + _ANALYTICS_ORIGINS,
         ['connect-src'] + own + ['https://cloudflareinsights.com'] + _ANALYTICS_ORIGINS + _CONNECT_EXTRA,
         ['object-src', "'none'"],
@@ -123,7 +127,7 @@ def _render_captcha(text):
     """Return a data: URL with the challenge as a raster PNG. There is deliberately no text
     based fallback (such as SVG): it would hand the answer to any script."""
     from PIL import Image, ImageDraw, ImageFont, ImageFilter
-    W, H = 210, 70
+    W, H = 240, 70
     img = Image.new('RGB', (W, H), (15, 23, 42))
     d = ImageDraw.Draw(img)
     for _ in range(6):
@@ -134,15 +138,13 @@ def _render_captcha(text):
         font = ImageFont.load_default(size=40)
     except TypeError:
         font = ImageFont.load_default()
-    x = 16
-    for ch in text:
+    for i, ch in enumerate(text):
         g = Image.new('RGBA', (42, 58), (0, 0, 0, 0))
         ImageDraw.Draw(g).text(
             (6, 4), ch, font=font,
             fill=(random.randint(120, 200), random.randint(160, 220), random.randint(200, 255)))
         g = g.rotate(random.uniform(-28, 28), expand=1, resample=Image.BICUBIC)
-        img.paste(g, (x, random.randint(0, 12)), g)
-        x += 31
+        img.paste(g, (30 + 36 * i - g.width // 2, (H - g.height) // 2 + random.randint(-3, 7)), g)
     for _ in range(200):
         img.putpixel((random.randint(0, W - 1), random.randint(0, H - 1)),
                      (random.randint(60, 120),) * 3)
@@ -164,15 +166,59 @@ def _security_headers(resp):
     resp.headers['X-Frame-Options'] = 'DENY'
     resp.headers['Referrer-Policy'] = 'no-referrer'
     resp.headers['Content-Security-Policy'] = _build_csp(g.get('csp_nonce'))
-    # Never cache the page or the scripts. Said explicitly (not just via
-    # SEND_FILE_MAX_AGE_DEFAULT) because this has to reach any CDN in front of the site
-    # as well: a cached .js there survives a full container rebuild and serves the old
-    # release to everyone. Compiled .bin downloads are unaffected, they are one-shot URLs.
-    ctype = (resp.headers.get('Content-Type') or '').split(';')[0].strip()
-    if ctype in ('text/html', 'text/javascript', 'application/javascript'):
+    # Never cache the page, or a script under an address without a version. Said explicitly
+    # (not just via SEND_FILE_MAX_AGE_DEFAULT) because this has to reach any CDN in front of
+    # the site as well: a cached .js there survives a full container rebuild and serves the
+    # old release to everyone. Compiled .bin downloads are unaffected, they are one-shot URLs.
+    if g.get('asset_is_current') and resp.status_code in (200, 206, 304):
+        resp.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+    elif resp.mimetype in ('text/html', 'text/javascript', 'application/javascript'):
         resp.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
         resp.headers['Pragma'] = 'no-cache'
+    return _compress(resp)
+
+
+_COMPRESSED_TYPES = {'text/html', 'text/css', 'text/plain', 'text/javascript', 'application/javascript',
+                     'application/json', 'image/svg+xml'}
+
+
+@functools.lru_cache(maxsize=64)
+def _gzipped_file(path, mtime_ns):
+    return gzip.compress(Path(path).read_bytes(), 9)
+
+
+def _compress(resp):
+    """Gzip text and the 3D models for clients that accept it: the page and its scripts get about four times smaller."""
+    path = g.get('asset_path')
+    model = path and resp.mimetype == 'application/octet-stream'
+    if not (model or resp.mimetype in _COMPRESSED_TYPES) or resp.status_code != 200 or request.method != 'GET':
+        return resp
+    resp.vary.add('Accept-Encoding')
+    if request.accept_encodings['gzip'] <= 0 or (resp.content_length or 0) < 1500:
+        return resp
+    resp.direct_passthrough = False
+    data = _gzipped_file(path, os.stat(path).st_mtime_ns) if path else gzip.compress(resp.get_data(), 5)
+    resp.set_data(data)
+    resp.headers['Content-Encoding'] = 'gzip'
+    etag, _ = resp.get_etag()
+    if etag:
+        resp.set_etag(etag, weak=True)   # not the same bytes as the uncompressed file
     return resp
+
+
+@functools.lru_cache(maxsize=1)
+def _assets_version_at(second):
+    root, h = Path(app.static_folder), hashlib.sha256()
+    for p in sorted(root.rglob('*')):
+        if p.is_file() and p.name != 'index.html':
+            st = p.stat()
+            h.update(f'{p.relative_to(root)}|{st.st_size}|{st.st_mtime_ns}\n'.encode())
+    return h.hexdigest()[:12]
+
+
+def _assets_version():
+    """Changes with every change of a static file, also while the server runs. Checked at most once a second."""
+    return _assets_version_at(int(time.monotonic()))
 
 
 # Mounted volumes
@@ -966,14 +1012,27 @@ def _retention_worker():
 @app.route('/')
 @app.route('/index.html')   # otherwise the static route would serve it without a nonce
 def serve_index():
-    # Fill in the CSP nonce and the optional analytics snippet, whose scripts need it too.
+    # Fill in the address of the static files, the CSP nonce and the optional analytics
+    # snippet, whose scripts need the nonce too.
     g.csp_nonce = secrets.token_urlsafe(16)
     html = (Path(app.static_folder) / 'index.html').read_text(encoding='utf-8')
+    html = html.replace('__ASSETS__', f'assets/{_assets_version()}')
     if ANALYTICS_HEAD:
         snippet = re.sub(r'<script\b(?![^>]*\bnonce=)', '<script nonce="__CSP_NONCE__"',
                          ANALYTICS_HEAD, flags=re.IGNORECASE)
         html = html.replace('</head>', snippet + '\n</head>', 1)
     return app.response_class(html.replace('__CSP_NONCE__', g.csp_nonce), mimetype='text/html')
+
+
+@app.route('/assets/<version>/<path:name>')
+def serve_asset(version, name):
+    # A page from before an update still gets its file, only without permission to keep it.
+    if name == 'index.html':
+        abort(404)
+    resp = send_from_directory(app.static_folder, name)
+    g.asset_path = os.path.join(app.static_folder, name)
+    g.asset_is_current = version == _assets_version()
+    return resp
 
 
 @app.route('/api/captcha')
@@ -1339,7 +1398,9 @@ def api_job(job_id):
         return jsonify(ok=False, error='Not found'), 404
     order, _, waiting = _queue_counts()
     # Explicit list, so server paths and other internals never leak by accident.
-    out = {k: job[k] for k in ('id', 'status', 'platform', 'serial', 'logs', 'bin_name', 'error', 'created')}
+    out = {k: job[k] for k in ('id', 'status', 'platform', 'serial', 'bin_name', 'error', 'created')}
+    # ?from=<number of lines the page already has> saves sending the whole log every second
+    out['logs'] = job['logs'][max(0, request.args.get('from', 0, type=int)):]
     out['queue_position'] = order.index(job_id) if job_id in order else -1
     out['queue_waiting']  = waiting
     return jsonify(ok=True, **out)

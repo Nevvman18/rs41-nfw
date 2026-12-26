@@ -6,6 +6,9 @@
  * Ported from lib/dbg.py in the pystlink project,
  * Copyright Pavel Revak 2015
  *
+ * RS41-NFW: the drivers pass the limits and the value as an object ({value_min, value_max},
+ * {value}), which these functions did not read, so the progress bar never moved. The log
+ * element also gets an event with every step, for the memory map of the Firmware Builder.
  */
 
 /* eslint no-console: "off" */
@@ -79,6 +82,9 @@ export default class Dbg {
     }
 
     bargraph_start(msg, value_min = 0, value_max = 100, level = 1) {
+        if (typeof value_min === "object") {
+            ({value_min = 0, value_max = 100, level = 1} = value_min);
+        }
         this._start_time = Date.now();
         if ((this._verbose < level)) {
             return;
@@ -98,7 +104,16 @@ export default class Dbg {
         }
     }
 
+    _report(percent) {
+        if (this._log) {
+            this._log.dispatchEvent(new CustomEvent("progress-step", {detail: {step: this._bargraph_msg, percent}}));
+        }
+    }
+
     bargraph_update(value = 0, percent = null) {
+        if (value !== null && typeof value === "object") {
+            ({value = 0, percent = null} = value);
+        }
         if ((! this._bargraph_msg)) {
             return;
         }
@@ -112,6 +127,7 @@ export default class Dbg {
         if (percent > 100) {
             percent = 100;
         }
+        this._report(percent);
         if (this._progress_bar) {
             this._progress_bar.value = percent;
         }
@@ -119,6 +135,7 @@ export default class Dbg {
 
     bargraph_done() {
         if (this._bargraph_msg) {
+            this._report(100);
             if (this._progress_bar) {
                 this._progress_bar.value = 100;
             }

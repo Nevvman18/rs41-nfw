@@ -91,7 +91,7 @@ The system should now be ready. If you have trouble at this stage, double-check 
 
 ## Connecting the serial interface to the sonde
 
-To use the **RS41-NFW Sounding Software** capabitilies for **Ground Control and preparation**, after successful firmware flashing you need to connect a serial adapter to the sonde's XDATA port.
+**Ground Control** in the [NFW Sounding Software](../README.md#rs41-nfw-sounding-software) talks to the sonde over a cable: a USB-UART adapter with **3.3 V** levels (5 V can destroy the processor), connected to the XDATA port of a sonde that already runs RS41-NFW.
 
 The connector has a pinout like this:
 ```
@@ -117,7 +117,9 @@ Wire it as follows:
 * RS41-**XDATA_TX** -> UART adapter **RX pin** (RS41-XDATA_TX is on XDATA pin 3)
 * Power the sonde via system power - for example with 2xAA batteries (as the sonde could for a while draw a larger current during reconditioning phase).
 
-The Ground Control should now be ready and the serial adapter after connecting shoud be visible in conenction settings in NFW Sounding Software.
+Open **Ground Control**, press **Connect** and choose the port of the adapter. The speed is found automatically. The guide *Connect the serial cable* on the same page shows the wiring step by step.
+
+With an OIF411 plugged in (`xdataPortMode = 3`) connect only GND and the RX pin of the adapter: two transmitters on the XDATA_RX line disturb each other.
 
 
 ## Method A - OpenOCD (terminal, cross-platform)
@@ -129,14 +131,13 @@ Install it from your package manager, for example on Debian / Ubuntu:
 sudo apt install openocd
 ```
 
-Run the commands from the folder where you saved the `.bin`, and replace `FIRMWARE.bin` with the file you downloaded. OpenOCD resets the target between invocations on its own, so there is nothing to unplug or power-cycle by hand. All RS41 MCUs flash to `0x08000000`.
+Run the commands from the folder where you saved the `.bin`, and replace `FIRMWARE.bin` with the file you downloaded. All RS41 MCUs flash to `0x08000000`.
 
 **Older boards (`RSM4x2` / `RSM4x1`, STM32F100):**
-The STM32F100C8 has 64 KB of flash, which is pages 0...63 (1 KB each).
 ```bash
-# 1. Clear write protection on every flash page
+# 1. Remove the write protection
 openocd -f interface/stlink.cfg -f target/stm32f1x.cfg \
-  -c "init; halt; flash protect 0 0 63 off; exit"
+  -c "init; halt; flash protect 0 0 last off; exit"
 
 # 2. Flash, verify and start the firmware
 openocd -f interface/stlink.cfg -f target/stm32f1x.cfg \
@@ -144,15 +145,15 @@ openocd -f interface/stlink.cfg -f target/stm32f1x.cfg \
 ```
 
 **Newer boards (`RSM4x4` / `RSM4x5`, STM32L412):**
-On the L412, `stm32l4x unlock 0` drops read-out protection to level 0, which mass-erases a factory-locked chip.
+On the L412, `stm32l4x unlock 0` drops read-out protection to level 0, which mass-erases a factory-locked chip. `stm32l4x option_load 0` restarts the chip with the new settings, which would otherwise wait for the next power-on. OpenOCD may report an error at this moment, because the chip resets under it.
 ```bash
-# 1. Drop read-out protection to level 0 (mass-erases a locked chip)
+# 1. Remove the read-out protection (this erases a locked chip)
 openocd -f interface/stlink.cfg -f target/stm32l4x.cfg \
-  -c "init; halt; stm32l4x unlock 0; exit"
+  -c "init; halt; stm32l4x unlock 0; stm32l4x option_load 0; exit"
 
-# 2. Clear write protection on all sectors
+# 2. Remove the write protection
 openocd -f interface/stlink.cfg -f target/stm32l4x.cfg \
-  -c "init; halt; flash protect 0 0 last off; exit"
+  -c "init; halt; flash protect 0 0 last off; stm32l4x option_load 0; exit"
 
 # 3. Flash, verify and start the firmware
 openocd -f interface/stlink.cfg -f target/stm32l4x.cfg \
@@ -163,6 +164,7 @@ Notes:
 * `interface/stlink.cfg` selects an ST-Link programmer; `target/stm32f1x.cfg` / `target/stm32l4x.cfg` select the MCU family. These config files ship with OpenOCD.
 * `program ... verify reset exit 0x08000000` writes the `.bin`, verifies it, resets the chip so the firmware starts, then exits OpenOCD.
 * The protection-clearing steps are the one-time unlock. Once a sonde is unlocked you only need the final `program` step for future updates.
+* If the chip still counts as protected after the unlock, take its power away for half a minute (batteries out, ST-Link unplugged) and run the commands again.
 * If OpenOCD cannot attach because the chip is running or protected, add `-c "reset_config srst_only srst_nogate"` before the action, or briefly hold the sonde in reset while it connects.
 * RS41-NFW lets the processor sleep whenever it waits. A programmer can still reach it during the first 15 minutes after power-on. If it cannot attach later, switch the sonde off and on, or connect under reset.
 
@@ -171,13 +173,13 @@ Notes:
 
 The friendliest GUI option, and a convenient way to change the option bytes by hand on a factory-new sonde.
 
-### A.1 Connect
+### B.1 Connect
 
 * Start STM32CubeProgrammer. By default you should see the [main window](./photos/main_window.png).
 * Power the sonde on, then select **ST-LINK** as the programmer and click **Connect** ([screenshot](./photos/stlink-connection.png)).
   * If the connection is refused because of read-out protection, or because RS41-NFW has been running for over 15 minutes (its processor sleeps then), set the connection **mode** to **Under reset** (top-right of the ST-LINK panel) and connect again.
 
-### A.2 Unlock the factory protection (one time per sonde)
+### B.2 Unlock the factory protection (one time per sonde)
 
 Open the **Option bytes** (OB) page and set the values for your MCU:
 
@@ -197,7 +199,7 @@ Then open **Erasing & Programming** ([page](./photos/erase_and_upload.png)) and 
 
 The MCU is now unlocked and stays unlocked for the rest of its life.
 
-### A.3 Flash the firmware
+### B.3 Flash the firmware
 
 * On the **Erasing & Programming** page, select your `.bin` in the **File path** field (make sure it is the build for *your* board).
 * Tick **Verify programming**, and make sure **Skip flash erase before programming** is **unchecked**.
@@ -261,7 +263,7 @@ The [NFW Sounding Software](../README.md#rs41-nfw-sounding-software) can drive y
 * An **ST-Link V2 / V2-1 / V3** wired to the sonde exactly as in [Connecting the programmer to the sonde](#connecting-the-programmer-to-the-sonde). The wiring is identical to every other method.
 * A **WebUSB-capable browser on desktop**: Google Chrome, Microsoft Edge or Opera. For example Firefox does not implement WebUSB and will not work.
 * The **operating-system access** for the browser to open the ST-Link as a raw USB device (below). This is the one extra step compared to the desktop tools, and it is a one-time setup per computer.
-  * **Chances are you don't need to do any changes to the system** - many people already have a working system (if they played with STM32s). To verify this, please compile a firmware, and after plugging the ST-Link, click the button to check the connection. 
+  * **Chances are you don't need to do any changes to the system** - many people already have a working system (if they played with STM32s). To find out, compile a firmware, plug in the ST-Link and click **Check ST-Link access**.
 
 ### Windows: give the browser access to the ST-Link (WinUSB via Zadig)
 
@@ -274,7 +276,7 @@ On Windows the ST-Link normally binds to ST's own driver, which the browser cann
 5. Reconnect the ST-Link. The browser can now see it.
 
 > [!NOTE]
-> Swapping to WinUSB means STM32CubeProgrammer / the ST-Link GUI may no longer see this ST-Link until you restore ST's driver (Zadig -> pick the ST driver again, or reinstall the ST-Link driver). HOWEVER - when I have tested, while having the STM32Cube installed, the ST's drivers actually support WebUSB flashing - therefore just click the Check ST-Link Access button after compiling.
+> Swapping to WinUSB means STM32CubeProgrammer / the ST-Link GUI may no longer see this ST-Link until you restore ST's driver (Zadig -> pick the ST driver again, or reinstall the ST-Link driver). HOWEVER - when I have tested, while having the STM32Cube installed, the ST's drivers actually support WebUSB flashing - therefore just click the **Check ST-Link access** button after compiling.
 
 ### Linux: allow non-root access (udev rule)
 
@@ -317,7 +319,7 @@ Unlike the desktop steps, you do **not** need a separate unlock pass. When the f
 ### Flashing
 
 1. Build your firmware in the Sounding Software.
-2. Click **Check ST-Link access** first if you are unsure your setup works, then **Flash `<board>` over WebUSB** and pick your ST-Link in the device prompt.
+2. Click **Check ST-Link access** first if you are unsure your setup works, then **Flash the sonde** and pick your ST-Link in the device prompt.
 3. The tool identifies the MCU, clears protection if needed, then erases, writes the `.bin` at `0x08000000`, verifies and resets - with a live log.
 4. Disconnect, insert the batteries. You have a flashed sonde now!
 
@@ -332,5 +334,5 @@ If you compiled the firmware locally and just want the IDE to flash it for you:
 * Select the correct board model (see the [operation manual](./OPERATION_MANUAL.md#board-revision)).
 * Select **(IDE) Tools -> Programmer: -> STMicroelectronics ST-LINK**.
 * With the programmer wired up, click **Upload** (Ctrl-U). The IDE compiles and then flashes through STM32CubeProgrammer. When you see a message like *Start application achieved successfully*, the firmware is running.
-* A factory-new sonde still has to be [unlocked once](#a2-unlock-the-factory-protection-one-time-per-sonde) before the IDE can program it.
+* A factory-new sonde still has to be [unlocked once](#b2-unlock-the-factory-protection-one-time-per-sonde) before the IDE can program it.
 * Disconnect the cables, insert the batteries, and follow the [Operation manual](./OPERATION_MANUAL.md). The sonde stays off until you turn it on with the button.

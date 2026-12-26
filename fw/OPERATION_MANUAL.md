@@ -85,16 +85,16 @@ On power-up the firmware runs its start-up sequence (hardware init, sensor boom 
 
 ### Operation stages
 
-The firmware reports a numeric **operation stage** (e.g. `01`...`59`) throughout start-up and flight. With the XDATA port in mode 1 these are printed on the serial log and shown live by the Ground Station tab of the Sounding Software, so you always know what the sonde is doing. Stage **59 - READY FOR FLIGHT** means start-up and all calibrations finished without error and the sonde is cleared for launch. A [weather station](#weather-station) ends in stage **71** (working), after **70** (finding its position).
+The firmware reports a numeric **operation stage** (e.g. `01`...`59`) throughout start-up and flight. With the XDATA port in mode 1 these are printed on the serial log, and Ground Control in the Sounding Software shows live in plain words what the sonde is doing. Stage **59 - READY FOR FLIGHT** means start-up and all calibrations finished without error and the sonde is cleared for launch. A [weather station](#weather-station) ends in stage **71** (working), after **70** (finding its position).
 
 ### Status LEDs
 
-This is the same scheme the Sounding Software shows next to the ground-check steps.
+The guide *Start and LED signals* in the Sounding Software shows the same on a model of the sonde.
 
 LED meaning during **normal operation**:
 * **Solid green** - running OK, a GPS fix is held and there are no warnings. Ready, or flying normally.
 * **Solid orange** - running OK, but with fewer than 5 satellites: searching, or the fix is still weak.
-* **Solid red** - on-board diagnostics have detected an error (sensor-boom fault, RPM411 fault, calibration error, battery warning, etc.). See Ground Control diagnostics / serial log.
+* **Solid red** - on-board diagnostics have detected an error (sensor-boom fault, RPM411 fault, calibration error, battery warning, etc.). Ground Control tells which one under *Is everything in order?*, and the serial log has it as well.
 * **Off** - LEDs disabled, or the sonde climbed above the auto-disable altitude.
 
 LED meaning during **start-up and calibration**:
@@ -262,7 +262,7 @@ In factory mode the NFW start-up calibrations (temperature offset, zero-humidity
 * **Temperature check** (`factoryTemperatureCheck`, runs first): compares the main and heater temperature sensors and flags an error if they differ by more than 3 C. It auto-retries up to twice before flagging. Start-up only - it cannot be re-run from Ground Control, because by then the humidity check may have heated the boom.
 * **Humidity check** (`factoryHumidityCheck`): heats the sensor to ~138 C and keeps it there for 30 s (reconditioning, counted from the moment it passes 115 C), then holds ~135 C and verifies a bone-dry reading below 3 %RH (Vaisala calls it zero-humidity check). The whole check takes about a minute. It flags an error if the sensor does not exceed 115 C within a minute, or if the hot sensor does not read dry. This one **can** be re-run from Ground Control if needed.
 
-Ground Control auto-detects the mode and shows the matching controls - the full NFW calibration command set, or just the original checks - plus a diagnostics panel listing each boom and check status.
+Ground Control recognises the mode and offers the matching commands: the full set for the NFW calibration, or only the humidity check. *Is everything in order?* lists the state of the boom and of every check.
 
 ### Measurement corrections
 
@@ -282,7 +282,7 @@ Sources: [Lee et al. 2022](https://doi.org/10.5194/amt-15-1107-2022) and [von Ro
 > Applies to **NFW mode** only. In Vaisala factory calibrations mode the temperature comes straight from the factory polynomial and no offset calibration is run.
 
 Boom sensors are linear but each has its own offset, which you should correct (Section 16). Choose one method:
-1. **Known ambient temperature** (`autoTemperatureCalibration = true`, `autoTemperatureCalibrationMethod = 1`): set `environmentStartupAirTemperature` to the temperature where the sonde is powered on. The most accurate method - residual error is roughly **0 to 1.5 C**. You must power on in that exact environment. After it runs, read the computed `mainTemperatureCorrectionC` from the serial log or Ground Station and, for future flights, enter it manually and turn auto-cal off.
+1. **Known ambient temperature** (`autoTemperatureCalibration = true`, `autoTemperatureCalibrationMethod = 1`): set `environmentStartupAirTemperature` to the temperature where the sonde is powered on. The most accurate method - residual error is roughly **0 to 1.5 C**. You must power on in that exact environment. After it runs, read the computed `mainTemperatureCorrectionC` from the serial log or Ground Control and, for future flights, enter it manually and turn auto-cal off.
 2. **Average PCB temperature** (`autoTemperatureCalibrationMethod = 2`): compares the reading to the PCB temperature, which must already be stabilised at the air temperature. Less accurate - error roughly **0 to 3 C**; works best between about 5 and 32 C.
 3. **Manual offset**: start at 0, compare against a reference thermometer, and set `mainTemperatureCorrectionC = actualTemp - sondeReading`.
 
@@ -295,7 +295,7 @@ The humidity module's own temperature sensor is corrected automatically against 
 
 NFW reads humidity from the sensor's **capacitance** and derives RH from a zero-humidity reference plus a temperature compensation (Section 17). Enable the module with `humidityModuleEnable`.
 
-* **Zero-humidity calibration** (`zeroHumidityCalibration`): on start-up the sensor is heated above 100 C (PID-stabilised) to drive off all moisture, giving a known 0 %RH reference. This is the same idea Vaisala uses before launch and is safe. Read the resulting `zeroHumidityCapacitance` from the Ground Station / serial; to skip the heating step on later start-ups (for example powering on outdoors in winter), enter that value and disable `zeroHumidityCalibration`.
+* **Zero-humidity calibration** (`zeroHumidityCalibration`): on start-up the sensor is heated above 100 C (PID-stabilised) to drive off all moisture, giving a known 0 %RH reference. This is the same idea Vaisala uses before launch and is safe. Read the resulting `zeroHumidityCapacitance` from Ground Control or the serial log; to skip the heating step on later start-ups (for example powering on outdoors in winter), enter that value and disable `zeroHumidityCalibration`.
 * **Reconditioning** (`reconditioningEnabled`, `reconditioningTemperature`, default 140 C): an optional ~1 minute high-temperature pass that removes contaminants from the sensor before the zero-humidity step. Recommended together with zero-humidity calibration.
 * **Range delta** (`humidityCapacitanceRangeDelta`): the capacitance span between 0 %RH and 100 %RH. The default is an empirical average across many booms. For best accuracy, enable `humidityCalibrationDebug`, expose the sensor to about 100 %RH (above boiling water, sensor pointing up, clear of condensation), record the peak delta, enter it, and turn the debug mode off. Ground Control can start the same measurement and end it. After 30 minutes it ends by itself. The sonde does not transmit until then. The humidity is still computed with the value from the settings.
 
@@ -365,7 +365,7 @@ The limits are loose on purpose: in doubt the GPS is right. The fastest of 40 re
 
 The XDATA expansion port on the bottom of the sonde is configured by `xdataPortMode` (Section 12):
 * **0** - disabled.
-* **1** - **combined log + telemetry (recommended).** Emits human-readable `[info]` / `[warn]` / `[err]` lines and periodic compact `$NFW` telemetry frames at 115200 bps. This is the mode the **Ground Station** tab reads.
+* **1** - **combined log + telemetry (recommended).** Emits human-readable `[info]` / `[warn]` / `[err]` lines and periodic compact `$NFW` telemetry frames at 115200 bps. This is the mode for **Ground Control**.
 * **3** - **OIF411 ozone sonde** (9600 bps). The `$NFW` telemetry frames are sent in this mode too, at the same speed.
 * **4** - [simple list of values](#simple-list-of-values) (115200 bps) for data loggers and your own projects.
 
@@ -499,7 +499,7 @@ The Data Recorder runs on **both** board revisions (the older RSM4x2 fits it bec
 * **After landing** the heaters of the sensor boom switch off.
 * **Post-landing ultra power-save** (`ultraPowerSaveAfterLanding`, RSM4x4): 20 minutes after landing the GPS and all the sensors switch off too, and the sonde transmits only the last position over Horus + APRS every 3 minutes, maximising battery life before recovery. There is no way back from it, so it waits while the GPS position is doubtful or the air is colder than -40 C: the sonde may still be in the air then.
 * **Auto-reset** (`autoResetEnable`, default 7 days): periodically resets the MCU during long stationary deployments to avoid any long-uptime issues.
-* **Estimated power draw** (Firmware Builder, RSM4x4): the Power Management section shows a rough current draw at 3 V across the factory battery terminals for the current settings - the ~400-600 mA humidity-check / zero-RH calibration spike in the first minute after power-on, and the average in-flight draw built up from the base PCB (~48 mA) plus each enabled subsystem (RPM411, sensor boom, humidity and reference heating, GPS mode). The radio's ~75 mA transmit draw is listed separately, as it is only pulled during each packet. These are guide figures, not a spec. They were measured before the processor started to sleep, so the real draw is a few mA lower.
+* **Estimated power draw** (Firmware Builder, RSM4x4): the *Power management* section shows a rough current draw at 3 V across the factory battery terminals for the current settings - the ~400-600 mA humidity-check / zero-RH calibration spike in the first minute after power-on, and the average in-flight draw built up from the base PCB (~48 mA) plus each enabled subsystem (RPM411, sensor boom, humidity and reference heating, GPS mode). The radio's ~75 mA transmit draw is listed separately, as it is only pulled during each packet. These are guide figures, not a spec. They were measured before the processor started to sleep, so the real draw is a few mA lower.
 
 
 ## Final words

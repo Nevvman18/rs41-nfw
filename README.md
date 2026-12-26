@@ -11,9 +11,9 @@ This project is an approach for reusing [all revisions](./hw/README.md#older-vs-
 >
 > 1. **Configure** - open the **Firmware Builder**, pick your board (`RSM4x4/4x5` or `RSM4x2/4x1`) and set your options with guided help.
 > 2. **Compile** - one click builds your firmware on the server and hands you a ready `.bin`.
-> 3. **Flash** - press **Flash over WebUSB** and the page writes it to your sonde through your ST-Link. A factory-new sonde is **unlocked automatically** first. You do **not** need to flash manually - the browser does it. A full flashing reference is in [FLASHING.md](./fw/FLASHING.md).
+> 3. **Flash** - press **Flash the sonde** and the page writes it to your sonde through your ST-Link. A factory-new sonde is **unlocked automatically** first. You do **not** need to flash manually - the browser does it. A full flashing reference is in [FLASHING.md](./fw/FLASHING.md).
 >
-> The same page also has a **Ground Control**: connect the sonde over USB-serial for pre-flight checks, live sensor readout, diagnostics and a map. Wiring for both the programmer and the serial adapter is in the [flashing guide](./fw/FLASHING.md).
+> The same page also has a **Ground Control**: connect the sonde over USB-serial for pre-flight checks, live readings, charts, diagnostics and a map. Its **Guides** show with animated 3D models how to open the sonde, connect the programmer or the serial adapter, fit the RPM411 and prepare the launch. The wiring is in the [flashing guide](./fw/FLASHING.md) as well.
 >
 > Full description in the [RS41-NFW Sounding Software](#rs41-nfw-sounding-software) section below. Prefer to do it by hand? The [manual flashing](#firmware-flashing) and [local build](#firmware-compilation) routes are still fully documented.
 
@@ -76,7 +76,7 @@ This project is an approach for reusing [all revisions](./hw/README.md#older-vs-
 * Support for extending hardware capabilities, including **XDATA port**, which allows usage of Sounding Software or external XDATA instruments (ozone interface)
 * **Atmospheric ozone sounding** with the Vaisala **OIF411** ECC instrument over the XDATA port - full telemetry decoded and transmitted to ground
 * **Data Recorder** - extended diagnostic telemetry (GPS quality, flight statistics, thermal/heater state) sent as extra Horus V3 pages at a set interval
-* Dedicated **[RS41-NFW Sounding Software](#rs41-nfw-sounding-software)** ([nfw.flada.ovh](https://nfw.flada.ovh)) - a **browser-based firmware builder and ground station**, so no Arduino IDE or toolchain setup is needed!
+* Dedicated **[RS41-NFW Sounding Software](#rs41-nfw-sounding-software)** ([nfw.flada.ovh](https://nfw.flada.ovh)) - **firmware builder, ground control and 3D guides in the browser**, so no Arduino IDE or toolchain setup is needed!
 * And many many more... (open the firmware builder in NFW Sounding Software to get an idea of all the available features)
 
 
@@ -121,7 +121,7 @@ For more details about HAB and sonde hunting, please look on google and social m
 ## RS41-NFW Sounding Software
 A single web application that takes you from a blank sonde to a flight-ready one, entirely in the browser, at [nfw.flada.ovh](https://nfw.flada.ovh) - ready to use, nothing to install. It is the recommended way to use RS41-NFW.
 
-Besides the home page it has **two tools**.
+Besides the home page it has **two tools** and a set of **guides**.
 
 ### Firmware Builder
 Builds a ready-to-flash `.bin` without any local toolchain (no Arduino IDE, no STM32 core, no libraries).
@@ -129,7 +129,8 @@ Builds a ready-to-flash `.bin` without any local toolchain (no Arduino IDE, no S
 * **Firmware source** - fetch the latest firmware straight from this GitHub repository.
 * **Board selection** - pick `RSM4x4 / RSM4x5` (STM32L412) or `RSM4x2 / RSM4x1` (STM32F100). The main differences between them (GPS module, power draw, radio modes) are listed there, so you know what your board supports before you build - I really recommend only to use the new RS41 revisions if possible.
 * **Profiles** - one click sets up everything that depends on the use: a flight with the best data, a flight with a long endurance or a weather station. Your callsigns, frequencies and calibration stay as they are, the changed settings are marked, and *Undo* brings the previous ones back.
-* **Guided configuration** - every firmware option from `CONFIG.h` is exposed as a form with tons of manuals and guides. Irrelevant options hide themselves based on the board and your other choices.
+* **Guided configuration** - every firmware option from `CONFIG.h` is exposed as a form with tons of manuals and guides. Irrelevant options hide themselves based on the board and your other choices. Press `/` to search for a setting.
+* **Time slots** - a picture of the current minute shows when each mode transmits with your settings, and warns when the packets need more time than there is.
 * **Online compile** - one click compiles your configuration fast on the server. When it finishes, you **flash it in the browser** or download the compiled `.bin`, and you can also **Save settings** to reload later.
 * **Settings file (local only)** - save the whole configuration to a small text file and load it back later, all in the browser. The file is generated and parsed on your machine and never uploaded, so a configuration you share stays yours. Handy for keeping a per-sonde profile or reusing a known-good setup.
 * **Flashing** - after a successful build the page shows exactly what to do next: **flash from your browser** (Chromium WebUSB) with your ST-Link, flash the `.bin` with [OpenOCD](#firmware-flashing) (cross-platform terminal commands auto-matched to your MCU), or with [STM32CubeProgrammer](#firmware-flashing) (Windows/Linux GUI)
@@ -138,9 +139,14 @@ Builds a ready-to-flash `.bin` without any local toolchain (no Arduino IDE, no S
 Connects directly to the sonde over USB (to the sonde's XDATA UART pins) and turns the pre-flight routine into a clear checklist. It uses the browser **Web Serial API**, so it runs in a Chromium-based browser (Chrome / Edge) with no driver or app to install. <br>
 If you don't know how to connect the sonde to your computer via serial adapter, check the [serial connection guide](./fw/FLASHING.md#connecting-the-serial-interface-to-the-sonde).
 
-* **Live telemetry** - decodes the compact serial frames the firmware emits: operation stage, all temperatures, humidity, pressure, diagnostics and debug, battery voltage, radio status and more.
-* **Pre-flight ground check** - a multi-phase guided procedure that walks you through start-up, calibration, sensor and GPS verification, up to the *ready for flight* stage, with detailed instructions and diagnostics.
-* **Sensors and charts** - inline charts for the sensor and heater values, a pressure readout, and a GPS with stats and live position pin.
+* **Ground check** - what the sonde is doing now and what to do next, from switching it on to *ready for flight*, with a list of everything that is checked and the cause when something is wrong.
+* **Sensors, power, GPS and radio** - charts with the exact values under the cursor, raw readings and corrections, heaters, a map with the track, satellites of each system, and the transmissions on a waterfall. All readings can be saved as a CSV file.
+* **Log and all values** - everything the sonde writes, with a filter for warnings and errors, and every value of the serial frames with a search.
+* **Commands** - check, clean or calibrate the sensors, restart the sonde or switch it off.
+* **Simulated flight** - *Play a simulated flight* shows it all without a sonde.
+
+### Guides
+Animated instructions with 3D models that you can turn: the parts of the sonde, its board model and serial number, the RPM411 module, the ST-Link and the serial cable pin by pin, the LED signals, time slots, the launch, and ozone sounding. The *Show me* buttons in the builder and in Ground Control open the right one.
 
 
 ### Self-hosting
@@ -152,7 +158,7 @@ mkdir -p workspace logs          # must be writable by uid 1000
 docker compose up -d --build     # http://localhost:5005
 ```
 
-Then open the page and press **Fetch latest from GitHub** once. After every update of the repository run `docker compose up -d --build` again. Everything the page needs, except map tiles and fonts, is served by the container.
+Then open the page and press **Fetch latest from GitHub** once. After every update of the repository run `docker compose up -d --build` again. Everything the page needs, except map tiles, is served by the container.
 
 Settings (the `environment` section of `docker-compose.yml`):
 
@@ -169,7 +175,21 @@ Good to know when exposing it:
 * Every build starts from a clean `CONFIG.h`, so settings never carry over between visitors. A build is reachable only through its random id, and the server remembers the last 200 builds until it restarts.
 
 ### Changing the page
-After using a Tailwind class for the first time in `static/index.html`, run `tools/build-css.sh` (needs Node.js). Inline handlers such as `onclick="..."` are blocked by the Content-Security-Policy, use `data-on-click="fn('arg')"` instead (see *Event wiring* in `index.html`).
+The page is plain HTML, CSS and JavaScript without a build step, in `rs41-nfw_souding-software/backend/static`:
+
+| File | What it does |
+| --- | --- |
+| `index.html`, `app.css`, `app.js` | the page, the form of the Firmware Builder, compiling |
+| `flasher.js` | flashing over WebUSB |
+| `ui/builder.js`, `ui/builder.css` | list of sections, search, picture of the time slots, map of the flash memory |
+| `ui/ground.js`, `ui/serial.js`, `ui/charts.js`, `ui/sonde-view.js` | Ground Control |
+| `ui/home.js`, `ui/guides.js`, `ui/site.css` | home page and guides |
+| `ui/sky.js`, `ui/stage.js`, `ui/models.js`, `ui/ozone.js`, `ui/radio.js` | sky, 3D stage, 3D models, time slots with the waterfall |
+
+* After using a Tailwind class for the first time run `tools/build-css.sh`, after importing something new from three.js `tools/build-three.sh` (both need Node.js and are in `rs41-nfw_souding-software/backend`).
+* Icons are symbols at the top of the Firmware Builder in `index.html`, used as `<svg class="ico"><use href="#i-name"/></svg>`. They come from [Lucide](https://lucide.dev).
+* Inline handlers such as `onclick="..."` are blocked by the Content-Security-Policy, use `data-on-click="fn('arg')"` instead (see *Event wiring* in `app.js`).
+* The files are served from `/assets/<version>/`, where the version changes with every file. Refer to them as `__ASSETS__/...` in `index.html`, and relative to the module in JavaScript.
 
 ## Installation guide
 **The simplest path is the [NFW Sounding Software](#rs41-nfw-sounding-software) ([nfw.flada.ovh](https://nfw.flada.ovh)): configure and compile in the browser, then flash.** No more hard compilation guides.
@@ -242,6 +262,8 @@ See: [hw/README.md](./hw/README.md)
     * **Profiles in the Firmware Builder.** Best data, long endurance or weather station: one click sets everything that depends on the use, and *Undo* takes it back.
   * **Ozone.** The pump efficiency table is the one for 3.0 cm3 of cathode solution (it was an average of two columns), and the preparation guide follows the Vaisala and WMO/ASOPOS documents.
   * **Sounding Software**
+    * **A new page**, also for phones and with a dark theme. The Firmware Builder got a search for settings and a picture of the time slots, and it follows the compilation and the flashing step by step. Ground Control is new: every value with charts, a map, the log, the cause of each fault, and a simulated flight to try it without a sonde. Animated [guides](#guides) with 3D models show how to open, wire, flash and launch the sonde. The fonts are no longer loaded from Google, the files are compressed and loaded only when they are needed.
+    * **Fixed.** The progress bar of the browser flasher stayed at 0 %, the picture for the verification cut off its last character, and the OpenOCD commands that remove the factory protection (here and in [FLASHING.md](./fw/FLASHING.md)) failed on the old boards since OpenOCD 0.11, while on the new ones they waited for a power cycle that nobody mentioned.
     * Calibration data from SondeHub is validated on the server and shown as plain text (it could carry HTML that ran in the browser). Leaflet and Tailwind are served locally, with a Content-Security-Policy on top.
     * Settings of one build no longer leak into the next one, and firmware cannot be replaced while a build is running. On a slow connection the defaults arriving late no longer overwrite what you have already entered.
     * Build ids are long and random, one rating per build, limits on request sizes, queue use and memory, optional log retention. Pinned dependencies and `arduino-cli`. New [self-hosting](#self-hosting) docs.

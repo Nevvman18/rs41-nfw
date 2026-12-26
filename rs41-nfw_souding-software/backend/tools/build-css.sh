@@ -5,5 +5,5 @@ set -eu
 cd "$(dirname "$0")/.."
 printf '@tailwind base;\n@tailwind components;\n@tailwind utilities;\n' |
   npx --yes tailwindcss@3.4.17 --input - --minify \
-    --content './static/index.html,./static/flasher.js' \
+    --content './static/index.html,./static/app.js,./static/flasher.js,./static/ui/*.js' \
     --output static/vendor/tailwind/tailwind.css
