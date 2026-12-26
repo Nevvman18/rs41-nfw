@@ -43,7 +43,7 @@ I wish You high, successful flights with a lot of data gathered with this firmwa
 Franek,
 Author of RS41-NFW
 */
-#define NFW_VERSION "RS41-NFW v77, GPL-3.0 Franek Lada (nevvman, SP5FRA)"  //This is the firmware version You are running
+#define NFW_VERSION "RS41-NFW v78, GPL-3.0 Franek Lada (nevvman, SP5FRA)"  //This is the firmware version You are running
 
 //===== Libraries and lib-dependant definitions (nothing to modify)
 /* No libraries are required to be installed, all dependencies are shipped within the project folder. */
@@ -99,6 +99,15 @@ static_assert(!(weatherStationMode && foxHuntMode), "Choose one: weatherStationM
 static_assert(stationReportInterval >= 60 && stationReportSpread <= stationReportInterval / 2, "stationReportInterval is at least 60 s, stationReportSpread at most half of it");
 static_assert(!weatherStationMode || xdataPortMode != 3, "A weather station does not read an ozone sonde: xdataPortMode 0, 1 or 4");
 static_assert(xdataListInterval >= 100, "xdataListInterval is at least 100 ms");
+static_assert(!foxHuntMode || foxHuntFmMelody || foxHuntCwTone || foxHuntMorseMarker, "Fox-hunt mode has nothing to transmit: enable the melody, the CW tone or the Morse marker");
+
+// The encoder of Horus V3 refuses a packet with any other callsign: the sonde would stay silent
+constexpr bool horusV3CallsignOk(const char* s, uint8_t length = 0) {
+  return !*s ? length > 0
+             : length < 15 && ((*s >= '0' && *s <= '9') || (*s >= 'A' && *s <= 'Z') || (*s >= 'a' && *s <= 'z') || *s == '-' || *s == '/')
+               && horusV3CallsignOk(s + 1, length + 1);
+}
+static_assert(!horusV3Enable || horusV3CallsignOk(HORUS_V3_CALLSIGN), "HORUS_V3_CALLSIGN: 1 to 15 characters, only letters, digits, - and /");
 
 // Number to text, rounded to the given number of decimals (at most 6). String(float) and
 // dtostrf() do the same with the double-precision library, which takes 2 KB of flash on the F100.
@@ -218,6 +227,12 @@ int gpsBaudRate = 9600;
 // XDATA (2,3)          rx    tx
 HardwareSerial xdataSerial(PB11, PB10);
 
+// Prints a number with decimals. xdataSerial.print() can do it too, but takes 250 bytes more for that.
+static void xdataPrint(float v, uint8_t decimals = 2) {
+  char text[20];
+  xdataSerial.print(floatToText(text, v, decimals));
+}
+
 
 //===== System internal variables, shouldn't be changed here
 uint8_t btnCounter = 0;
@@ -268,6 +283,8 @@ unsigned long lastGpsAltMillisTime = 1;
 float vVCalc;
 bool gpsAltFresh = false;             // true for the one cycle a new fixed altitude was parsed
 bool gpsTimeoutCounterActive = false;
+unsigned long gpsConfiguredAt = 0;                         // end of initGPS()
+constexpr unsigned long GPS_SILENCE_LIMIT = 300000UL;      // longer than a pause of the receiver between two cyclic fixes
 unsigned long gpsTimerBegin = 0;
 int currentGPSPowerMode = 0;  // RSM4x2/4x1 GPS power state (sent as Horus "gpspwr"): 0 not set, 1 max-performance/continuous, 2 power-save
 unsigned long lastPowerSaveChange = 0;   // millis() of the last GPS power-mode/tier change (debounce, see gpsPowerSaveDebounce)
@@ -279,6 +296,10 @@ unsigned long lastDataRecorderTransmission = 0;
 uint32_t landingTimeMillis = 0;   // realMillis() of the last landing, 0 = none yet
 bool cancelGpsImprovement = false;
 bool gpsJamWarning = false;
+static bool     gpsDeceived    = false;   // the GPS reports a place that the sonde cannot have reached
+static uint32_t gpsTrustedTime = 0;       // millis() of the last fix that is not, 0 = none yet
+static int      trackAltitude  = 0;       // m, for following the flight: from the GPS or, while it fails, from the pressure
+static uint32_t trackTime      = 0;       // millis() of that altitude, 0 = none yet
 int8_t currentRadioPwrSetting = 0;
 int8_t currentM10IntelligentMode = 1;  // RSM4x4/4x5 M10 intelligent tier (sent as Horus "gpspwr", GNSS mode 2): 1 weak fix (<=10 sats) continuous, 2 moderate (11-15) cyclic/continuous, 3 strong (>=16) cyclic power-save
 int8_t gpsStatus = 1;  // value sent as Horus V3 extra-sensor "gpspwr": = currentM10IntelligentMode on RSM4x4/4x5, = currentGPSPowerMode on RSM4x2/4x1
@@ -300,9 +321,9 @@ bool lowAltitudeFastTxModeEnd = false;
 #ifdef RSM4x4
 // Private landing mode (RSM4x4/4x5 only): latches true once the sonde has flown,
 // climbed above privateLandingAltitudeThreshold and then descended back below it.
-// While set, every enabled mode transmits only on its private frequency. It never
-// clears until power-off. privateLandingArmed records that the sonde has been above
-// the threshold in flight (independent of maxAlt / noise filtering).
+// While set, every enabled mode transmits only on its private frequency. It never clears
+// until power-off, unless the burst turns out to be a GPS error. privateLandingArmed records
+// that the sonde has been above the threshold in flight (independent of maxAlt / noise filtering).
 bool privateLandingActive = false;
 bool privateLandingArmed  = false;
 #endif
@@ -324,6 +345,7 @@ float refCapHighFrequency;
 float refCapLowFrequency;
 float humidityCapacitance;
 float maxHumidityCapacitance;
+float humidityRangePeak = -1;    // pF, result of the range calibration, below 0 when it has not run
 float humidityValue;             // %RH, 0-100
 float humidityRawValue;          // factory calibration: %RH without the lag correction and limits, above 100 means a wet sensor
 float humidityAtSensor;          // %RH at the temperature of the heated humidity sensor (factory calibration)
@@ -387,6 +409,7 @@ unsigned long sch_nextMorseMs   = 0;
 // that could otherwise reschedule a mode onto a slot just after it already transmitted
 // and make it fire twice within a few seconds. 0 = has not transmitted yet.
 unsigned long sch_lastTxHw[6] = {0, 0, 0, 0, 0, 0};
+uint8_t sch_skipped[6] = {0, 0, 0, 0, 0, 0};   // slots in a row given up by each mode
 
 // Sensor-update freshness - millis()-based (immune to GPS clock corrections)
 unsigned long sch_lastSensorBoom = 0;
@@ -496,15 +519,6 @@ uint8_t ubxCfgValSet_maxSvs64[] = {
   0x1A, 0x02                                   // Checksum
 };
 
-// Elevation: 3 deg | C/N0: 10 dBHz
-uint8_t ubxCfgElev3[] = {
-  0xB5, 0x62, 0x06, 0x8A, 0x09, 0x00, 0x00, 0x01, 0x00, 0x00, 0xA3, 0x00, 0x11, 0x20, 0x0A, 0x78, 0xDD
-};
-
-uint8_t ubxCfgSig10[] = {
-  0xB5, 0x62, 0x06, 0x8A, 0x09, 0x00, 0x00, 0x01, 0x00, 0x00, 0xA4, 0x00, 0x11, 0x20, 0x02, 0x71, 0xDA
-};
-
 #endif
 
 // 6 series
@@ -544,7 +558,7 @@ struct HorusBinaryPacketV2 {
   float Latitude;
   float Longitude;
   uint16_t Altitude;
-  uint8_t Speed;  // Speed in Knots (1-255 knots)
+  uint8_t Speed;  // Speed in km/h (0-255)
   uint8_t Sats;
   int8_t Temp;          // Twos Complement Temp value.
   uint8_t BattVoltage;  // 0 = 0.5v, 255 = 2.0V, linear steps in-between.
@@ -624,7 +638,7 @@ char RPM411SerialNumber[9];
 bool rpm411Error = false;
 bool rpm411FrameValid = false;      // the last readout passed its checksum and holds sane values
 bool rpm411ExternalClock = false;   // the module is clocked from the external oscillator (else from the RC one)
-float rpm411Pressure = 0.0;         // as sent by the module, before the ground-check factor and the filter
+float rpm411Pressure = 0.0;         // from the counts of the module, before the ground-check factor and the filter
 float rpm411InternalTemperature = 0.0;
 
 //===== Radio config functions
@@ -698,6 +712,13 @@ void radioSoftReset() {
   writeRegister(0x07, 0x80);
 }
 
+// The watchdog stands still while a programmer holds the processor (RSM4x4: another register, see setup())
+#ifdef RSM4x4
+#define DEBUG_ALWAYS 0
+#else
+#define DEBUG_ALWAYS DBGMCU_CR_DBG_IWDG_STOP
+#endif
+
 bool radioTransmitting = false;          // the carrier is on, see yield()
 
 void radioEnableTx() {
@@ -717,11 +738,30 @@ void radioDisableTx() {
   radioTransmitting = false;
 }
 
+// The watchdog restarts a sonde that hangs, in the air as well: it transmits again within two
+// minutes. Started in setup(), it runs until the next reset and has to be fed at least every
+// 17 s, however fast its oscillator (30-60 kHz) happens to be. That is done below in yield(), so by
+// everything that waits, and for every symbol of the long transmissions, which do not call it.
+static void startWatchdog() {
+  IWDG->KR  = 0xCCCC;        // start, this also turns its oscillator on
+  IWDG->KR  = 0x5555;        // unlock
+  IWDG->PR  = 6;             // clock / 256
+  IWDG->RLR = 0xFFF;         // the longest period
+  for (uint8_t i = 0; IWDG->SR && i < 10; i++) delay(1);
+  IWDG->KR  = 0xAAAA;        // feed
+}
+
+// The weather station has its own, stricter rule, see weatherStationLoop()
+static inline void feedWatchdog() {
+  if (!weatherStationMode) IWDG->KR = 0xAAAA;
+}
+
 // Called by every loop that waits, also by the one inside delay(). The processor sleeps until the
 // next interrupt, the millisecond tick or a received byte, instead of running in circles, which
 // saves about 5.5 mA on both boards (datasheets: 7.3 -> 1.65 mA on the L412, 12.8 -> 7.3 mA on the
 // F100). Not during a transmission: the supply would pulse with every tick and the carrier with it.
 extern "C" void yield(void) {
+  feedWatchdog();
   if (radioTransmitting) return;
   __WFI();
   __NOP(); __NOP(); __NOP();             // for the programmer, see setup() (STM32L412 errata ES0456, 2.2.12)
@@ -815,6 +855,7 @@ void rttySendBit(bool bitValue) {
     setRadioSmallOffset(RTTY_RADIO_SPACE_OFFSET);
   }
   delayMicroseconds(rttyBitDelay);  // Fixed delay according to baud rate
+  feedWatchdog();
 }
 
 void rttySendStopBits() {
@@ -900,6 +941,7 @@ void fsk4_tone(int t) {
   }
 
   delayMicroseconds(fsk4_bitDuration);
+  feedWatchdog();
 }
 
 void fsk4_idle() {
@@ -1325,11 +1367,11 @@ int buildHorusV3PacketDataRecorder(char* uncoded_buffer, uint8_t page){
         // us when debugging!   
         if (xdataPortMode == 1) {
           if(errCode > 0){
-            xdataSerial.print("[error]: HORUS v3 Encoding Failed: ");
+            xdataSerial.print("[err]: HORUS v3 Encoding Failed: ");
             xdataSerial.println(errCode);
           }
           if(assert_value != 0){
-            xdataSerial.println("[error]: HORUS v3 Assert Failure, maybe hit buffer size limit");
+            xdataSerial.println("[err]: HORUS v3 Assert Failure, maybe hit buffer size limit");
           }
         }
         // Need to check what happens here.
@@ -1389,8 +1431,8 @@ int build_horus_binary_packet_v2(char* buffer) {
   BinaryPacketV2.Seconds = gpsSeconds;
   BinaryPacketV2.Latitude = gpsLat;
   BinaryPacketV2.Longitude = gpsLong;
-  BinaryPacketV2.Altitude = gpsAlt;
-  BinaryPacketV2.Speed = gpsSpeedKph;
+  BinaryPacketV2.Altitude = constrain(gpsAlt, 0.0f, 65535.0f);
+  BinaryPacketV2.Speed = constrain(gpsSpeedKph, 0.0f, 255.0f);
   BinaryPacketV2.BattVoltage = map(readBatteryVoltage() * 100, 0, 5 * 100, 0, 255);
   BinaryPacketV2.Sats = gpsSats;
   BinaryPacketV2.Temp = readAvgIntTemp();
@@ -1472,9 +1514,21 @@ void hardwarePowerShutdown() {
   digitalWrite(PSU_SHUTDOWN_PIN, HIGH);
 }
 
+// Pressed: the button pin is as high as the battery, and the sonde runs on batteries (so it won't go
+// crazy when plugged for example into a programmer). Three times in a row, because a press can switch
+// the sonde off and a single bad conversion must not.
+static bool buttonPressed() {
+  for (uint8_t i = 0; i < 3; i++) {
+    if (i) delay(10);
+    const int battery = analogRead(VBAT_PIN);
+    if (battery <= 80 || analogRead(VBTN_PIN) + 50 <= battery) return false;
+  }
+  return true;
+}
+
 void buttonHandlerSimplified() {  //no special effects compared to normal button handler
   if (weatherStationMode) IWDG->KR = 0xAAAA;   // all procedures that take long look at the button here: feed the watchdog, see weatherStationLoop()
-  if (analogRead(VBTN_PIN) + 50 > analogRead(VBAT_PIN) && analogRead(VBAT_PIN) > 80) {
+  if (buttonPressed()) {
     if (buttonMode > 0) {
       hardwarePowerShutdown();
     }
@@ -1482,7 +1536,7 @@ void buttonHandlerSimplified() {  //no special effects compared to normal button
 }
 
 void buttonHandler() {
-  if (analogRead(VBTN_PIN) + 50 > analogRead(VBAT_PIN) && analogRead(VBAT_PIN) > 80) {  //if button pressed (button measurement pin higher than battery voltage) and the sonde is powered on with batteries (so the sonde won't go crazy when plugged for example into a programmer)
+  if (buttonPressed()) {
     if (buttonMode == 0) {
 
     } else if (buttonMode == 1) {
@@ -1550,7 +1604,7 @@ void buttonHandler() {
 }
 
 void deviceStatusHandler() {
-  if (millis() > 900000UL) DBGMCU->CR = 0;      // see setup()
+  if (millis() > 900000UL) DBGMCU->CR = DEBUG_ALWAYS;      // see setup()
 
   // Status model is intentionally simple: only OK or ERR (no 'warn' state).
   vBatWarn = false;
@@ -1589,7 +1643,7 @@ void deviceStatusHandler() {
     ok = true;
   }
 
-  ledsEnable = ledStatusEnable && (ledAutoDisableHeight == 0 || gpsAlt <= ledAutoDisableHeight);
+  ledsEnable = ledStatusEnable && (ledAutoDisableHeight == 0 || trackAltitude <= ledAutoDisableHeight);
   if (ledsEnable) {
     bool noGpsFix = (gpsOperationMode != 0 && gpsSats < 5);
 
@@ -1966,7 +2020,6 @@ void gpsConfigureUbx() {
     m6CfgMsgRate(0x01, 0x12, 1);   // NAV-VELNED  (velocity, incl. velD)
     m6CfgMsgRate(0x01, 0x06, 1);   // NAV-SOL     (fix, numSV, pDOP)
     m6CfgMsgRate(0x01, 0x21, 1);   // NAV-TIMEUTC (UTC time)
-    // NAV-STATUS (spoofing) and MON-HW (jamming) are polled in gpsHandler().
 
     // Solution / measurement rate: CFG-RATE (measMs, navRate=1, timeRef=GPS)
     uint8_t rate[6] = { (uint8_t)(measMs & 0xFF), (uint8_t)(measMs >> 8), 0x01, 0x00, 0x01, 0x00 };
@@ -2189,6 +2242,13 @@ static uint32_t parseHex32(const char* s, uint8_t len) {
 void ozoneParseFrame(const char* data) {
   uint8_t dlen = strlen(data);
   if (dlen < 4) return;
+  // The frames have no checksum: anything but digits and letters A-F means a damaged one. Only the
+  // serial number, characters 4 to 11 of the longer frame, may have others.
+  for (uint8_t i = 0; i < dlen; i++) {
+    const char c = data[i];
+    const bool number = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f');
+    if (!number && !(dlen == 21 && (i == 20 || (i >= 4 && i < 12 && c > ' ' && c < 0x7F && c != '|')))) return;
+  }
   if (data[0] != '0' || data[1] != '5') return;
 
   xdataInstrumentType   = 5;
@@ -2202,6 +2262,7 @@ void ozoneParseFrame(const char* data) {
     uint16_t rawT = parseHex(data + 4, 4);
     float pumpT = (rawT & 0x8000) ? -(float)(rawT & 0x7FFF) * 0.01f
                                   :  (float)(rawT)          * 0.01f;
+    if (pumpT < -100 || pumpT > 100) return;   // damaged
     xdataOzonePumpTemperature = pumpT;
     xdataOzoneCurrent         = (float)parseHex32(data + 8, 5) * 0.0001f;
     xdataOzoneBatteryVoltage  = (float)parseHex(data + 13, 2) * 0.1f;
@@ -2240,6 +2301,7 @@ void ozoneHandler() {
     if (c == '\r' || c == '\n') {
       if (lineLen > 0) {
         lineBuf[lineLen] = '\0';
+        lineLen = 0;   // now, because a long command reads the next lines itself
         // Take the LAST "xdata=" in the line: if a clipped frame got merged
         // with a complete one, the payload after the last header is intact.
         const char* x = NULL;
@@ -2254,7 +2316,6 @@ void ozoneHandler() {
           // GCS command interleaved with OIF411 data on the shared RX stream.
           runXdataCommand(lineBuf);
         }
-        lineLen = 0;
       }
     } else if (lineLen < sizeof(lineBuf) - 1) {
       lineBuf[lineLen++] = c;
@@ -2267,6 +2328,121 @@ void ozoneHandler() {
 
   if (ozoneLastFrameMs > 0 && (millis() - ozoneLastFrameMs) > 3000UL) {
     ozoneConnectionError = true;
+  }
+}
+
+static void flightLog(const __FlashStringHelper* event) {
+  if (xdataPortMode != 1) return;
+  xdataSerial.print(F("[flt]: "));
+  xdataSerial.println(event);
+}
+
+// ---- GPS interference ---------------------------------------------------------------------------
+// A jammed receiver has no fix. A deceived one (spoofing) reports a valid fix somewhere else, as a rule
+// at the altitude of the ground. Taken for true, that would end the flight in mid-air.
+
+struct GpsPlace {
+  int      altitude, lat, lon;             // m, 0.001 degrees
+  uint32_t time;                           // millis()
+
+  // Rough distance in 0.001 degrees of latitude = 111 m
+  int distance(const GpsPlace& from) const {
+    int east = abs(lon - from.lon);
+    if (east > 180000) east = 360000 - east;
+    const int x = (lat / 100) * (lat / 100);
+    return abs(lat - from.lat) + east * (64 * (3240000 - 4 * x) / (3240000 + x)) / 64;   // cos(lat), 1 % off
+  }
+  // Can the wind have taken the sonde from there to here? 10 km and 150 m/s: real ones drift by up to 70 m/s,
+  // and millis() is up to a quarter slow
+  bool driftedFrom(const GpsPlace& from) const {
+    return distance(from) < 90 + (int)(time - from.time) / 750;
+  }
+};
+
+// Can a sonde climb by so much in this time? In doubt yes: up to 25 m/s, and down 200 m/s. Real ones
+// fell by 1.2 km in 10 s, 6.6 km in a minute and 21 km in 5 minutes after the burst.
+static bool canClimb(int up, uint32_t ms) {
+  const int t = (int)ms / 1000;
+  return up < 2000 + 25 * t && -up < 2000 + 200 * t;
+}
+
+// Has a track moved by 1 km the way a sonde does: up, or down by at least 4 m/s?
+static bool flies(int up) {
+  return up > 1000 || (up < -1000 && gps.verticalVelocity < -4.0f);
+}
+
+// Does an altitude agree with the measured pressure? Only roughly, as the weather is not known.
+static bool fitsPressure(int altitude) {
+  return !pressureMeasured() || abs(altitude - (int)(7000.0f * logf(1013.25f / pressureValue))) < 1000 + abs(altitude) / 5;
+}
+
+// A fix from the last 10 s that can be true
+static bool gpsUsable() {
+  return !gpsDeceived && gpsTrustedTime != 0 && millis() - gpsTrustedTime < 10000UL;
+}
+
+// Looks at each fix once. A false track begins with a step that no sonde can make. It ends with a step back
+// to where the sonde can be by then, or when it turns out that the track before the step was the false one.
+// [RS41-NFW-SA] Source-Available Module - NOT under GPL-3.0. See LICENSING.md and LICENSE.source-available.
+static void checkGps() {
+  static GpsPlace trusted, last, step;     // the last fix that can be true, the last one of all, the first one after a step
+  static bool     stepBack;                // that step can have led back to the truth
+  static int      trackAtStep;             // m, where the sonde itself was then
+  static bool     trackMoved;              // it has climbed or fallen since
+  static bool     parted;                  // and not by as much as the GPS says
+  static int      origin;                  // m, where the trusted track began, without a gap since
+  static bool     proven;                  // it has moved from there like a sonde
+  const GpsPlace  now = { (int)gps.altitude.meters(), (int)(gps.location.lat() * 1000.0f), (int)(gps.location.lng() * 1000.0f), gps.altitude.updateTime() };
+  if (now.time == last.time || !gps.gnssFixOK || gps.fixType != 3 || gps.satellites.value() < 4) return;
+
+  const bool fits = gpsTrustedTime == 0 ? fitsPressure(now.altitude)
+                                        : canClimb(now.altitude - trackAltitude, now.time - trackTime) && now.driftedFrom(trusted);
+  if (!gpsDeceived) {
+    gpsDeceived = !fits;
+    if (gpsDeceived) flightLog(F("GPS: false position"));
+    step        = now;
+    stepBack    = trackMoved = parted = false;
+    trackAtStep = trackAltitude;
+  } else {
+    if (!canClimb(now.altitude - last.altitude, now.time - last.time) || !now.driftedFrom(last)) {
+      step        = now;
+      stepBack    = fits;
+      trackAtStep = trackAltitude;
+      trackMoved  = parted = false;
+    }
+    const uint32_t lasted = now.time - step.time;
+    const int      up     = now.altitude - step.altitude;
+    const bool     close  = fits && abs(now.altitude - trackAltitude) < 1500 && now.distance(trusted) < 180;
+    const bool     likely = fitsPressure(now.altitude);
+    const int      track  = trackAltitude - trackAtStep;
+    trackMoved |= abs(track) > 500;
+    parted     |= abs(up - track) > 500 + abs(track) / 16;
+    // Climbs where the sonde has been before, or moves after the landing. The true one is higher by now, or falls.
+    const bool     again  = proven && (hasLanded || (up > 0 && now.altitude < trackAltitude));
+    // Moves like a sonde: along with the pressure, or far while the pressure stands still, as it is the broken one
+    // then. Without a pressure the track that has moved first counts more, unless this one falls fast after a burst.
+    const bool     moved  = pressureMeasured() ? (abs(up) > 3000 && likely && !parted) || (abs(up) > 5000 && !trackMoved && !again)
+                                               : flies(up) && (!proven || gps.verticalVelocity < -12.0f);
+    // Without a pressure a place may only seem to fit, so it has to move up or down, or to last.
+    // No flight takes three hours more. On the ground the sonde may have been switched on during the interference.
+    if (close || moved || (stepBack && (pressureMeasured() || fabsf(gps.verticalVelocity) > 1.0f))
+        || lasted > ((beganFlying && !hasLanded && !stepBack) || !likely ? 10800000UL : 600000UL)) {
+      gpsDeceived = false;
+      // Not back on the first track: that one was false, and so is the pressure calculated from its altitude
+      if (pressureMode == 2 && !close && !stepBack) pressureStarted = false;
+      flightLog(F("GPS: position trusted again"));
+    }
+  }
+  last = now;
+  if (!gpsDeceived) {
+    if (gpsTrustedTime == 0 || now.time - trusted.time > 30000UL) {
+      origin = now.altitude;
+      proven = false;
+    }
+    proven       |= flies(now.altitude - origin);
+    trusted       = now;
+    trackAltitude = now.altitude;
+    trackTime     = gpsTrustedTime = now.time;
   }
 }
 
@@ -2293,6 +2469,7 @@ void gpsCommitReadings() {
   gpsHdop = gps.hdop.hdop();        // NAV-PVT/NAV-SOL pDOP (see CONFIG note)
 
   verticalVelocityCalculationHandler();
+  checkGps();
 }
 
 // A transmission blocks for seconds, during which the GPS UART fills with a backlog of
@@ -2341,9 +2518,8 @@ void gpsHandler() {
     } else {
       // u-blox 6 (G6010): only NAV-TIMEUTC (the legacy time message does not always
       // stream reliably here). This is a single-GPS receiver: no per-constellation
-      // NAV-SAT and no spoofing. MON-HW is not polled - its jamming indicator is not
-      // populated meaningfully on this module (it read a stale 255), so we report no
-      // jamming rather than a garbage value.
+      // NAV-SAT and no spoofing. UBX-MON-HW has a jamming indicator, but on this module
+      // it always read 255, so we report no jamming rather than a garbage value.
       sendUbxPoll(UbxGnss::CLS_NAV, UbxGnss::NAV_TIMEUTC);   // time - keep every cycle
     }
     // Event-driven read: drain the UART and stop the moment a fresh position
@@ -2394,12 +2570,12 @@ void gpsHandler() {
       if (millis() - _lastGpsLog >= 30000UL) {
         _lastGpsLog = millis();
         xdataSerial.print(F("[gps]: "));
-        xdataSerial.print(gpsLat, 6); xdataSerial.print(F(","));
-        xdataSerial.print(gpsLong, 6);
+        xdataPrint(gpsLat, 6); xdataSerial.print(F(","));
+        xdataPrint(gpsLong, 6);
         xdataSerial.print(F(" alt=")); xdataSerial.print((int)gpsAlt);
         xdataSerial.print(F("m sats=")); xdataSerial.print(gpsSats);
-        xdataSerial.print(F(" hdop=")); xdataSerial.print(gpsHdop, 1);
-        xdataSerial.print(F(" vv=")); xdataSerial.print(vVCalc, 1); xdataSerial.print(F("m/s"));
+        xdataSerial.print(F(" hdop=")); xdataPrint(gpsHdop, 1);
+        xdataSerial.print(F(" vv=")); xdataPrint(vVCalc, 1); xdataSerial.print(F("m/s"));
         // Freeze diagnosis: bytes drained this cycle, checksum failures, config NAKs,
         // age of the last committed position (s) and the parser state it sits in.
         xdataSerial.print(F(" rx="));   xdataSerial.print(rxThisCycle);
@@ -2436,7 +2612,24 @@ void gpsHandler() {
       }
     }
 
+    // A receiver that restarts by itself, for example when a cold battery sags, has lost its settings:
+    // it sends NMEA again and is no longer in the airborne mode, so it would stop at 12 km.
+    // Three sentences at once: a single one can be a notice about the antenna, or damaged bytes.
+    if (gps.nmeaHeaders >= 3 && millis() - gpsConfiguredAt > 60000UL) {
+      if (xdataPortMode == 1) xdataSerial.println(F("[warn]: GPS restarted by itself, sending the settings again"));
+      initGPS();
+    }
+    gps.nmeaHeaders = 0;
+
     if (gpsTimeoutWatchdog > 0) {
+      // A receiver that sends nothing at all has nothing to lose: no need to wait that long
+      static uint32_t lastByte = millis(), silenceLimit = GPS_SILENCE_LIMIT;
+      if (rxThisCycle > 0) {
+        lastByte     = millis();
+        silenceLimit = GPS_SILENCE_LIMIT;
+      }
+      const bool gpsSilent = millis() - lastByte > silenceLimit;
+
       // "GPS unhealthy" = no fix, OR the decoded solutions stopped refreshing outright
       // (receiver/UART dead). The sat count alone is NOT enough: in a freeze it just
       // holds its last good value (e.g. 17), which kept this watchdog from ever firing
@@ -2461,20 +2654,22 @@ void gpsHandler() {
       }
 
       // Reset only after the full window of uninterrupted unhealthiness has elapsed.
-      if (gpsTimeoutCounterActive && millis() - gpsTimerBegin > gpsTimeoutWatchdog) {
+      if (gpsSilent || (gpsTimeoutCounterActive && millis() - gpsTimerBegin > gpsTimeoutWatchdog)) {
         gpsTimeoutCounterActive = false;  // Reset the timer state
         gpsTimerBegin = 0;                // Clear the timer
         restartGPS();                     // Handle GPS timeout recovery
         delay(1000);
         initGPS();
+        lastByte = millis();
+        if (silenceLimit < gpsTimeoutWatchdog) silenceLimit *= 2;   // a broken one is not worth many tries
       }
     }
 
-    // GPS integrity warning: the receiver's spoofing flag (UBX-NAV-STATUS), with the
-    // in-flight DOP / vertical-speed heuristic as a fallback.
+    // GPS integrity warning: the receiver's spoofing flag (UBX-NAV-STATUS), a position that
+    // the sonde cannot have reached, or the in-flight DOP / vertical-speed heuristic.
     bool ubxSpoof     = (gps.spoofState  >= 2);    // 2 = spoofing indicated, 3 = multiple
     bool heuristicJam = beganFlying && (gpsHdop > 15 || fabsf(vVCalc) > 300);
-    if (ubxSpoof || heuristicJam) {
+    if (ubxSpoof || heuristicJam || gpsDeceived) {
       gpsJamWarning = true;
 
       if (xdataPortMode == 1) {
@@ -2531,6 +2726,11 @@ void initGPS() {
   if (xdataPortMode == 1) {
     xdataSerial.println(F("[info]: GPS settings are being initialized..."));
   }
+
+  // After a restart in flight the power mode has to be chosen again
+  currentGPSPowerMode       = 0;
+  currentM10IntelligentMode = 1;
+  gpsPowerModeInitialized   = false;
 
   // Baseline dynamic model + navigation masks. On the M10 the model is applied
   // (configurably) by gpsConfigureUbx() below; on the u-blox 6 we send the full
@@ -2592,6 +2792,10 @@ void initGPS() {
     }
   }
 #endif
+
+  gpsDropBacklog();                      // NMEA from before the settings
+  gps.nmeaHeaders = 0;
+  gpsConfiguredAt = millis();
 
   if (xdataPortMode == 1) {
     xdataSerial.println(F("[info]: GPS settings done"));
@@ -2656,8 +2860,16 @@ void selectReferencesHeater(int heatingMode) {
   }
 }
 
+// Battery below the cut-off voltage without a break for 10 s: not just a dip under load or a single
+// bad conversion, which would end the flight.
+static bool batteryEmpty() {
+  static unsigned long lastGood = millis();
+  if (batteryCutOffVoltage == 0 || readBatteryVoltage() >= batteryCutOffVoltage) lastGood = millis();
+  return millis() - lastGood > 10000UL;
+}
+
 void powerHandler() {
-  if (readBatteryVoltage() < batteryCutOffVoltage && batteryCutOffVoltage != 0) {
+  if (batteryEmpty()) {
     if (xdataPortMode == 1) {
       xdataSerial.println("[err]: battery cutoff - power off");
     }
@@ -2747,7 +2959,7 @@ void selectSensorBoom(int sensorNum, int state) {
 // [RS41-NFW-SA] Source-Available Module - NOT under GPL-3.0. See LICENSING.md and LICENSE.source-available.
 float getSensorBoomFreq(int sensorNum) {
   static uint32_t firstEdge, lastEdge, prevCapture, currentCapture;
-  static uint64_t totalTicks;
+  static uint32_t totalTicks;          // enough for 2400 periods of 10 ms at 80 MHz
   static uint32_t timFreq, timeoutCounter;
   static float freq;
   
@@ -2826,9 +3038,7 @@ float getSensorBoomFreq(int sensorNum) {
 #if defined(RSM4x2)
     totalTicks += (uint16_t)(currentCapture - prevCapture); // Accumulate 16-bit
 #else
-    // On L412 (32-bit), we can just subtract at the end, 
-    // but accumulation is safer for extremely long samples.
-    totalTicks += (uint32_t)(currentCapture - prevCapture); 
+    totalTicks += currentCapture - prevCapture;
 #endif
     prevCapture = currentCapture;
   }
@@ -3030,10 +3240,15 @@ bool sondeInFlight() {
 // from the standard atmosphere.
 float pressureForCorrections() {
   if (pressureValue > 0) return pressureValue;
-  return isaPressure(geopotentialAltitude(gpsAlt, gpsLat), seaLevelPressure);
+  return isaPressure(geopotentialAltitude(gpsDeceived ? trackAltitude : gpsAlt, gpsLat), seaLevelPressure);
 }
 
-// Subtracts the solar heating of the temperature sensor from mainTemperatureValue. Only in
+// Vertical speed through the air [m/s], for the effects of the airflow on the sensors. 0 without a good fix.
+static float airSpeed() {
+  return gpsUsable() ? constrain(vVCalc, -120.0f, 120.0f) : 0;
+}
+
+// Subtracts from mainTemperatureValue what the sun and the airflow add to the reading. Only in
 // flight, where the sonde moves through the air at a known speed (Section 15b of CONFIG.h).
 // [RS41-NFW-SA] Source-Available Module - NOT under GPL-3.0. See LICENSING.md and LICENSE.source-available.
 void applySolarCorrection() {
@@ -3041,13 +3256,21 @@ void applySolarCorrection() {
   if (!solarRadiationCorrection || !sondeInFlight() || sensorBoomMainTempError) return;
   if (!gps.date.isValid() || !gps.time.isValid() || !gps.location.isValid()) return;
 
+  const float speed = fabsf(airSpeed());
   float pressure = pressureForCorrections();
 
   // Date and time are used as a pair, moved on by their age in case the GPS has gone quiet.
-  uint32_t utc = gps.time.hour() * 3600UL + gps.time.minute() * 60UL + gps.time.second() + gps.time.age() / 1000UL;
-  float sunSin = solarElevationSin(gps.date.year(), gps.date.month(), gps.date.day(), utc, gpsLat, gpsLong);
-  solarCorrection = solarSensorHeating(mainTemperatureValue, pressure, fabsf(vVCalc),
-                                       solarEffectiveIrradiance(sunSin, pressure, gpsAlt));
+  // A deceived GPS may be wrong about them, too.
+  static float sunSin = 0;
+  if (!gpsDeceived) {
+    uint32_t utc = gps.time.hour() * 3600UL + gps.time.minute() * 60UL + gps.time.second() + gps.time.age() / 1000UL;
+    sunSin = solarElevationSin(gps.date.year(), gps.date.month(), gps.date.day(), utc, gpsLat, gpsLong);
+  }
+  // Besides the sun: air that the sensor brings to a stop warms up, by 0.76 * v^2 / (2 * 1005 J/(kg K)).
+  // That is 0.01 C at the speed of the climb, but 2 C at the 70 m/s after the burst. The factor is from
+  // the way down of 40 flights.
+  solarCorrection = solarSensorHeating(mainTemperatureValue, pressure, speed,
+                                       solarEffectiveIrradiance(sunSin, pressure, trackAltitude)) + 3.8e-4f * speed * speed;
   mainTemperatureValue -= solarCorrection;
 }
 
@@ -3076,7 +3299,7 @@ float calibrateTempSensorBoom() {
 
 // [RS41-NFW-SA] Source-Available Module - NOT under GPL-3.0. See LICENSING.md and LICENSE.source-available.
 float calculateSensorBoomResistance(float freq, float k) {
-  return k / freq;
+  return freq > 0 ? k / freq : 0;   // 0 Ohm, far below the range: no reading
 }
 
 // Function to convert PT1000 resistance to temperature in Celsius
@@ -3171,10 +3394,10 @@ void sensorBoomHandler() {
   refCapHighFrequency = readSensorBoom(6); // 47pF Ref (Lower Frequency)
   refCapLowFrequency = readSensorBoom(7);  // 0pF Ref (Higher Frequency)
 
-  // 1. Calculate raw capacitance. Without the 0pF reference any sensor would look like a dry one: report an error
-  humidityCapacitance = refCapLowFrequency <= 0 ? 0 : 47.0f * (refCapLowFrequency - humidityFrequency) / (refCapLowFrequency - refCapHighFrequency);
+  // 1. Calculate raw capacitance. Without the 0pF reference, always the higher frequency, any sensor would look like a dry one: report an error
+  humidityCapacitance = refCapLowFrequency <= refCapHighFrequency ? 0 : 47.0f * (refCapLowFrequency - humidityFrequency) / (refCapLowFrequency - refCapHighFrequency);
 
-  if (humidityCapacitanceValid()) {
+  if (humidityCapacitanceValid() && maxHumidityCapacitance > zeroHumidityCapacitance) {   // the zero is known after the start-up calibration
     // 2. Initial % calculation
     humidityValue = ((humidityCapacitance - zeroHumidityCapacitance) / (maxHumidityCapacitance - zeroHumidityCapacitance)) * 100.0f;
 
@@ -3248,24 +3471,24 @@ void verticalVelocityCalculationHandler() {
   }
 }
 
-// Function to send the space tone (2200 Hz)
+// Function to send the space tone (2400 Hz, two periods in a bit)
 void aprsSendSpace() {
   writeRegister(0x73, 0x0A);
-  delayMicroseconds(aprsSpaceTime);  // Half cycle of space (2200Hz)
+  delayMicroseconds(aprsSpaceTime);  // Half cycle of space (2400 Hz)
   writeRegister(0x73, 0x00);
   delayMicroseconds(aprsSpaceTime);  // Half cycle of silence
 
   // Repeat to match 833 microseconds for 1 full bit duration at 1200 baud
   writeRegister(0x73, 0x0A);
-  delayMicroseconds(aprsSpaceTime);  // Half cycle of space (2200Hz)
+  delayMicroseconds(aprsSpaceTime);  // Half cycle of space (2400 Hz)
   writeRegister(0x73, 0x00);
   delayMicroseconds(aprsSpaceTime);  // Half cycle of silence
 }
 
-// Function to send the mark tone (1200 Hz)
+// Function to send the mark tone (1200 Hz, one period in a bit)
 void aprsSendMark() {
   writeRegister(0x73, 0x0A);
-  delayMicroseconds(aprsMarkTime);  // Half cycle of mark (1200Hz)
+  delayMicroseconds(aprsMarkTime);  // Half cycle of mark (1200 Hz)
   writeRegister(0x73, 0x00);
   delayMicroseconds(aprsMarkTime);  // Half cycle of silence
 }
@@ -3342,13 +3565,14 @@ void sendAprsPayload(char type) {
    * | 1 byte | 8 bytes  |    1 byte    |  9 bytes  | 1 byte |   N bytes  |
    * ----------------------------------------------------------------------
    * LAT: ddmm.ssN or ddmm.ssS    LON: dddmm.ssE or dddmm.ssW
+   * Without a position: a status report, ">" and up to 62 characters.
    */
 
   if (type == 1) {  //HAB format, see aprsHabFormat()
     sendAprsStringLen(aprsLocationMsg, strlen(aprsLocationMsg));
     sendAprsChar_NRZI(aprsSymbolOverlay, HIGH);
     sendAprsStringLen(aprsOthersMsg, strlen(aprsOthersMsg));
-  } else if (type == 2) {  //WX format
+  } else if (type == 2 || type == 3) {  //WX format, status report
     sendAprsStringLen(aprsWxMsg, strlen(aprsWxMsg));
   } else if (type == 11) {  //HAB format + flight recorder message
     sendAprsStringLen(aprsLocationMsg, strlen(aprsLocationMsg));
@@ -3485,27 +3709,25 @@ void aprsLocationFormat(float latitude, float longitude, char* aprsMessage) {
   sprintf(aprsMessage, "!%s%c%s", latBuffer, tableValid ? aprsSymTable : '/', lonBuffer);
 }
 
+// The measurements as text, see aprsOperationMode in CONFIG.h, and the comment
+static void aprsValuesFormat(char* out, size_t size) {
+  const int boardRev = rsm4x4 ? 4 : rsm4x2 ? 2 : 0;
+  snprintf(out, size, "F%dS%dV%04dC%dI%dT%dH%dP%dJ%dR%d %s",
+           aprsPacketNum, gpsSats, static_cast<int>(readBatteryVoltage() * 1000), static_cast<int>(vVCalc * 100), readAvgIntTemp(), (int)roundToInt(mainTemperatureValue), (int)roundToInt(humidityValue), (int)roundToInt(pressureValue * 10), gpsJamWarning, boardRev, aprsComment.c_str());
+}
+
+// What follows the position and the symbol in mode 1: "/A=<altitude in feet>/<measurements>"
 void aprsHabFormat(char* aprsMessage) {
-  // Convert gpsAlt from meters to feet
-  int gpsAltFeet = static_cast<int>(gpsAlt * 3.28084f);
+  const size_t size = sizeof(g_txScratch.aprsOthers);
+  const int n = snprintf(aprsMessage, size, "/A=%06d/", static_cast<int>(gpsAlt * 3.28084f));
+  aprsValuesFormat(aprsMessage + n, size - n);
+}
 
-  int aprsBoardRev = 0;
-  if(rsm4x4) {
-    aprsBoardRev = 4;
-  }
-  else if(rsm4x2) {
-    aprsBoardRev = 2;
-  }
-
-  /* OLD RS41ng APRS FORMAT Format the string into the provided aprsMessage buffer
-  snprintf(aprsMessage, 256,
-           "/A=%06d/P%dS%dT%dV%04dC%d %s",
-           gpsAltFeet, aprsPacketNum, gpsSats, aprsTemperature, static_cast<int>(readBatteryVoltage() * 1000), aprsClimb, aprsComment.c_str());*/
-
-  // New RS41-NFW format
-  snprintf(aprsMessage, 320,
-           "/A=%06d/F%dS%dV%04dC%dI%dT%dH%dP%dJ%dR%d %s",
-           gpsAltFeet, aprsPacketNum, gpsSats, static_cast<int>(readBatteryVoltage() * 1000), static_cast<int>(vVCalc * 100), readAvgIntTemp(), (int)roundToInt(mainTemperatureValue), (int)roundToInt(humidityValue), (int)roundToInt(pressureValue * 10), gpsJamWarning, aprsBoardRev, aprsComment.c_str());
+// Status report, sent as long as the sonde does not know its position. One of 0,0 would put it on
+// the maps in the Gulf of Guinea.
+static void aprsStatusFormat(char* aprsMessage) {
+  strcpy(aprsMessage, ">No GPS fix ");
+  aprsValuesFormat(aprsMessage + 12, 64 - 12);   // the text of a status report has up to 62 characters
 }
 
 // A weather station knows its place once the GNSS receiver has been switched off, or from CONFIG.h.
@@ -3554,6 +3776,22 @@ void aprsWxFormat(float latitude, float longitude, char* aprsMessage) {
   snprintf(p, sizeof(g_txScratch.aprsWx) - (p - aprsMessage), " U=%dmV %s", static_cast<int>(readBatteryVoltage() * 1000), aprsComment.c_str());
 }
 
+// Writes the text of the next packet. Returns its type for sendAprsPacket().
+static char aprsPrepare() {
+  char type = aprsFormat;
+  if (weatherStationMode ? !stationPositionKnown() : gpsLat == 0 && gpsLong == 0) {
+    type = 3;
+    aprsStatusFormat(aprsWxMsg);
+  } else if (type == 2) {
+    aprsWxFormat(gpsLat, gpsLong, aprsWxMsg);
+  } else {
+    aprsLocationFormat(gpsLat, gpsLong, aprsLocationMsg);
+    aprsHabFormat(aprsOthersMsg);
+  }
+  aprsPacketNum++;
+  return type;
+}
+
 
 void redLed() {
   digitalWrite(RED_LED_PIN, LOW);
@@ -3580,9 +3818,13 @@ void bothLedOff() {
 // and dropped back below it, latch every mode onto its private frequency to keep
 // the landing spot off public maps.
 static void updatePrivateLanding() {
+  // High up and climbing again: the landing was a GPS error. Lower it can also be a drive through the mountains.
+  if (!burstDetected && trackAltitude > 6000) privateLandingActive = false;
+
   if (privateLandingModeEnable && !privateLandingActive && beganFlying) {
-    if (gpsAlt > privateLandingAltitudeThreshold) privateLandingArmed = true;
-    if (privateLandingArmed && gpsAlt < privateLandingAltitudeThreshold) {
+    if (trackAltitude > privateLandingAltitudeThreshold) privateLandingArmed = true;
+    // On the way up the altitude passes the threshold several times, as it is noisy: wait for the burst
+    if (privateLandingArmed && burstDetected && trackAltitude < privateLandingAltitudeThreshold) {
       privateLandingActive = true;
       if (xdataPortMode == 1) xdataSerial.println(F("[flt]: private landing frequencies active"));
     }
@@ -3590,40 +3832,46 @@ static void updatePrivateLanding() {
 }
 #endif
 
-static void flightLog(const __FlashStringHelper* event) {
-  if (xdataPortMode != 1) return;
-  xdataSerial.print(F("[flt]: "));
-  xdataSerial.println(event);
-}
-
-// Follows the flight: launch, burst and landing. Runs in every loop, but counts every fix once.
+// Follows the flight: launch, burst and landing. Runs in every loop, but counts every altitude once.
 static void flightState() {
   static bool     based = false;           // siteAltitude is known
-  static float    siteAltitude = 0;        // of the launch site, later of the landing site
-  static float    top = 0;                 // highest altitude of this flight
-  static float    spot = 0;                // altitude the sonde stays at
+  static int      siteAltitude = 0;        // m, of the launch site, later of the landing site
+  static int      top = 0;                 // highest altitude of this flight
+  static int      spot = 0;                // altitude the sonde stays at
   static uint32_t spotSince = 0;           // realMillis() since when
   static uint32_t firstFix = 0;            // realMillis()
-  static uint8_t  high = 0;                // consecutive fixes above the launch threshold: a single wrong one does not count
-  static float    lastAltitude = 0;
-  static uint32_t lastFix = 0;             // to look at each fix once
+  static bool     located = false;         // there has been a fix
+  static uint8_t  high = 0;                // consecutive altitudes above the launch threshold: a single wrong one does not count
+  static int      lastAltitude = 0;
+  static uint32_t lastTime = 0;            // to look at each altitude once
   const uint32_t  now    = realMillis();
-  const float     height = gpsAlt - siteAltitude;
+  const int       height = trackAltitude - siteAltitude;
 
   // Lying on the ground, the sonde often has no reception. Then it counts as landed when it must
   // have come down: at 2 m/s from where it was seen last, and 5 minutes more.
-  bool landed = gps.altitude.age() > 300000UL + (uint32_t)(500.0f * max(height, 0.0f));
+  bool landed = millis() - trackTime > 300000UL + 500UL * max(height, 0);
 
-  if (gps.gnssFixOK && gps.fixType == 3 && gpsSats >= 4 && gps.altitude.updateTime() != lastFix) {
-    const float previous = lastAltitude;
-    lastAltitude = gpsAlt;
-    lastFix      = gps.altitude.updateTime();
+  if (trackTime != lastTime) {
+    const int previous = lastAltitude;
+    lastAltitude = trackAltitude;
+    lastTime     = trackTime;
+
+    // The first fix. Until now there was only the pressure, which tells differences, not the altitude.
+    if (!located && gpsTrustedTime != 0) {
+      located = true;
+      if (beganFlying) {
+        siteAltitude += trackAltitude - previous;
+      } else {
+        based    = false;
+        firstFix = 0;
+      }
+    }
 
     // For how long it has been standing still: at the same altitude and, unless it is close to that
     // of the launch site, without drifting. The altitude can be off by tens of metres.
-    const float room = beganFlying && !hasLanded ? 100.0f : 30.0f;
-    if (fabsf(gpsAlt - spot) > room || (gpsSpeedKph > 5.0f && height > flightStartClimbThreshold)) {
-      spot      = gpsAlt;
+    const int room = beganFlying && !hasLanded ? 100 : 30;
+    if (abs(trackAltitude - spot) > room || (gpsUsable() && gpsSpeedKph > 5.0f && height > flightStartClimbThreshold)) {
+      spot      = trackAltitude;
       spotSince = now;
     }
     const uint32_t still = now - spotSince;
@@ -3632,37 +3880,42 @@ static void flightState() {
       // The altitude of the first fixes can be 100-200 m off, it settles within seconds
       if (firstFix == 0) firstFix = now;
       based        = now - firstFix >= flightBaselineSettleTime;
-      siteAltitude = gpsAlt;
+      siteAltitude = trackAltitude;
     } else if (!beganFlying || hasLanded) {
-      if (still > 300000UL) siteAltitude = gpsAlt;                      // brought to the launch site, or a better fix
-      const bool restarted = gpsAlt > 6000.0f;                          // no launch site is that high
-      const float climb = hasLanded ? burstDetectionThreshold : flightStartClimbThreshold;   // the fix can be poor after a landing
+      if (still > 300000UL) siteAltitude = trackAltitude;               // brought to the launch site, or a better fix
+      const bool restarted = trackAltitude > 6000 && fabsf(vVCalc) > 1.0f;   // switched on in mid-air: no launch site is that high
+      const int climb = hasLanded ? burstDetectionThreshold : flightStartClimbThreshold;   // the fix can be poor after a landing
       high = height >= climb || restarted ? high + 1 : 0;
       if (high >= 5) {
         high = 0;
-        if (landingTimeMillis == 0) maxAlt = max(gpsAlt, 0.0f);         // a GPS error on the ground is not the top of the flight
+        if (landingTimeMillis == 0) maxAlt = max(trackAltitude, 0);     // a GPS error on the ground is not the top of the flight
         if (restarted) siteAltitude = 0;
-        top           = gpsAlt;
+        top           = trackAltitude;
         beganFlying   = true;
         burstDetected = hasLanded = false;
         flightLog(F("liftoff!"));
       }
     } else {
-      top = max(top, min(gpsAlt, previous));                            // of two fixes, in case one is wrong
-      if (!burstDetected && max(gpsAlt, previous) < top - burstDetectionThreshold) {
-        burstDetected = true;
+      const int lower = min(trackAltitude, previous);                   // of two, in case one is wrong
+      if (burstDetected && lower > top) {
+        burstDetected = false;                                          // still climbing: it was a GPS error
 #ifdef RSM4x4
-        lowAltitudeFastTxModeEnd = false;                               // a second flight gets it again
+        privateLandingActive = false;
 #endif
+      }
+      top = max(top, lower);
+      if (!burstDetected && max(trackAltitude, previous) < top - burstDetectionThreshold) {
+        burstDetected = true;
+        lowAltitudeFastTxModeEnd = false;                               // a second flight gets it again
         flightLog(F("burst!"));
       }
       if (burstDetected) {
         // Falling, it comes down by much more than 100 m in two minutes. High up it is a balloon in calm air.
-        landed |= still > 120000UL && height < 0.5f * (top - siteAltitude);
+        landed |= still > 120000UL && 2 * height < top - siteAltitude;
       } else if (still > 600000UL && height < burstDetectionThreshold) {
         // Not a flight, but a hill on the way to the launch site or a GPS error
         beganFlying = burstDetected = hasLanded = landingTimeMillis != 0;
-        siteAltitude = gpsAlt;
+        siteAltitude = trackAltitude;
       }
     }
   }
@@ -3670,18 +3923,26 @@ static void flightState() {
   if (landed && burstDetected && !hasLanded) {
     hasLanded         = true;
     landingTimeMillis = now;
-    siteAltitude      = gpsAlt;
+    siteAltitude      = trackAltitude;
     flightLog(F("landed!"));
   }
 }
 
 void flightComputing() {
+  // The lower one of the last two altitudes: a single wrong one is not the top of the flight
+  static int newest = 0, previous = 0;
+  if (trackAltitude != newest) {
+    previous = newest;
+    newest   = trackAltitude;
+  }
+
   if (!dataRecorderFlightNoiseFiltering || beganFlying) {
-    if (static_cast<int>(gpsAlt) > maxAlt) {
-      maxAlt = static_cast<int>(gpsAlt);
+    const int altitude = min(newest, previous);
+    if (altitude > maxAlt) {
+      maxAlt = altitude;
     }
 
-    if (static_cast<int>(gpsSpeedKph) > maxSpeed) {
+    if (!gpsDeceived && static_cast<int>(gpsSpeedKph) > maxSpeed) {
       maxSpeed = static_cast<int>(gpsSpeedKph);
     }
 
@@ -3776,20 +4037,13 @@ void transmitPosition(uint8_t power) {
     setRadioModulation(2);
     setRadioFrequency((privateLandingActive ? aprsPrivateFreq : aprsFreqTable[0]) - 0.002f);  //its lower due to the deviation in FSK adding 0.002MHz when the signal is in total 10kHz wide
 
-    if (aprsFormat == 2) {
-      aprsWxFormat(gpsLat, gpsLong, aprsWxMsg);
-    } else {
-      aprsLocationFormat(gpsLat, gpsLong, aprsLocationMsg);
-      aprsHabFormat(aprsOthersMsg);
-    }
-
-    aprsPacketNum++;
+    const char type = aprsPrepare();
 
     radioEnableTx();
     for (int i = 0; i < 128; i++) {
       aprsSendMark();
     }
-    sendAprsPacket(aprsFormat);
+    sendAprsPacket(type);
     radioDisableTx();
   }
 }
@@ -3797,7 +4051,7 @@ void transmitPosition(uint8_t power) {
 // Low on the way down, sends the position as often as possible for lowAltitudeFastTxDuration,
 // outside the schedule (Section 20 of CONFIG.h).
 void lowAltitudeFastTx() {
-  if (!burstDetected || lowAltitudeFastTxModeEnd || lowAltitudeFastTxThreshold == 0 || gpsAlt >= lowAltitudeFastTxThreshold) return;
+  if (!burstDetected || lowAltitudeFastTxModeEnd || lowAltitudeFastTxThreshold == 0 || trackAltitude >= lowAltitudeFastTxThreshold) return;
   if (!horusEnable && !horusV3Enable && !aprsEnable) return;
 
   // The GPS runs at full power meanwhile. The first tier of the intelligent mode is the same setting.
@@ -3838,7 +4092,7 @@ void autoResetHandler() {
 
 void initRecorderData() {
   if (!recorderInitialized) {
-    maxAlt = gpsAlt;
+    maxAlt = max(gpsAlt, 0.0f);
     maxSpeed = gpsSpeedKph;
 
     maxAscentRate = vVCalc;
@@ -3872,7 +4126,7 @@ void pipTx() {
 
       if (xdataPortMode == 1) {
         xdataSerial.print("[info]: PIP on (MHz): ");
-        xdataSerial.println(pipFreq);
+        xdataPrint(pipFreq); xdataSerial.println();
         xdataSerial.println("[info]: Transmitting PIP...");
       }
 
@@ -3910,6 +4164,7 @@ void morseTx() {
     if (radioEnablePA) {
       if (morseBeaconMode) {
         morseMsg = morseBeaconText;   // beacon mode: send the fixed custom text
+        if (morseMsg.length() == 0) morseMsg = CALLSIGN;
       } else {
         morseMsg = createRttyMorsePayload();   // telemetry mode: send live data
       }
@@ -3930,7 +4185,7 @@ void morseTx() {
 
       if (xdataPortMode == 1) {
         xdataSerial.print("[info]: Morse transmitting on (MHz): ");
-        xdataSerial.println(morseFreq);
+        xdataPrint(morseFreq); xdataSerial.println();
       }
 
       if (xdataPortMode == 1) {
@@ -3978,7 +4233,7 @@ void rttyTx() {
       setRadioFrequency(rttyFreq);
       if (xdataPortMode == 1) {
         xdataSerial.print("[info]: RTTY frequency set to (MHz): ");
-        xdataSerial.println(rttyFreq);
+        xdataPrint(rttyFreq); xdataSerial.println();
       }
 
       radioEnableTx();
@@ -3996,7 +4251,7 @@ void rttyTx() {
 
     } else {
       if (xdataPortMode == 1) {
-        xdataSerial.println("[info]: radioEnablePA false, won' transmit");
+        xdataSerial.println("[info]: radioEnablePA false, won't transmit");
       }
     }
   }
@@ -4032,7 +4287,7 @@ void horusTx() {
 
         if (xdataPortMode == 1) {
           xdataSerial.print("[info]: TX HORUS V2 ");
-          xdataSerial.println(currentFreq);
+          xdataPrint(currentFreq); xdataSerial.println();
         }
 
         radioEnableTx();
@@ -4111,7 +4366,7 @@ void horusV3Tx() {
 
         if (xdataPortMode == 1) {
           xdataSerial.print("[info]: Transmitting on (MHz): ");
-          xdataSerial.println(currentFreq);
+          xdataPrint(currentFreq); xdataSerial.println();
         }
 
         // 3. Physical Transmission
@@ -4124,7 +4379,7 @@ void horusV3Tx() {
 
         if (xdataPortMode == 1) {
           xdataSerial.print("[info]: Done on ");
-          xdataSerial.println(currentFreq);
+          xdataPrint(currentFreq); xdataSerial.println();
         }
       }
 
@@ -4167,24 +4422,17 @@ void aprsTx() {
 
         if (xdataPortMode == 1) {
           xdataSerial.print("[info]: APRS frequency set to (MHz): ");
-          xdataSerial.println(adjustedFreq, 3);
+          xdataPrint(adjustedFreq, 3); xdataSerial.println();
           xdataSerial.println("[info]: Transmitting APRS");
         }
 
-        if (aprsFormat == 2) {
-          aprsWxFormat(gpsLat, gpsLong, aprsWxMsg);
-        } else {
-          aprsLocationFormat(gpsLat, gpsLong, aprsLocationMsg);
-          aprsHabFormat(aprsOthersMsg);
-        }
-
-        aprsPacketNum++;
+        const char type = aprsPrepare();
 
         radioEnableTx();
         for (int i = 0; i < 128; i++) {
           aprsSendMark();
         }
-        sendAprsPacket(aprsFormat);
+        sendAprsPacket(type);
         radioDisableTx();
 
         // Calibration tones only on the first frequency
@@ -4296,7 +4544,9 @@ void dataRecorderTx() {
                 // no room for it once everything else is enabled.
 void ultraPowerSaveHandler() {
   if (ultraPowerSaveAfterLanding) {
-    if (hasLanded && realMillis() - landingTimeMillis > 1200000) {  //20 minutes after landing
+    // It is for good, and a deceived GPS can feign a landing, but not the warmer air at the ground
+    const bool cold = airTemperatureValid() && mainTemperatureValue < -40.0f;
+    if (hasLanded && !gpsDeceived && !cold && realMillis() - landingTimeMillis > 1200000) {  //20 minutes after landing
       gpsOperationMode = 0;
       sensorBoomEnable = false;
       ledStatusEnable = false;
@@ -4355,10 +4605,6 @@ static bool boomBroken() {
 }
 
 void temperatureCalibration() {
-  if (xdataPortMode == 1) {
-    xdataSerial.println("[info]: Temp cal - reading sensors...");
-  }
-
   if (autoTemperatureCalibration) {
 
     if (autoTemperatureCalibrationMethod == 1) {  //using constant start environment temperature
@@ -4385,10 +4631,6 @@ void temperatureCalibration() {
 
     if (autoTemperatureCalibrationMethod == 1) {  //using constant start environment temperature
       mainTemperatureCorrectionC = environmentStartupAirTemperature - mainTemperatureValue;
-
-      if (xdataPortMode == 1) {
-        xdataSerial.println("[info]: temp cal: env constant applied");
-      }
     } else if (autoTemperatureCalibrationMethod == 2) {  //based on the PCB temperature
       float internalTemperature = readAvgIntTemp();
       // Plain multiplies instead of pow(x,2)/pow(x,3): identical result, and it avoids
@@ -4400,16 +4642,16 @@ void temperatureCalibration() {
 
       if (xdataPortMode == 1) {
         xdataSerial.print("[info]: PCB=");
-        xdataSerial.print(internalTemperature);
+        xdataPrint(internalTemperature);
         xdataSerial.print("C est_air=");
-        xdataSerial.print(selfHeatingCorrectedInternalTemperature);
+        xdataPrint(selfHeatingCorrectedInternalTemperature);
         xdataSerial.println("C");
       }
     }
 
     if (xdataPortMode == 1) {
       xdataSerial.print("mainTemperatureCorrectionC = ");
-      xdataSerial.print(mainTemperatureCorrectionC);
+      xdataPrint(mainTemperatureCorrectionC);
       xdataSerial.println("*C");
     }
   }
@@ -4418,7 +4660,17 @@ void temperatureCalibration() {
 
     const float previous = extHeaterTemperatureCorrectionC;
     extHeaterTemperatureCorrectionC = 0;
+    // Started from Ground Control, the sensor may be warm, or hot from a cleaning. Compared with the air like
+    // that, it would be heated by the difference for the whole flight, so wait until it has cooled down.
+    extHeaterHandler(false, 0, 0);
     readBoom();
+    float before;
+    do {
+      before = extHeaterTemperatureValue;
+      buttonHandlerSimplified();
+      delay(3000);
+      readBoom();
+    } while (before - extHeaterTemperatureValue > 0.2f);
     if (sensorBoomFault) {
       extHeaterTemperatureCorrectionC = previous;
       calibrationError = true;
@@ -4428,7 +4680,7 @@ void temperatureCalibration() {
 
     if (xdataPortMode == 1) {
       xdataSerial.print("[info]: extHeater cal offset = ");
-      xdataSerial.print(extHeaterTemperatureCorrectionC);
+      xdataPrint(extHeaterTemperatureCorrectionC);
       xdataSerial.println("*C");
     }
   }
@@ -4480,7 +4732,7 @@ void reconditioningPhase() {
 
     if (xdataPortMode == 1) {
       xdataSerial.print("[warn]: extHeater T = ");
-      xdataSerial.print(extHeaterTemperatureValue);
+      xdataPrint(extHeaterTemperatureValue);
       xdataSerial.println("*C");
     }
   }
@@ -4522,24 +4774,7 @@ void zeroHumidityCheck() {
     extHeaterHandler(false, 0, 0);
 
     if (xdataPortMode == 1) {
-      xdataSerial.println("[err]: e221 - sensor boom error before zero-humidity measurement");
-    }
-
-    return;
-  } else if (extHeaterTemperatureValue > 50 && extHeaterTemperatureValue < -10) {  //wrong measurement conditions (heater temperature sensor)
-    for (int i = 0; i < 4; i++) {
-      redLed();
-      delay(250);
-      bothLedOff();
-      delay(300);
-      buttonHandlerSimplified();
-    }
-
-    calibrationError = true;
-    extHeaterHandler(0, 0, 0);
-
-    if (xdataPortMode == 1) {
-      xdataSerial.println("[err]: e222 - wrong meas conditions (check T cal and env)");
+      xdataSerial.println("[err]: e221 - sensor boom error in zero-humidity measurement");
     }
 
     return;
@@ -4556,7 +4791,7 @@ void zeroHumidityCheck() {
 
       if (xdataPortMode == 1) {
         xdataSerial.print("[info]: Preheating sensor = ");
-        xdataSerial.print(extHeaterTemperatureValue);
+        xdataPrint(extHeaterTemperatureValue);
         xdataSerial.println("*C");
       }
     }
@@ -4566,6 +4801,9 @@ void zeroHumidityCheck() {
   bothLedOff();
 
   measurementBeginMillis = millis();
+  const float lowest = humidityCalibrationMeasurementTemperature - 10;   // measure above this, C
+  float warmest = -100;                                                  // so far
+  unsigned long warmerMillis = millis();                                 // when it last rose
 
   while (measurementCount < 10) {
     buttonHandlerSimplified();
@@ -4586,7 +4824,7 @@ void zeroHumidityCheck() {
       calibrationError = true;
 
       if (xdataPortMode == 1) {
-        xdataSerial.println("[err]: e221 - sensor boom error during zero-humidity measurement");
+        xdataSerial.println("[err]: e221 - sensor boom error in zero-humidity measurement");
       }
 
       return;
@@ -4594,11 +4832,16 @@ void zeroHumidityCheck() {
 
     if (xdataPortMode == 1) {
       xdataSerial.print("[info]: Humidity module temperature = ");
-      xdataSerial.print(extHeaterTemperatureValue);
+      xdataPrint(extHeaterTemperatureValue);
       xdataSerial.println("*C");
     }
 
-    if (extHeaterTemperatureValue > humidityCalibrationMeasurementTemperature - 10 && extHeaterTemperatureValue < humidityCalibrationMeasurementTemperature + 20 && !sensorBoomHumidityModuleError) {
+    if (extHeaterTemperatureValue > warmest + 1 && extHeaterTemperatureValue <= lowest) {
+      warmest = extHeaterTemperatureValue;
+      warmerMillis = millis();
+    }
+
+    if (extHeaterTemperatureValue > lowest && extHeaterTemperatureValue < humidityCalibrationMeasurementTemperature + 20 && !sensorBoomHumidityModuleError) {
       orangeLed();
       delay(50);
       bothLedOff();
@@ -4618,7 +4861,10 @@ void zeroHumidityCheck() {
       bothLedOff();
     }
 
-    if (millis() - measurementBeginMillis > humidityCalibrationTimeout) {
+    // Too cold and not getting any warmer for 40 s: strong wind, hard frost or a broken heater
+    const bool stuck = extHeaterTemperatureValue <= lowest && millis() - warmerMillis > 40000;
+
+    if (stuck || millis() - measurementBeginMillis > humidityCalibrationTimeout) {
       calibrationError = true;
       extHeaterHandler(false, 0, 0);
 
@@ -4630,7 +4876,7 @@ void zeroHumidityCheck() {
       }
 
       if (xdataPortMode == 1) {
-        xdataSerial.println("[warn]: e221 - cal timeout (unstable env or HW issue)");
+        xdataSerial.println(stuck ? "[err]: e222 - sensor does not get hot (wind, frost or broken heater)" : "[warn]: e221 - cal timeout (unstable env or HW issue)");
       }
 
       return;
@@ -4666,18 +4912,15 @@ void temperatureCheck() {
   }
   setStage("13");
 
+  bool boomFault = false;
   for (int attempt = 1; attempt <= 3; attempt++) {
+    if (attempt > 1) delay(800);
     sensorBoomHandler();
     buttonHandlerSimplified();
     interfaceHandler();
 
-    if (sensorBoomMainTempError || extHeaterTemperatureFrequency <= 0) {
-      temperatureCheckError = true; calibrationError = true;  // light the red fault LED
-      if (xdataPortMode == 1) {
-        xdataSerial.println("[err]: temperature CHECK - sensor boom error");
-      }
-      return;   // a boom fault is not something a retry can fix
-    }
+    boomFault = sensorBoomMainTempError || extHeaterTemperatureFrequency <= 0;
+    if (boomFault) continue;   // a single disturbed reading looks the same as a broken boom
 
     float diff = mainTemperatureValue - extHeaterTemperatureValue;
     if (diff < 0) diff = -diff;
@@ -4692,14 +4935,13 @@ void temperatureCheck() {
 
     if (xdataPortMode == 1) {
       xdataSerial.print("[warn]: temperature CHECK attempt "); xdataSerial.print(attempt);
-      xdataSerial.print("/3 - sensors differ by "); xdataSerial.print(diff); xdataSerial.println(" C (>3)");
+      xdataSerial.print("/3 - sensors differ by "); xdataPrint(diff); xdataSerial.println(" C (>3)");
     }
-    if (attempt < 3) delay(800);
   }
 
   temperatureCheckError = true; calibrationError = true;  // light the red fault LED
   if (xdataPortMode == 1) {
-    xdataSerial.println("[err]: temperature CHECK FAILED after 3 attempts (>3 C)");
+    xdataSerial.println(boomFault ? "[err]: temperature CHECK - sensor boom error" : "[err]: temperature CHECK FAILED after 3 attempts (>3 C)");
   }
 }
 
@@ -4751,7 +4993,7 @@ void humidityCheck() {
 
     if (xdataPortMode == 1) {
       xdataSerial.print("[info]: humidity CHECK reconditioning = ");
-      xdataSerial.print(extHeaterTemperatureValue); xdataSerial.println(" C");
+      xdataPrint(extHeaterTemperatureValue); xdataSerial.println(" C");
     }
 
     if (reached115) {
@@ -4794,7 +5036,7 @@ void humidityCheck() {
     humidityCheckError = true; calibrationError = true;  // light the red fault LED
     if (xdataPortMode == 1) {
       xdataSerial.print("[err]: humidity CHECK FAILED - dry reading ");
-      xdataSerial.print(dryRH); xdataSerial.println(" %RH (>3)");
+      xdataPrint(dryRH); xdataSerial.println(" %RH (>3)");
     }
   } else {
     humidityCheckError = false;
@@ -4852,8 +5094,8 @@ void flightHeatingHandler() {
     // power optimisation stages lower the target during a fast fall after burst
     float refTarget = referenceAreaTargetTemperature - ((heaterOptStage == 2) ? 6.0f : (heaterOptStage == 1) ? 3.0f : 0.0f);
 
-    if (cutOutTemp >= refTarget + 3) {
-      selectReferencesHeater(0);  // Heating off when target+3 < temperature
+    if (cutOutTemp >= refTarget + 3 || cutOutTemp < -100) {
+      selectReferencesHeater(0);  // Heating off when target+3 < temperature, or with a broken thermistor (-273 C)
     } else if (cutOutTemp > refTarget + 1 && cutOutTemp < refTarget + 3) {
       selectReferencesHeater(1);  // Low power when target+3 > temperature > target+1
     } else if (cutOutTemp <= refTarget + 1 && cutOutTemp > refTarget - 1) {
@@ -4873,7 +5115,7 @@ void flightHeatingHandler() {
 
     if (xdataPortMode == 1) {
       xdataSerial.print("[info]: RefHeat T=");
-      xdataSerial.print(cutOutTemp);
+      xdataPrint(cutOutTemp);
       if (heaterOptStage > 0) {
         xdataSerial.print(" optStage=");
         xdataSerial.print(heaterOptStage);
@@ -4973,6 +5215,7 @@ void generateSi4032FmTone(unsigned int toneFrequency, unsigned int lengthMs) {
     writeRegister(0x72, 0x00);
     writeRegister(0x73, 0x00);
     delayMicroseconds(tonePeriodMicroseconds / 2);
+    feedWatchdog();
   }
 }
 
@@ -4989,9 +5232,7 @@ void foxHuntMiscHandler() {
     bothLedOff();
   }
 
-  if (vBat < batteryCutOffVoltage && batteryCutOffVoltage != 0) {
-    hardwarePowerShutdown();
-  }
+  if (batteryEmpty()) hardwarePowerShutdown();
 }
 
 void foxHuntModeLoop() {
@@ -5064,18 +5305,6 @@ void foxHuntModeLoop() {
 
 // ---- Weather station mode (Section 10b of CONFIG.h) ----
 
-// The watchdog restarts a station that hangs: it has to work for months with nobody around. Once
-// started, it runs until the next reset and has to be fed at least every 17 s, however fast its
-// oscillator (30-60 kHz) happens to be.
-static void startWatchdog() {
-  IWDG->KR  = 0xCCCC;        // start, this also turns its oscillator on
-  IWDG->KR  = 0x5555;        // unlock
-  IWDG->PR  = 6;             // clock / 256
-  IWDG->RLR = 0xFFF;         // the longest period
-  for (uint8_t i = 0; IWDG->SR && i < 10; i++) delay(1);
-  IWDG->KR  = 0xAAAA;        // feed
-}
-
 // Averages the altitude over two minutes of good fixes and switches the receiver off, the station
 // does not move. Only the altitude: its error shows in the pressure, 1 hPa per 8 m, while an APRS
 // position is not finer than 18 m anyway.
@@ -5086,7 +5315,8 @@ static void stationPosition() {
 
   if (gpsOperationMode == 0) return;
   gpsHandler();
-  if (!gpsAltFresh || !gps.gnssFixOK || gps.fixType != 3 || gpsSats < 5) return;
+  if (gpsDeceived) fixes = 0;                // begin again, two places have no average
+  if (gpsDeceived || !gpsAltFresh || !gps.gnssFixOK || gps.fixType != 3 || gpsSats < 5) return;
   if (fixes == 0) since = realMillis();
   altitude += (gpsAlt - altitude) / ++fixes;
   if (realMillis() - since < 120000UL) return;
@@ -5134,6 +5364,7 @@ void weatherStationLoop() {
   const bool     onCable  = xdataPortMode == 1 || xdataPortMode == 4;      // somebody may be reading: measure all the time
   const uint16_t interval = xdataPortMode == 4 ? xdataListInterval : 3000; // time between two lines or frames, ms
   const uint8_t  passes   = (interval + 999) / 1000;                       // measurements in that time, at least one per second
+  const uint32_t started  = realMillis();
   uint32_t random = HAL_GetUIDw0() ^ HAL_GetUIDw1() ^ HAL_GetUIDw2();      // different in every sonde
   uint32_t due = realMillis() + 60000UL;                                   // time of the next report
   uint32_t lastFlash = 0;
@@ -5141,6 +5372,8 @@ void weatherStationLoop() {
   bool     first = true;
 
   stationCleanedAt = realMillis();           // the start-up check has just done it
+  // A station has to work for months with nobody around. Only this loop and the procedures that
+  // look at the button feed its watchdog, so it also ends a wait that never finishes.
   startWatchdog();
 
   for (;;) {
@@ -5170,7 +5403,8 @@ void weatherStationLoop() {
     }
 
     if (left <= 0) {
-      if (stationPositionKnown()) {
+      // Indoors or with a jammed GPS the position may never be known: the station does without it then
+      if (stationPositionKnown() || begin - started >= stationReportInterval * 1000UL) {
         aprsTx();
         stationCleaning();
         random = random * 1103515245UL + 12345UL;
@@ -5303,6 +5537,13 @@ static void sch_tickTime() {
   const uint32_t now = realMillis();
   sch_sysMs += now - sch_lastMillis;
   sch_lastMillis = now;
+  // It runs on past midnight. Long before it overflows, take the whole days off, at a moment
+  // when no slot is due.
+  if (sch_sysMs >= 2 * 86400000UL + 2500UL) {
+    sch_sysMs %= 86400000UL;
+    sch_nextPipMs = sch_nextHorusV3Ms = sch_nextHorusMs =
+    sch_nextAprsMs = sch_nextRttyMs = sch_nextMorseMs = 0;
+  }
 }
 
 static unsigned long sch_nextSlot(unsigned long nowMs, uint16_t periodSec, uint16_t offsetSec) {
@@ -5496,11 +5737,11 @@ void schedulerLoop() {
       xdataSerial.print(F(" tAge="));
       xdataSerial.print(gps.time.isValid() ? (gps.time.age() / 1000UL) : 9999UL);
       xdataSerial.print(F(" bat="));
-      xdataSerial.print(readBatteryVoltage(), 2);
+      xdataPrint(readBatteryVoltage());
       xdataSerial.print(F("V T="));
-      xdataSerial.print(mainTemperatureValue, 1);
+      xdataPrint(mainTemperatureValue, 1);
       xdataSerial.print(F("C H="));
-      xdataSerial.print(humidityValue, 1);
+      xdataPrint(humidityValue, 1);
       if (err) {
         xdataSerial.print(F("% ERR"));
         if (sensorBoomFault)  xdataSerial.print(F(" sensorBoom"));
@@ -5530,8 +5771,16 @@ void schedulerLoop() {
   // receiver to acquire, gpsSats simply stays 0, so without this the sonde would sit in
   // quiet mode for the whole radioSilenceDuration - silencing the radio and holding the
   // status LED orange - when it should just run normally and show green (if no errors).
-  if (improvedGpsPerformance && gpsOperationMode != 0 && !cancelGpsImprovement && sustainedLowSats) {
+  // When the silence ends without a fix, the sonde transmits for just as long before the next one.
+  // It has to be heard even if it never gets a fix (jamming, a broken receiver).
+  static bool          _quietFailed = false;
+  static unsigned long _quietEnded  = 0;
+  if (_quietFailed && millis() - _quietEnded > radioSilenceDuration) _quietFailed = false;
+
+  if (improvedGpsPerformance && gpsOperationMode != 0 && !cancelGpsImprovement && sustainedLowSats && !_quietFailed) {
     gpsQuietMode();
+    _quietFailed = gpsSats < 4;
+    _quietEnded  = millis();
     sch_tickTime();
   }
 
@@ -5659,7 +5908,8 @@ void schedulerLoop() {
   // what pushed transmissions a few seconds off time. Gate them like the sensor boom
   // above: while a TX is imminent, skip the long work so the dispatch below hits the
   // slot precisely, but a staleness fallback still forces the read so data never goes
-  // cold. GPS keeps a short 2 s freshness floor (it drives the clock sync); ozone uses
+  // cold. GPS keeps a short 2 s freshness floor (it drives the clock sync), and gets its full
+  // read after 10 s, when the schedule leaves no free time at all; ozone uses
   // the "every 15 s if there is no spare time" rule, matching the Horus cadence.
   {
     const bool txImminent = (minToTxMs < 2500UL);
@@ -5681,7 +5931,7 @@ void schedulerLoop() {
     // lands seconds late. So run it only when no TX is imminent. When one is imminent but
     // the fix is getting stale, do only a quick non-blocking UART drain (no config, no
     // ACK waits, no long read) so position/time stay fresh without blocking the slot.
-    if (!txImminent) {
+    if (!txImminent || gpsAge > 10000UL) {
       gpsHandler();
       sch_lastGps = millis();
     } else if (gpsOperationMode != 0 && gpsAge > 2000UL) {
@@ -5742,11 +5992,11 @@ void schedulerLoop() {
         if (xdataPortMode == 1) {
           xdataSerial.print(F("[sch]: pre-TX wait ")); xdataSerial.print(toWait); xdataSerial.println(F("ms"));
         }
-        unsigned long bailAt = millis() + toWait + 1500UL;
+        const unsigned long waitBegin = millis();
         bool refreshed = false;
         while (sch_sysMs < nearestMs) {
           sch_tickTime();
-          if (millis() > bailAt) break;
+          if (millis() - waitBegin > toWait + 1500UL) break;
           // Keep draining the GPS UART through the wait so the streamed NAV-PVT keeps
           // gps.time fresh (a byte drain, not the full blocking gpsHandler()).
           if (gpsOperationMode != 0) { while (gpsSerial.available()) gps.encode((uint8_t)gpsSerial.read()); }
@@ -5781,6 +6031,9 @@ void schedulerLoop() {
     // adding a couple of seconds between, e.g., the Horus and APRS packets of the same
     // slot, so APRS landed noticeably after its window.
     bool burstRefreshed = false;
+    // With more to transmit than fits in the schedule, the next mode is already due when one ends.
+    // Leave after 10 s in any case, to read the GPS and the sensors and to serve the button.
+    const unsigned long burstBegin = millis();
     do {
       anyDone = false;
       sch_tickTime();
@@ -5805,7 +6058,10 @@ void schedulerLoop() {
         }
         long overdue  = (long)(nowMs - nxt);
         long periodMs = (long)per * 1000L;
-        if (overdue >= periodMs) {
+        // Two slots in a row are given up, not more: next to a mode that transmits for longer than
+        // this one's period, its turn would never come.
+        if (overdue >= periodMs && sch_skipped[idx] < 2) {
+          sch_skipped[idx]++;
           if (xdataPortMode == 1) {
             xdataSerial.print(F("[sch]: skip (late ")); xdataSerial.print(overdue / 1000); xdataSerial.println(F("s)"));
           }
@@ -5852,6 +6108,7 @@ void schedulerLoop() {
         // free window the scheduler needs to run the full gpsHandler() never came back -
         // GPS readings froze for good.
         sch_lastTxHw[pickIdx] = millis();
+        sch_skipped[pickIdx]  = 0;
 
         switch (pickIdx) {
           case 0: pipTx();     sch_tickTime(); sch_nextPipMs     = sch_nextSlot(sch_sysMs, pipTimeSyncSeconds,     pipTimeSyncOffsetSeconds);     break;
@@ -5874,7 +6131,7 @@ void schedulerLoop() {
         anyDone = true;
       }
 
-    } while (anyDone);
+    } while (anyDone && millis() - burstBegin < 10000UL);
   }
 
   yield();      // with the sensors and the GPS switched off nothing above waits
@@ -5889,8 +6146,21 @@ static void commandReply(const __FlashStringHelper* text) {
 // (modes 1 and 4) and the ozone parser (mode 3). Returns true if a command matched.
 // The commands of the calibration mode that is not active are left out of the build.
 bool runXdataCommand(const char* line) {
-  const char* cmd = strstr(line, "CMD:");
+  const char* cmd = NULL;
+  for (const char* p = strstr(line, "CMD:"); p != NULL; p = strstr(p + 1, "CMD:")) cmd = p;   // the last one, an earlier may be cut
   if (cmd == NULL) return false;
+
+  // The long ones keep reading the port while they work, so another command can arrive inside.
+  // Started from there, one after another, they would run out of stack.
+  static bool busy = false;
+  if (busy && strncmp(cmd, "CMD:REBOOT", 10) != 0 && strncmp(cmd, "CMD:SHUTDOWN", 12) != 0 && strncmp(cmd, "CMD:STOP", 8) != 0) {
+    commandReply(F("[warn]: Busy, command ignored."));
+    return true;
+  }
+  const bool wasBusy = busy;
+  busy = true;
+  char stage[4];
+  memcpy(stage, nfwCurrentStage, sizeof(stage));
 
   if (strncmp(cmd, "CMD:REBOOT", 10) == 0) {
     commandReply(F("[info]: Rebooting on command..."));
@@ -5910,12 +6180,7 @@ bool runXdataCommand(const char* line) {
     temperatureCalibration();
   } else if (!FACTORY_CAL_ACTIVE && strncmp(cmd, "CMD:HUMDEBUG", 12) == 0 && sensorBoomEnable) {
     commandReply(F("[info]: Starting humidity range debug..."));
-    char _prevStage[4];
-    memcpy(_prevStage, nfwCurrentStage, sizeof(_prevStage));
-    humidityCalibrationDebug = true;
-    humidityDeltaCalibrationDebug();
-    humidityCalibrationDebug = false;
-    setStage(_prevStage);   // restore the pre-debug stage so the stage leaves 25/26 and Ground Control can reopen the dialog next time
+    humidityRangeCalibration(1800000UL);   // the cable may be gone by then, and the sonde does not transmit meanwhile
   // The temperature check is start-up only: by now the humidity check may have heated the boom,
   // so a fresh comparison is invalid.
   } else if (FACTORY_CAL_ACTIVE && strncmp(cmd, "CMD:HUMCHECK", 12) == 0 && sensorBoomEnable && humidityModuleEnable) {
@@ -5925,9 +6190,11 @@ bool runXdataCommand(const char* line) {
     _hrdStopRequested = true;
     commandReply(F("[info]: Stop requested."));
   } else {
-    return false;
+    cmd = NULL;
   }
-  return true;
+  if (!wasBusy) setStage(stage);           // Ground Control sees that it is done
+  busy = wasBusy;
+  return cmd != NULL;
 }
 
 // Command drain of modes 1 and 4 (mode 3 drains the shared RX stream in ozoneHandler instead).
@@ -5940,8 +6207,8 @@ void xdataCmdDrain() {
     if (c == '\n' || c == '\r') {
       if (_cmdLen > 0) {
         _cmdBuf[_cmdLen] = '\0';
+        _cmdLen = 0;   // now, because a long command reads the next lines itself
         runXdataCommand(_cmdBuf);
-        _cmdLen = 0;
       }
     } else if (_cmdLen < sizeof(_cmdBuf) - 1) {
       _cmdBuf[_cmdLen++] = c;
@@ -6039,7 +6306,10 @@ void interfaceHandler() {
     while (*p && pos < sizeof(g_txScratch.nfwFrame) - 5) { buf[pos++] = *p; chk ^= (uint8_t)*p++; }
   };
   // One field each, with the separator in front of it. Functions for the same reason.
-  auto fieldS = [&](const char* v) __attribute__((noinline)) { put("|"); put(v); };
+  auto fieldS = [&](const char* v) __attribute__((noinline)) {
+    put("|");
+    for (; *v; v++) { const char c[2] = { *v == '|' || (uint8_t)*v < ' ' ? '?' : *v, 0 }; put(c); }   // comments, frames of an ozone sonde
+  };
   auto fieldI = [&](long v) __attribute__((noinline)) { char t[16]; snprintf(t, sizeof(t), "%ld", v); fieldS(t); };
   auto fieldF = [&](float v, uint8_t digits) __attribute__((noinline)) { char t[20]; fieldS(floatToText(t, v, digits)); };
 
@@ -6155,7 +6425,7 @@ void interfaceHandler() {
   fieldI(autoHumidityModuleTemperatureCorrection);
   fieldI(humidityModuleEnable);
   fieldI(zeroHumidityCalibration);
-  fieldF(humidityCapacitanceRangeDelta, 2);
+  fieldF(humidityRangePeak < 0 ? humidityCapacitanceRangeDelta : humidityRangePeak, 2);
   fieldF(zeroHumidityCapacitance, 2);
   fieldI(calibrationError);
   fieldI(extHeaterPwmStatus);
@@ -6235,7 +6505,7 @@ void interfaceHandler() {
   // 17 - Measurement corrections
   fieldF(solarCorrection, 2);      // K, already subtracted from mainTemperatureValue
   fieldF(humidityRawValue, 1);     // %RH without the lag correction and limits
-  fieldF(rpm411Pressure, 2);       // hPa, as sent by the RPM411: no factor, no filter
+  fieldF(rpm411Pressure, 2);       // hPa, from the RPM411 without the factor and the filter
 
   buf[pos++] = '*';
   buf[pos++] = "0123456789ABCDEF"[chk >> 4];
@@ -6273,7 +6543,7 @@ void extHeaterHandler(bool enable, float targetTemp, float currentTemp) {
   unsigned long now = millis();
   // The regulator stands still during a transmission. Taking such a minute for a minute of constant error
   // would make the power swing between nothing and far too much, so a single step counts as 5 s at most.
-  float dt = (lastTime == 0) ? 5.0f : min((now - lastTime) / 1000.0f, 5.0f);
+  float dt = (lastTime == 0) ? 5.0f : constrain((now - lastTime) / 1000.0f, 0.001f, 5.0f);
   lastTime = now;
 
   float error = targetTemp - currentTemp;
@@ -6296,78 +6566,72 @@ void extHeaterHandler(bool enable, float targetTemp, float currentTemp) {
   previousError = error;
 }
 
-void humidityDeltaCalibrationDebug() {
-  if (humidityCalibrationDebug) {
-    setStage("25");
-    if (xdataPortMode == 1) {
-      xdataSerial.println("[info]: entering humidity delta calibration debug mode");
+// Shows the largest capacitance above the zero, to be measured in saturated air. The sensor first cools
+// down below 40 C (stage 25). Ends with CMD:STOP, with the button (which switches the sonde off) or
+// after the given time in ms (0 = no limit).
+void humidityRangeCalibration(uint32_t limit) {
+  if (!sensorBoomEnable || !humidityModuleEnable) return;
+  _hrdStopRequested = false;             // an earlier one, when there was nothing to stop
+  setStage("25");
+  if (xdataPortMode == 1) {
+    xdataSerial.println("[info]: entering humidity delta calibration debug mode");
+  }
+
+  bool cooling = true;
+  uint32_t begin = realMillis();
+  while (!_hrdStopRequested && (cooling || limit == 0 || realMillis() - begin <= limit)) {
+    IWDG->KR = 0xAAAA;                   // delay() does not feed the watchdog of a weather station
+    if (cooling) orangeLed(); else greenLed();
+    delay(50);
+    bothLedOff();
+
+    sensorBoomHandler();
+
+    if (cooling && (!(extHeaterTemperatureValue > 40) || sensorBoomFault || realMillis() - begin > 300000UL)) {
+      cooling = false;
+      begin = realMillis();
+      humidityRangePeak = 0;
+      setStage("26");
+      if (xdataPortMode == 1) {
+        xdataSerial.println("[info]: place at 100%RH, watch humidityCapacitanceRangeDelta");
+      }
     }
 
-    while (extHeaterTemperatureValue > 40) {
-      if (xdataPortMode == 1) {
+    const float _liveDelta = (humidityCapacitance - zeroHumidityCapacitance) * 1.08f;  // delta vs zero-humidity capacitance, with calibration factor
+    if (!cooling && _liveDelta > humidityRangePeak) humidityRangePeak = _liveDelta;    // the value for CONFIG.h
+
+    if (xdataPortMode == 1) {
+      if (cooling) {
         xdataSerial.print("[info]: Cooldown (<40C) T=");
-        xdataSerial.print(extHeaterTemperatureValue);
+        xdataPrint(extHeaterTemperatureValue);
         xdataSerial.println(" *C");
-      }
-
-      orangeLed();
-      delay(50);
-      bothLedOff();
-
-      sensorBoomHandler();
-    }
-
-    humidityCapacitanceRangeDelta = 0;
-
-    setStage("26");
-    if (xdataPortMode == 1) {
-      xdataSerial.println("[info]: place at 100%RH, watch humidityCapacitanceRangeDelta");
-    }
-
-    float _capDeltaMax = 0.0f;
-    for (;;) {
-      greenLed();
-      delay(50);
-      bothLedOff();
-
-      sensorBoomHandler();
-
-      float _liveDelta = (humidityCapacitance - zeroHumidityCapacitance) * 1.08f;  // delta vs zero-humidity capacitance, with calibration factor
-      if (_liveDelta > _capDeltaMax) _capDeltaMax = _liveDelta;
-      // humidityCapacitanceRangeDelta holds the PEAK delta - that is the value to record and
-      // put in CONFIG.h.
-      humidityCapacitanceRangeDelta = _capDeltaMax;
-
-      if (xdataPortMode == 1) {
+      } else {
         xdataSerial.print("humidityCapacitance = ");
-        xdataSerial.print(humidityCapacitance);
-        xdataSerial.print(" uF,  live delta = ");
-        xdataSerial.print(_liveDelta);
+        xdataPrint(humidityCapacitance);
+        xdataSerial.print(" pF,  live delta = ");
+        xdataPrint(_liveDelta);
         xdataSerial.print(",  peak (record this) = ");
-        xdataSerial.println(_capDeltaMax);
-      }
-
-      interfaceHandler();
-      xdataCmdDrain();   // mode 1: GCS commands (CMD:STOP)
-      ozoneHandler();    // mode 3: GCS commands ride the shared OIF411 RX stream
-
-      if (_hrdStopRequested) {
-        _hrdStopRequested = false;
-        if (xdataPortMode == 1) {
-          xdataSerial.println("[info]: Humidity range debug stopped by command.");
-        }
-        break;
-      }
-
-      if (analogRead(VBTN_PIN) + 50 > analogRead(VBAT_PIN) && analogRead(VBAT_PIN) > 100) {
-        setStage("27");
-        if (xdataPortMode == 1) {
-          xdataSerial.println("[info]: power off - set humidityCapacitanceRangeDelta, disable debug");
-        }
-
-        hardwarePowerShutdown();
+        xdataPrint(humidityRangePeak); xdataSerial.println();
       }
     }
+
+    interfaceHandler();
+    xdataCmdDrain();   // mode 1: GCS commands (CMD:STOP)
+    ozoneHandler();    // mode 3: GCS commands ride the shared OIF411 RX stream
+
+    if (buttonPressed()) {
+      setStage("27");
+      if (xdataPortMode == 1) {
+        xdataSerial.println("[info]: power off - set humidityCapacitanceRangeDelta, disable debug");
+      }
+
+      hardwarePowerShutdown();
+    }
+  }
+
+  _hrdStopRequested = false;
+  if (xdataPortMode == 1) {
+    xdataSerial.println("[info]: Humidity range debug stopped.");
   }
 }
 
@@ -6376,10 +6640,23 @@ void humidityDeltaCalibrationDebug() {
 //   request   <command> <n> <n data bytes> <CRC-16> 00
 //   answer    <n> <n data bytes> <CRC-16>          (the request itself is echoed first)
 // Command 1 starts a measurement, 2 reads the result, 3 reads the parameter with the given
-// number: 10 version, 30 status, 40 serial number, 100-270 the pressure polynomial, which the
-// module applies by itself. The result is 22 bytes: three counts (reference 0 pF, reference
-// 15 pF, pressure sensor; uint32), a status word (uint16), temperature [C] and pressure [hPa]
-// (float). Everything is little-endian; the CRC is CRC-16/CCITT-FALSE over <n> and the data.
+// number: 10 version, 30 status, 40 serial number, 100-270 the pressure polynomial. The result
+// is 22 bytes: three counts (reference 0 pF, reference 15 pF, pressure sensor; uint32), a status
+// word (uint16), temperature [C] and pressure [hPa] (float). Everything is little-endian; the
+// CRC is CRC-16/CCITT-FALSE over <n> and the data.
+//
+// The factory firmware does not use the pressure of the result. It sends the counts to the ground
+// station, which computes the pressure from them, and so does this one. The module groups the
+// coefficients in another way than they are meant to be, and that spoils the compensation of its
+// temperature: near the ground its own pressure is right at 0 C, 1.6 to 7.5 hPa too high at 25 C
+// (coefficients of 250 modules).
+
+static float   rpm411Coefficients[18];      // parameters 100, 110 ... 270
+static uint8_t rpm411CoefficientCount = 0;  // how many of them have been read
+static uint8_t rpm411Attempts = 0;          // sets read that did not fit, 3 = given up, 4 = one that fits
+
+// Number of coefficients that go with t^0, t^1, t^2 and t^3
+static const uint8_t rpm411Groups[4] = {6, 6, 4, 1}, rpm411ModuleGroups[4] = {6, 4, 4, 3};
 
 static uint8_t rpm411Transfer(uint8_t value) {
   digitalWrite(CS_SPI, LOW);          // every byte has its own chip select pulse
@@ -6392,8 +6669,8 @@ static uint8_t rpm411Transfer(uint8_t value) {
 
 // Sends a request and, if n > 0, reads the answer into data. True when exactly n bytes came
 // back with a correct checksum.
-static bool rpm411Request(uint8_t command, uint8_t parameter, uint8_t *data, uint8_t n) {
-  uint8_t b[28] = {command, 0, parameter, 0};
+static bool rpm411Request(uint8_t command, uint16_t parameter, void *data, uint8_t n) {
+  uint8_t b[28] = {command, 0, (uint8_t)parameter, (uint8_t)(parameter >> 8)};
   uint8_t len = 2;
   if (parameter) {
     b[1] = 2;
@@ -6429,11 +6706,31 @@ void initRPM411(uint8_t attempts) {
   bool found = false;
   while (attempts-- && !(found = rpm411Request(3, 40, serial, sizeof(serial)))) delay(60);
   if (found) {
-    // Only printable characters: the serial number goes into the $NFW frame.
-    for (uint8_t i = 0; i < 8; i++) RPM411SerialNumber[i] = (serial[i] > 0x20 && serial[i] < 0x7F && serial[i] != '|') ? serial[i] : '?';
+    for (uint8_t i = 0; i < 8; i++) {
+      // Only printable characters: the serial number goes into the $NFW frame.
+      const char c = (serial[i] > 0x20 && serial[i] < 0x7F && serial[i] != '|') ? serial[i] : '?';
+      if (RPM411SerialNumber[i] != c) rpm411CoefficientCount = rpm411Attempts = 0;   // another module
+      RPM411SerialNumber[i] = c;
+    }
     if (rpm411FactorModule[0] && strcmp(rpm411FactorModule, RPM411SerialNumber)) rpm411PressureFactor = rpm411TypicalFactor;
   }
   rpm411SetError(!found);
+}
+
+// Pressure [hPa] from the ratio of the 15 pF reference to the sensor and the temperature t [C].
+// Within a group the coefficients belong to the powers of the ratio, from 0 up. The seventh number,
+// after the first group, is the scale of the ratio.
+static float rpm411Polynomial(const uint8_t *groups, float ratio, float t) {
+  const float *c = rpm411Coefficients;
+  float pressure = 0, power = 1;
+  for (uint8_t i = 0; i < 4; i++) {
+    float sum = 0;
+    for (uint8_t k = groups[i]; k > 0; k--) sum = sum * ratio + c[k - 1];
+    pressure += power * sum;
+    power *= t;
+    c += groups[i] + (i == 0);
+  }
+  return pressure;
 }
 
 // One complete measurement. A damaged answer leaves the previous values in place; three in a
@@ -6442,17 +6739,41 @@ void readRPM411() {
   static uint8_t failures = 0;
   uint8_t data[22];
 
+  // Once, with the pauses of the factory firmware. After three damaged answers it goes on next time.
+  for (uint8_t damaged = 0; rpm411CoefficientCount < 18 && damaged < 3;) {
+    delay(60);
+    if (rpm411Request(3, 100 + 10 * rpm411CoefficientCount, &rpm411Coefficients[rpm411CoefficientCount], 4)) rpm411CoefficientCount++;
+    else damaged++;
+  }
+
   delay(10);                                               // pause after a previous request
   rpm411Request(1, 0, nullptr, 0);
   delay(rpm411ExternalClock ? 200 : 550);                   // the factory firmware waits 167 ms, see above for the RC oscillator
   rpm411FrameValid = rpm411Request(2, 0, data, sizeof(data));
 
   if (rpm411FrameValid) {
+    uint32_t n[3];
     float t, p;
+    memcpy(n, data, 12);
     memcpy(&t, data + 14, 4);
     memcpy(&p, data + 18, 4);
     rpm411FrameValid = t > -100.0f && t < 100.0f && p > 0.1f && p < 1200.0f;   // false for NaN too
     if (rpm411FrameValid) {
+      if (rpm411CoefficientCount == 18) {
+        const float ratio = rpm411Coefficients[6] * (float)(n[1] - n[0]) / (float)(n[2] - n[0]);
+        // The same result as in the module proves that the coefficients are right
+        if (fabsf(rpm411Polynomial(rpm411ModuleGroups, ratio, t) - p) < 0.1f) {
+          p = rpm411Polynomial(rpm411Groups, ratio, t);
+          if (rpm411Attempts < 4 && xdataPortMode == 1) xdataSerial.println(F("[info]: RPM411 coefficients OK"));
+          rpm411Attempts = 4;
+        } else if (rpm411Attempts < 3) {
+          rpm411CoefficientCount = 0;
+          if (++rpm411Attempts == 3 && xdataPortMode == 1) xdataSerial.println(F("[warn]: RPM411 coefficients do not fit, using its own pressure"));
+        } else if (rpm411Attempts == 4) {                   // they used to fit: somebody has changed the module
+          rpm411CoefficientCount = rpm411Attempts = 0;
+          rpm411SetError(true);
+        }
+      }
       rpm411InternalTemperature = t;
       rpm411Pressure = p;
       failures = 0;
@@ -6482,42 +6803,82 @@ void pressureHandler() {
     }
   }
 
-  static float lastAltitude, lastTemperature;
-  static bool  lastKnown = false;                          // the two above belong to the previous call
+  static float lastAltitude = 0, lastOffset = 0;           // of the previous call
+  static float lastPressure = 0;                           // at that altitude, 0 = none yet
+  static float profile[48];                                // hPa at each full km, from the ground and the way up, 0 = none yet
+  static bool  lastKnown = false;                          // that altitude was from the GPS
+  static float offset = 0;
+  static float    gapSum = 0;                              // of 1 / air temperature, since that altitude
+  static uint32_t gapReadings = 0, gapFailures = 0, lastTime = 0;
+  checkGps();                                              // there may be a new fix
   const float  age       = gps.altitude.age() * 0.001f;    // s since the last fix, huge if there was none
-  const bool   known     = gpsOperationMode == 0 || age < 10.0f;
+  const bool   known     = gpsOperationMode == 0 || (gpsUsable() && gps.altitude.updateTime() == gpsTrustedTime);   // not a 2D fix after it
   const bool   followed  = known && lastKnown;
   const bool   inFlight  = sondeInFlight();
+  float        altitude  = lastAltitude;
+  auto nearestKm = [&]() { return constrain((int)(altitude * 0.001f + 0.5f), 0, 47); };
+
+  // The measured air temperature, kept as a difference from the standard atmosphere: when the boom
+  // fails, the last known difference holds much longer than the last temperature would.
+  float air = 0;                                           // K, virtual, 0 = not measured
+  if (sensorBoomEnable && !sensorBoomMainTempError && mainTemperatureValue > -100 && mainTemperatureValue < 60) {
+    air = virtualTemperature(mainTemperatureValue, 0.01f * humidityValue * factoryVaporSatP(mainTemperatureValue),
+                             pressureValue > 0 ? pressureValue : 1000.0f);
+  }
+  auto updateOffset = [&]() {
+    // Smoothed, or a single damaged reading right before a failure would count for the rest of the flight.
+    // In a different layer, after a gap, the old difference says nothing.
+    if (air > 0) offset += (lastPressure > 0 && fabsf(altitude - lastAltitude) < 1000.0f ? 0.2f : 1.0f) * (air - isaTemperature(altitude) - offset);
+  };
 
   if (known) {
-    float altitude = gpsOperationMode == 0 ? gpsAlt : (float)gps.altitude.meters() + gps.verticalVelocity * age;
-    altitude = geopotentialAltitude(altitude, gpsLat);
-    // The measured air temperature, kept as a difference from the standard atmosphere: when the boom
-    // fails, the last known difference holds much longer than the last temperature would.
-    static float offset = 0;
-    float temperature = isaTemperature(altitude);          // K
-    if (sensorBoomEnable && !sensorBoomMainTempError && mainTemperatureValue > -100 && mainTemperatureValue < 60) {
-      offset = virtualTemperature(mainTemperatureValue, 0.01f * humidityValue * factoryVaporSatP(mainTemperatureValue),
-                                  pressureValue > 0 ? pressureValue : 1000.0f) - temperature;
-    }
-    temperature += offset;
+    altitude = geopotentialAltitude(gpsOperationMode == 0 ? gpsAlt : (float)gps.altitude.meters() + gps.verticalVelocity * age, gpsLat);
+    updateOffset();
     if (pressureMode == 2 && !pressureStarted) {
       pressureValue   = isaPressure(altitude, seaLevelPressure);
       pressureStarted = true;
-    } else if (followed && (inFlight || !measured)) {
-      pressureValue = hypsometricPressure(pressureValue, lastAltitude, altitude, 0.5f * (lastTemperature + temperature));
+    } else if (lastPressure > 0 && (inFlight ? followed || !measured : !measured && (pressureMode == 2 || rpm411Error))) {
+      // From the last known altitude to this one. The fix may have been lost for kilometres,
+      // hence the layers: the temperature changes on the way. On the ground the pressure stands
+      // still, so a single damaged reading does not make it follow the noise of the GPS altitude.
+      // Without a sensor, begin at the nearest full km if that is closer. The pressure there has hardly changed
+      // since the way up, while an error of 0.1 hPa at 30 km would grow to 10 hPa at the ground.
+      const int   km    = nearestKm();
+      const float level = 1000.0f * km;
+      if ((pressureMode == 2 || rpm411Error) && profile[km] > 0 && fabsf(altitude - lastAltitude) > fabsf(altitude - level)) {
+        lastAltitude = level;
+        lastOffset   = offset;
+        lastPressure = profile[km];
+        gapReadings  = 0;
+      }
+      const uint8_t layers = 1 + (uint8_t)min(fabsf(altitude - lastAltitude) * 0.002f, 99.0f);
+      const float   layer  = (altitude - lastAltitude) / layers;
+      pressureValue = lastPressure;
+      // A sonde that has been climbing all the time went through the layer evenly, so the mean of what it has
+      // measured on the way is the temperature of that layer. Not for a damaged fix: there and back, the steps
+      // have to cancel out.
+      const float climbed = gps.verticalVelocity * 0.001f * (millis() - lastTime);
+      if (gapReadings > 4 * gapFailures && fabsf(altitude - lastAltitude - climbed) < 0.5f * climbed) {
+        pressureValue = hypsometricPressure(pressureValue, lastAltitude, altitude, gapReadings / gapSum);
+      } else for (uint8_t i = 0; i < layers; i++) {
+        const float middle = i + 0.5f;
+        pressureValue = hypsometricPressure(pressureValue, 0, layer, isaTemperature(lastAltitude + middle * layer)
+                                                                     + lastOffset + middle / layers * (offset - lastOffset));
+      }
     }
-    lastAltitude    = altitude;
-    lastTemperature = temperature;
-    lastKnown       = true;
-  } else if (measured) {
-    lastKnown = false;                                     // the readings cover the gap, do not add it again
-  } else if (pressureMode == 2 && !pressureStarted) {
+  } else if (!measured && pressureMode == 2 && !pressureStarted) {
     pressureValue = seaLevelPressure;                      // no fix yet
   }
 
   if (measured) {
-    float reading = rpm411Pressure * rpm411PressureFactor;
+    // The ground check gives one factor, measured near 1000 hPa. With it the module still reads too low
+    // higher up, by 0.36 hPa on average in 23 flights, the more the larger the factor (0.23 hPa per 0.001).
+    const float drift = constrain(rpm411PressureFactor - 1.0f, 0.0f, 0.003f);
+    float reading = rpm411Pressure * rpm411PressureFactor + drift * (230.0f - 0.23f * rpm411Pressure);
+    // On the way down the air presses into the housing, with 0.72 of rho * v^2 / 2 in the same flights: 1 hPa
+    // too much at 80 m/s and 10 hPa. For air of -45 C, close enough for such a small correction.
+    const float speed = airSpeed();
+    if (speed < 0) reading -= reading * 5.5e-6f * speed * speed;
 
     // On the ground the pressure stands still, so the steps between readings show how noisy this
     // module is (variance, hPa^2). The filter is set to that, up to a noise of 0.5 hPa.
@@ -6535,12 +6896,41 @@ void pressureHandler() {
     pressureStarted = true;
   }
 
+  if (!known && measured) {
+    // Without a GPS to rely on, the altitude follows from the pressure, as in any other radiosonde.
+    // With nothing to begin from, roughly.
+    altitude += lastPressure > 0 ? 29.27f * (isaTemperature(altitude) + offset) * logf(lastPressure / pressureValue)
+                                 : 7000.0f * logf(1013.25f / pressureValue);
+    updateOffset();
+    trackAltitude = altitude;
+    trackTime     = millis();
+  }
+  if (known || measured) {
+    if (pressureStarted) {
+      const int   km    = nearestKm();
+      const float level = 1000.0f * km;
+      if (altitude >= lastAltitude) profile[km] = hypsometricPressure(pressureValue, altitude, level, isaTemperature(0.5f * (altitude + level)) + offset);
+      lastPressure = pressureValue;
+    }
+    lastAltitude = altitude;
+    lastOffset   = offset;
+    lastKnown    = known;                                  // the readings cover a gap of the GPS, do not add it again
+    lastTime     = millis();
+    gapSum       = 0;
+    gapReadings  = gapFailures = 0;
+  } else if (inFlight) {
+    if (air > 0) {
+      gapSum += 1.0f / air;
+      gapReadings++;
+    } else gapFailures++;
+  }
+
   if (xdataPortMode == 1) {
     static unsigned long _lastPresLog = 0;
     if (millis() - _lastPresLog >= 15000UL) {
       _lastPresLog = millis();
       xdataSerial.print(F("[pres]: "));
-      xdataSerial.print(pressureValue, 1);
+      xdataPrint(pressureValue, 1);
       xdataSerial.println(F(" hPa"));
     }
   }
@@ -6566,11 +6956,26 @@ extern "C" void HardFault_Handler(void) {
   NVIC_SystemReset();
   while (1) {}
 }
+// The same for the C++ library. Its own version ends in an endless loop.
+extern "C" void abort(void) {
+  NVIC_SystemReset();
+  while (1) {}
+}
+// Nothing is printed through the C library, but the Arduino core would spend 350 bytes on it
+extern "C" int _write(int, char*, int length) {
+  return length;
+}
 
 void setup() {
   // Lets the programmer connect while the processor sleeps, see yield(). This keeps some of the
   // clocks running, so it ends after 15 minutes. Later it may have to connect under reset.
-  DBGMCU->CR = DBGMCU_CR_DBG_SLEEP;
+  DBGMCU->CR = DEBUG_ALWAYS | DBGMCU_CR_DBG_SLEEP;
+  #ifdef RSM4x4
+  DBGMCU->APB1FZR1 = DBGMCU_APB1FZR1_DBG_IWDG_STOP;
+  #endif
+
+  // Without measurements the regulator of the heater would see 0 C all the time and give full power
+  if (!sensorBoomEnable || !humidityModuleEnable) humidityModuleHeating = false;
 
   pinMode(RED_LED_PIN, OUTPUT);
   pinMode(GREEN_LED_PIN, OUTPUT);
@@ -6698,6 +7103,7 @@ void setup() {
   extHeaterHandler(false, 0, 0);
   selectSensorBoom(0, 0);      //turn off all sensor boom measurement circuits
 
+  if (!weatherStationMode) startWatchdog();
   if (foxHuntMode) foxHuntModeLoop();   // never returns, and needs neither the GPS nor the sensors
 
   // Now bring the GPS up (heaters are off). simultaneousGnssSetup: on -> acquire during the
@@ -6765,12 +7171,12 @@ void setup() {
 
   if (xdataPortMode == 1) {
     xdataSerial.print("0RH_cap | 100RH_cap => ");
-    xdataSerial.print(zeroHumidityCapacitance);
+    xdataPrint(zeroHumidityCapacitance);
     xdataSerial.print(" | ");
-    xdataSerial.println(maxHumidityCapacitance);
+    xdataPrint(maxHumidityCapacitance); xdataSerial.println();
   }
 
-  humidityDeltaCalibrationDebug();
+  if (humidityCalibrationDebug) humidityRangeCalibration(0);
 
   // Bring the GPS up now if it was deliberately held on reset through calibration
   // (i.e. simultaneousGnssSetup was off, so it was not already started early above).

@@ -33,6 +33,9 @@
 
 extern uint32_t SystemCoreClock;
 
+// A crystal that does not start in time, for example when very cold, gets another try: the
+// processor resets instead of stopping for good in Error_Handler() of the Arduino core.
+
 // ── RSM4x4 · STM32L412 ───────────────────────────────────────────────────────
 #if defined(ARDUINO_GENERIC_L412RBIXP) || defined(ARDUINO_GENERIC_L412RBTXP)
 
@@ -43,7 +46,7 @@ extern "C" void SystemClock_Config(void)
 
   // VOS range 1 required for 80 MHz (matches variant default)
   if (HAL_PWREx_ControlVoltageScaling(PWR_REGULATOR_VOLTAGE_SCALE1) != HAL_OK) {
-    Error_Handler();
+    NVIC_SystemReset();
   }
 
   // HSE (passive crystal) + PLL → 80 MHz
@@ -64,7 +67,7 @@ extern "C" void SystemClock_Config(void)
   RCC_OscInitStruct.PLL.PLLQ            = RCC_PLLQ_DIV2;
   RCC_OscInitStruct.PLL.PLLR            = RCC_PLLR_DIV2;
   if (HAL_RCC_OscConfig(&RCC_OscInitStruct) != HAL_OK) {
-    Error_Handler();
+    NVIC_SystemReset();
   }
 
   RCC_ClkInitStruct.ClockType           = RCC_CLOCKTYPE_HCLK  | RCC_CLOCKTYPE_SYSCLK
@@ -74,7 +77,7 @@ extern "C" void SystemClock_Config(void)
   RCC_ClkInitStruct.APB1CLKDivider      = RCC_HCLK_DIV1;
   RCC_ClkInitStruct.APB2CLKDivider      = RCC_HCLK_DIV1;
   if (HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_4) != HAL_OK) {
-    Error_Handler();
+    NVIC_SystemReset();
   }
 
   // HAL_RCC_ClockConfig() called HAL_InitTick() with wrong SystemCoreClock
@@ -96,7 +99,7 @@ extern "C" void SystemClock_Config(void)
   RCC_OscInitStruct.HSEState            = RCC_HSE_ON;
   RCC_OscInitStruct.PLL.PLLState        = RCC_PLL_OFF;
   if (HAL_RCC_OscConfig(&RCC_OscInitStruct) != HAL_OK) {
-    Error_Handler();
+    NVIC_SystemReset();
   }
 
   // HSE → SYSCLK = 24 MHz; 0 wait states valid up to 24 MHz on F100
@@ -107,7 +110,7 @@ extern "C" void SystemClock_Config(void)
   RCC_ClkInitStruct.APB1CLKDivider      = RCC_HCLK_DIV1;
   RCC_ClkInitStruct.APB2CLKDivider      = RCC_HCLK_DIV1;
   if (HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_0) != HAL_OK) {
-    Error_Handler();
+    NVIC_SystemReset();
   }
 
   // HAL_RCC_ClockConfig() called HAL_InitTick() with wrong SystemCoreClock

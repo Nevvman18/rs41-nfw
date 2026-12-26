@@ -89,7 +89,8 @@ constexpr uint16_t aprsTimeSyncOffsetSeconds  = 0;
 constexpr uint16_t rttyTimeSyncSeconds        = 15;
 constexpr uint16_t rttyTimeSyncOffsetSeconds  = 0;
 
-// Morse:
+// Morse (a telemetry message takes about 33 s with morseUnitTime = 40, so 60 or more is a sensible
+// period; at 15 a message goes out every 45 s and the other modes wait for it):
 constexpr uint16_t morseTimeSyncSeconds        = 15;
 constexpr uint16_t morseTimeSyncOffsetSeconds  = 0;
 
@@ -140,7 +141,7 @@ constexpr float horusV3FreqTable[] = {437.6};
 // lowAltitudeFastTxMode and dataRecorder always use the first entry.
 
 #define HORUS_V3_CALLSIGN "4FSKTEST-V3"
-// Payload callsign - each character adds 6 bits to the packet.
+// Payload callsign: 1 to 15 characters, only letters, digits, - and /. Each one adds 6 bits to the packet.
 
 constexpr int8_t   horusV3RadioPower  = 5;    // TX power (see Pip section for key)
 constexpr bool     horusV3ExtraSensorsEnable = true; // Include extended telemetry fields (see above)
@@ -178,7 +179,7 @@ constexpr float aprsFreqTable[] = {432.5};
 // lowAltitudeFastTxMode uses the first entry only.
 
 char aprsCall[]   = "N0CALL";       // Your amateur radio callsign - USE UPPERCASE LETTERS ONLY (lowercase may not be decoded correctly; the firmware does not convert case)
-String aprsComment = " NFWv77";     // Comment appended to every APRS packet
+String aprsComment = " NFWv78";     // Comment appended to every APRS packet
 
 constexpr char aprsSsid          = 11;       // Callsign SSID
 constexpr char aprsDigi[]        = "WIDE2";  // Digipeater callsign
@@ -193,12 +194,14 @@ constexpr char aprsSymTable      = '/';      // Symbol table: '/' = primary (bal
          V = battery (mV)                  C = climb rate (cm/s)
          I = temperature on the PCB (C)    T = air temperature (C)
          H = humidity (%RH)                P = pressure (0.1 hPa, so 10132 = 1013.2 hPa)
-         J = GNSS interference warning (0/1)
+         J = GNSS integrity warning, 1 = the position may be false (Section 14)
          R = board: 4 = RSM4x4/4x5, 2 = RSM4x2/4x1
    2 - Weather report (APRS WX format): temperature, humidity and pressure; the battery
        voltage follows as text. A value that cannot be measured is left out. The pressure is
        the one at the sonde. A weather station (Section 10b) always uses this format, there
-       with the pressure reduced to sea level. */
+       with the pressure reduced to sea level.
+   Before the first GPS fix there is no position to report. The sonde then sends a status
+   report with the fields of mode 1 ("No GPS fix F1S0V3012...") and does not appear on maps. */
 constexpr int8_t aprsOperationMode = 1;
 constexpr int8_t aprsRadioPower    = 7;   // TX power (see Pip section for key)
 
@@ -232,7 +235,7 @@ constexpr int8_t   morseRadioPower = 7;     // TX power (see Pip section for key
 
 // Beacon mode: instead of live telemetry, transmit a fixed custom text.
 constexpr bool morseBeaconMode    = false;  // false = telemetry Morse, true = fixed-text beacon
-String         morseBeaconText    = "N0CALL BEACON"; // Text sent each TX window in beacon mode
+String         morseBeaconText    = "N0CALL BEACON"; // Text sent each TX window in beacon mode (empty = CALLSIGN)
 constexpr uint8_t morseBeaconRepeat = 1;    // Times the text is repeated per TX window (min 1)
 
 
@@ -272,8 +275,9 @@ constexpr int8_t   foxHuntRadioPower        = 7;     // TX power (see Pip sectio
 
    Position:  With the GNSS receiver on (gpsOperationMode 1 or 2) the station averages its
               altitude for two minutes and then switches the receiver off until the next
-              start. With gpsOperationMode 0 it uses gpsLat, gpsLong and gpsAlt. Nothing is
-              transmitted before the position is known.
+              start. With gpsOperationMode 0 it uses gpsLat, gpsLong and gpsAlt. As long as the
+              position is not known, the readings go out as an APRS status report ("No GPS fix
+              ..."), which does not appear on maps; the first one after one interval.
    Values:    Averages of the last minute before the report. With the cable port on
               (xdataPortMode 1 or 4) the station measures all the time, otherwise only for
               two minutes before each report, which saves the battery.
@@ -380,12 +384,13 @@ constexpr float ozoneBackgroundCurrent = 0.015f;  // Background current I0 [μA]
 
 float vBatWarnValue        = 0;     // Battery warning voltage (V); 0 = disabled
 float batteryCutOffVoltage = 0;
-// Auto power-off below this voltage (V); 0 = disabled.
+// Auto power-off after 10 s below this voltage (V); 0 = disabled.
 // Useful for NiMH (damage below 0.8 V/cell). Set 0 for Li or maximum runtime.
 
 constexpr bool ultraPowerSaveAfterLanding = false;
 // RSM4x4/4x5 only. 20 min after landing: GPS, sensors and heaters off, TX every 3 min (Horus+APRS only).
-// Useful for maximising battery life before recovery.
+// Useful for maximising battery life before recovery. As there is no way back, it waits while the GPS position
+// is doubtful (Section 14) or the air is colder than -40 C: the sonde may still be in the air then.
 
 
 /* ============================================================
@@ -483,10 +488,18 @@ constexpr bool gpsQzssEnable = false;  // regional (Asia-Pacific only); no effec
 constexpr bool gpsSbasEnable             = true;  // SBAS (EGNOS/WAAS/MSAS): differential corrections plus an extra ranging source.
                                                   // Must be false to use m10CyclicTracking (the M10 cannot process SBAS in power-save mode).
 constexpr bool gpsAssistNowAutonomous    = true;  // predict orbits on-board -> much faster re-acquisition after signal loss
-constexpr bool gpsSpoofingDetection      = true;  // poll UBX-NAV-STATUS spoofing flags (surfaced in telemetry / integrity warning)
-constexpr bool gpsHardwareJammingMonitor = true;  // poll the 0..255 CW jamming indicator from UBX-MON-RF (M10) /
-                                                  // MON-HW (u-blox 6). This is a raw interference level only; there is
-                                                  // no jamming state on these modules.
+constexpr bool gpsSpoofingDetection      = true;  // RSM4x4/4x5: ask the receiver if it sees signs of spoofing (UBX-NAV-STATUS). They
+                                                  // raise the integrity warning, see below
+constexpr bool gpsHardwareJammingMonitor = true;  // RSM4x4/4x5: read the interference level, 0..255 (UBX-MON-RF). It is only
+                                                  // reported, a high level does not raise the warning
+
+/* GPS interference. A jammed receiver has no fix, a deceived one (spoofing) has a wrong one, usually
+   on the ground. On all boards the firmware compares each fix with the ones before and doubts it after
+   a step that no sonde can make: over 2 km plus 25 m/s up or 200 m/s down since the last good altitude,
+   or over 10 km plus 150 m/s to the side. The first fix has to agree roughly with an RPM411, if there is one.
+   The position is transmitted as it is, but with the integrity warning (J1 in APRS). Until the track is
+   back where the sonde can be, or moves like one, it does not count for launch, burst, landing, the
+   highest altitude and the pressure. An RPM411 follows the flight in the meantime. */
 
 /* Satellites engine profile - satellite acceptance vs power. Sets the receiver's
    minimum-elevation and C/N0 (signal-strength) masks. More sensitive settings
@@ -507,6 +520,8 @@ unsigned long gpsTimeoutWatchdog = 900000;
    While GPS has fewer than 4 satellites, the Si4032 radio is silenced for
    radioSilenceDuration ms. Si4032 produces wideband spurious emissions that
    desensitise the GPS receiver; silencing it dramatically speeds up cold starts.
+   Still no fix after that time: the sonde transmits for just as long, then it is
+   silent again, and so on, so it can be heard even if the GPS does not work at all.
    disableGpsImprovementInFlight stops the silence during flight (avoids 2 min
    data gaps). If flying in high-interference areas, set this false instead. */
 constexpr bool improvedGpsPerformance        = true;
@@ -631,16 +646,20 @@ bool factoryTemperatureCheck = true;
 bool factoryHumidityCheck    = true;
 #endif  // factory-calibration block (Section 15b)
 
-/* --- Solar radiation correction (both calibration modes) ---
+/* --- Correction for sunlight and airflow (both calibration modes) ---
    Sunlight warms the temperature sensor above the air temperature: by about 0.1 °C near
    the ground, 0.2-0.3 °C at the tropopause and 0.8-1.1 °C at 35 km, and nothing at night.
    With this on, the excess is computed from the sun's elevation (GPS date, time and
    position), pressure and vertical speed, and subtracted. The Vaisala ground station does
    the same with a factory sonde. The humidity calculation benefits too.
+   A fast fall warms the sensor as well, by the air that comes to a stop on it: 0.6 °C at
+   40 m/s, 2 °C at 70 m/s right after the burst, nothing at the speed of the climb. This is
+   subtracted together with the effect of the sun.
      - Works only in flight and needs a GPS fix. On the ground the readings stay untouched.
      - The subtracted value is sent in the $NFW telemetry, so the raw reading is never lost.
    Sources: Lee et al. 2022 (doi 10.5194/amt-15-1107-2022), von Rohden et al. 2022
-   (GRUAN, doi 10.5194/amt-15-383-2022). Remaining error: about 0.2 °C at 35 km. */
+   (GRUAN, doi 10.5194/amt-15-383-2022); for the airflow the way down of 40 factory sondes.
+   Remaining error: about 0.2 °C at 35 km. */
 constexpr bool solarRadiationCorrection = true;
 
 /* --- Humidity lag correction (factory calibration only) ---
@@ -748,8 +767,9 @@ constexpr uint8_t       humidityCalibrationMeasurementTemperature = 125;  // Min
          region) and then follows the climb using the air temperature measured by the
          sensor boom. If the boom fails in flight, the last known difference from the
          standard atmosphere is kept. With the boom switched off only the standard
-         atmosphere is left, which can be off by several percent. Mode 1 (RPM411) is
-         still the better choice.
+         atmosphere is left, which can be off by several percent. The pressure at every
+         full km is remembered on the way up, and on the way down the calculation starts
+         from it again. Mode 1 (RPM411) is still the better choice.
 
    rpm411PressureFactor, rpm411FactorModule:
      Before launch every RS41-SGP is compared with a station barometer, and the weather
@@ -758,6 +778,10 @@ constexpr uint8_t       humidityCalibrationMeasurementTemperature = 125;  // Min
      belongs to one module, so it is ignored if a module with another serial number is
      plugged in, and rpm411TypicalFactor is used instead: the average of 267 sondes, which
      read 1.4 hPa low (90 % of them 0.7 to 2.0 hPa).
+     Higher up the module reads too low even with the factor, by 0.36 hPa on average at
+     10 hPa (23 flights, compared with the GPS altitude). The firmware adds 0.23 hPa per
+     0.001 of the factor there, fading to nothing at 1000 hPa. On the way down it removes
+     the pressure of the airflow in the housing.
      Own calibration: divide a barometer reading by the raw RPM411 pressure shown in Ground
      Control, enter the result and leave rpm411FactorModule empty (used for any module).
    ============================================================ */
@@ -806,7 +830,7 @@ constexpr char    rpm411FactorModule[] = "";   // serial number of the module th
 bool          referenceHeating                          = true;
 constexpr int8_t referenceAreaTargetTemperature         = 18;  // Target temperature (°C)
 
-bool          humidityModuleHeating                     = true;
+bool          humidityModuleHeating                     = true; // Works only with sensorBoomEnable and humidityModuleEnable: it needs the temperature of the module
 constexpr int8_t defrostingOffset                       = 5;   // K above air temp to prevent frost
 constexpr int8_t humicapMinimumTemperature              = -40; // °C - NFW calibration only: its accuracy degrades below this
 constexpr int8_t humidityModuleHeatingTemperatureThreshold = 45; // Heating activates below this °C (upper cap on module heating)
@@ -848,12 +872,11 @@ constexpr uint16_t      lowAltitudeFastTxInterval  = 1;       // Inter-TX delay 
    friendlier than hiding. Reserve private landing for the rare, marginal
    situations where that genuinely is not enough.
 
-   How it works: after the sonde has flown (beganFlying), climbed above
-   privateLandingAltitudeThreshold and then descended back below it, every
-   enabled mode stops using its normal frequency (or frequency table) and
-   transmits only on its single private frequency below. It stays that way
-   until power-off. Because it must climb above the threshold first, it never
-   triggers during a low-altitude ascent.
+   How it works: after the sonde has been above privateLandingAltitudeThreshold
+   in flight, has burst and comes down below it, every enabled mode stops using
+   its normal frequency (or frequency table) and transmits only on its single
+   private frequency below. It stays that way until power-off, unless the sonde
+   climbs on: then the burst was an error of the GPS.
 
    Each mode has exactly ONE private frequency here (no frequency tables).
    ============================================================ */
@@ -880,10 +903,12 @@ constexpr float morsePrivateFreq   = 434.6;  // Morse private frequency (MHz)
              on at home. If it then stays below burstDetectionThreshold for 10 minutes at one
              altitude, it was not a launch but a hill on the way or a GPS error, and is called off.
              A sonde that starts up above 6000 m was restarted in flight.
-   Burst     burstDetectionThreshold below the highest point.
+   Burst     burstDetectionThreshold below the highest point. Called off if the sonde climbs above it again.
    Landing   at one altitude for 2 minutes after the burst, wherever that is, or no fix for so long
              that it must be on the ground. The heaters switch off. A climb by
              burstDetectionThreshold starts the next flight.
+   Altitude  from the GPS. While it has no fix, or a doubtful one (Section 14), from the pressure of
+             an RPM411. Without an RPM411 the last good one counts.
    ============================================================ */
 
 constexpr uint16_t flightStartClimbThreshold = 300; // Climb (m) above the launch site that marks the start of the flight. Works at any
@@ -905,7 +930,7 @@ bool autoResetEnable = true;
 // Auto-reset period - default 7 days in milliseconds.
 
 bool aprsToneCalibrationMode = false;
-// Transmits 1200 Hz and 2200 Hz AFSK tones for APRS delay calibration.
+// Sends the 2400 Hz and then the 1200 Hz tone after an APRS packet, to tune the delays of the modem.
 // DO NOT enable for actual flights - development/calibration use only.
 
 constexpr char aprsDest[] = "APRNFW";
@@ -974,7 +999,8 @@ constexpr int8_t buttonMode = 0;
    --- Page B - GNSS integrity (RSM4x4 / RSM4x5) ---
    jamlvl     Interference level reported by the receiver, 0-255 (0 = none).
    spoofing   0 = unknown, 1 = none seen, 2 = spoofing indicated, 3 = several indications.
-   integrity  1 = warning: possible jamming or spoofing, treat the position with caution.
+   integrity  1 = warning, the position may be false: the receiver sees signs of spoofing, the sonde
+              cannot have got there (Section 14), or in flight the pdop is above 15.
 
    --- Page C - satellites used, per system (RSM4x4 / RSM4x5) ---
    gpscount, galcount, beicount, glocount     GPS, Galileo, BeiDou, GLONASS.

@@ -65,7 +65,7 @@ Heating:
 GPS readout / intelligent GPS:
 
 - `GPSManagement`
-- `gpsHandler`, `gpsCommitReadings`
+- `gpsHandler`, `gpsCommitReadings`, `checkGps`
 - `startGPS`, `shutdownGPS`, `restartGPS`, `initGPS`
 - `gpsQuietMode`
 

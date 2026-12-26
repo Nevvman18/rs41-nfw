@@ -14,7 +14,7 @@
 //   RSM4x4 / RSM4x5 (u-blox M10) : UBX-NAV-PVT  (one message = everything)
 //   RSM4x2 / RSM4x1 (u-blox 6)   : UBX-NAV-POSLLH + NAV-VELNED + NAV-SOL
 //                                  + NAV-TIMEUTC (M6 predates NAV-PVT)
-//   jamming/interference         : UBX-MON-RF (M10) / UBX-MON-HW (M6)
+//   interference level, spoofing : UBX-MON-RF and UBX-NAV-STATUS (M10 only)
 //
 // The public accessor surface (gps.time.*, gps.location.lat()/lng(),
 // gps.altitude.meters(), gps.speed.mps()/kmph(), gps.satellites.value(),
@@ -147,8 +147,6 @@ private:
 // ---------------------------------------------------------------------------
 class UbxGnss {
 public:
-  UbxGnss();
-
   // Feed one received byte. Returns true when a fresh position solution
   // (NAV-PVT on M10, NAV-POSLLH on M6) was just committed.
   bool encode(uint8_t b);
@@ -179,7 +177,7 @@ public:
   uint32_t vAccMm           = 0;    // vertical accuracy estimate (mm)
   uint32_t sAccMmS          = 0;    // speed accuracy estimate (mm/s)
 
-  // Hardware interference: raw CW jamming indicator (UBX-MON-RF / MON-HW)
+  // Hardware interference: raw CW jamming indicator (UBX-MON-RF)
   uint8_t  jamIndicator     = 0;    // 0..255 CW jamming indicator
 
   // Spoofing detection (UBX-NAV-STATUS flags2)
@@ -206,28 +204,30 @@ public:
 
   // Parser diagnostics
   uint16_t frameErrors = 0;         // UBX frames that failed the checksum
+  uint8_t  nmeaHeaders = 0;         // NMEA sentences ("$G...") between the UBX frames, normally switched off
   uint8_t  parseState() const { return st; }   // current frame-machine state (freeze diagnosis)
 
   // UBX message class/id constants (also used by the TX/config side)
   static const uint8_t CLS_NAV = 0x01, CLS_MON = 0x0A, CLS_CFG = 0x06;
   static const uint8_t NAV_POSLLH = 0x02, NAV_STATUS = 0x03, NAV_SOL = 0x06,
                        NAV_PVT = 0x07, NAV_VELNED = 0x12, NAV_TIMEUTC = 0x21, NAV_SAT = 0x35;
-  static const uint8_t MON_HW = 0x09, MON_RF = 0x38, MON_GNSS = 0x28;
+  static const uint8_t MON_RF = 0x38, MON_GNSS = 0x28;
 
 private:
   // UBX frame state machine
   enum { S_SYNC1, S_SYNC2, S_CLASS, S_ID, S_LEN1, S_LEN2, S_PAYLOAD, S_CKA, S_CKB };
   uint8_t  st = S_SYNC1;
+  uint8_t  previous = 0;            // last byte outside a frame
   uint8_t  msgClass = 0, msgId = 0;
   uint16_t payloadLen = 0, payloadIdx = 0;
-  uint8_t  payload[100];            // large enough for NAV-PVT (92) and MON-HW (68)
+  uint8_t  payload[100] = {};       // large enough for NAV-PVT (92)
   uint8_t  ckA = 0, ckB = 0, rxCkA = 0;
   bool     dispatch();             // decode a checksum-valid frame
 
   // NAV-SAT is far larger than the payload buffer (8 + 12*numSvs bytes), so it is
   // decoded on the fly: each 12-byte satellite block is assembled here and its
   // constellation counted, without ever storing the whole message.
-  uint8_t  nsBlk[12];
+  uint8_t  nsBlk[12] = {};
   uint8_t  nsGps = 0, nsGal = 0, nsBds = 0, nsGlo = 0, nsSbas = 0, nsQzss = 0;
   void     navSatByte(uint8_t b);  // feed one NAV-SAT payload byte
 };

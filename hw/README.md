@@ -149,7 +149,7 @@ The Vaisala **RPM411** is the original BARO-CAP pressure add-on board (as fitted
 </tr>
 </table>
 
-**How it works.** The big round can on the rear is the pressure sensor (BAROCAP): a capacitor that changes with the air pressure. Three analog switches connect it, a 15 pF reference capacitor (the smaller can) and an empty position in turn to a ring oscillator, the same idea as in the sensor boom. The microcontroller under the shield, an STM32F100C8, counts the oscillations, works out the temperature and the pressure with its own factory coefficients and hands them over by SPI. The schematic was drawn by TjarkG: [RPM411](https://github.com/TjarkG/RPM411).
+**How it works.** The big round can on the rear is the pressure sensor (BAROCAP): a capacitor that changes with the air pressure. Three analog switches connect it, a 15 pF reference capacitor (the smaller can) and an empty position in turn to a ring oscillator, the same idea as in the sensor boom. The microcontroller under the shield, an STM32F100C8, counts the oscillations, measures the temperature and hands everything over by SPI, together with a pressure of its own (better not to be used, see below). The schematic was drawn by TjarkG: [RPM411](https://github.com/TjarkG/RPM411).
 
 **The clock comes from the sonde.** The module counts against a clock that the sonde puts out on `PA8` (MCO). The factory firmware supplies the external 24 MHz clock of the board, and so does RS41-NFW. With the internal RC oscillator of the sonde's MCU instead, the readings scatter by about 1 hPa and a measurement takes longer.
 
@@ -163,8 +163,44 @@ answer:   <n> <n data bytes> <CRC-16>        (the factory firmware reads it 0.5 
 | Command | Meaning | Answer |
 | --- | --- | --- |
 | `1` | start a measurement | none; the factory firmware asks for the result 167 ms later and repeats it all every second |
-| `2` | read the result | 22 bytes: oscillation counts of the empty reference, the 15 pF reference and the sensor (`uint32` each), status (`uint16`), temperature in C and pressure in hPa (`float` each) |
-| `3` | read the parameter with the given number (2 bytes) | `40` = serial number, `100`-`270` = 18 coefficients of the pressure polynomial, `10` = probably the version, `30` = probably the status |
+| `2` | read the result | 22 bytes: oscillation counts of the empty reference, the 15 pF reference and the sensor (`uint32` each), status (`uint16`), temperature in C and the module's own pressure in hPa (`float` each) |
+| `3` | read the parameter with the given number (2 bytes) | `40` = serial number, `100`, `110` ... `270` = 18 coefficients of the pressure polynomial (`float` each), `10` = probably the version, `30` = probably the status. The factory firmware reads them once after power-on, one every 60 ms |
+
+**From the counts to the pressure.** The factory firmware sends the counts to the ground station, which computes the pressure with the same 18 coefficients (they are also in the calibration data that every RS41-SGP transmits). With `c100` ... `c270` for the coefficients and `t` for the temperature of the module in C:
+
+```
+x = c160 * (count of 15 pF - count of empty) / (count of sensor - count of empty)
+
+p =   c100 + c110*x + c120*x^2 + c130*x^3 + c140*x^4 + c150*x^5
+  + ( c170 + c180*x + c190*x^2 + c200*x^3 + c210*x^4 + c220*x^5 ) * t
+  + ( c230 + c240*x + c250*x^2 + c260*x^3 ) * t^2
+  +   c270 * t^3                                                          [hPa]
+```
+
+This polynomial is known from the open-source decoders of the RS41 ([rs1729/RS](https://github.com/rs1729/RS)). Checked on 21 official soundings from the ground to 40 hPa (22 km): multiplied by the factor of the ground check, it gives the official pressure within 0.02 % (one of them: 0.07 %). One count of the sensor is worth 0.07 hPa near the ground, 0.012 hPa at 100 hPa and 0.009 hPa at 10 hPa.
+
+**The module's own pressure is wrong.** It comes from the same coefficients, but the module groups them in another way: `c170`-`c200` go with `t`, `c210`-`c240` with `t^2` and `c250`-`c270` with `t^3` (powers of `x` from 0 up in each group). That reproduces its value within 0.0003 hPa in captures of three modules. The temperature is therefore compensated wrongly and the error grows with the distance from 0 C. With the coefficients of 250 modules, the module's own pressure compared with the formula above:
+
+| Pressure | Module at | Typical error | Smallest to largest |
+| --- | --- | --- | --- |
+| 1000 hPa | 35 C | +5.3 hPa | +2.0 to +10.3 hPa |
+| 1000 hPa | 25 C | +4.0 hPa | +1.6 to +7.5 hPa |
+| 1000 hPa | 10 C | +1.7 hPa | +0.7 to +3.2 hPa |
+| 1000 hPa | 0 C | 0 | 0 |
+| 1000 hPa | -10 C | -1.8 hPa | -3.4 to -0.8 hPa |
+| 300 hPa | -15 C | -0.3 hPa | -0.5 to -0.1 hPa |
+| 100 hPa | -20 C | -0.15 hPa | -0.3 to 0 hPa |
+| 10 hPa | -20 C | -0.07 hPa | -0.2 to 0 hPa |
+
+RS41-NFW computes the pressure from the counts. It repeats the calculation of the module as well, to be sure that the coefficients have been read correctly.
+
+**In flight it reads a little too low.** The factor of the ground check is right near 1000 hPa. In thin air the official pressure of RS41-SGP sondes (module times factor) falls behind the one that follows from the GPS altitude and the measured temperature. In 23 flights every module did that, while 17 sondes without the module, treated the same way, show no difference (0.002 hPa on average):
+
+| Altitude | 5 km | 10 km | 15 km | 20 km | 24 km | 28 km | 32 km |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Too low by | 0.17 hPa | 0.29 hPa | 0.35 hPa | 0.36 hPa | 0.37 hPa | 0.38 hPa | 0.40 hPa |
+
+It behaves like a zero error of the sensor, `c * (1 - p / 1000 hPa)`, and follows the factor: `c` is about 0.23 hPa for every 0.001 of the factor above 1 (correlation 0.75, 0.07 hPa left over). This is within the specification of the RS41-SGP, but at 10 hPa it is 4 % of the pressure. On the way down the module reads too high instead, because the airflow presses into the housing: by 0.72 of the dynamic pressure `rho * v^2 / 2`, which is 1 hPa at 80 m/s and 10 hPa. Taking that from one half of the flights reduced the difference between the way up and down in the other half from 0.16-0.31 to 0.06-0.08 hPa (at pressures below 60 hPa). RS41-NFW corrects both.
 
 ### NFC interface
 Besides the lack of the `C604` capacitor (but the footprint is still there?) the circuit looks the same as the one before. <br>

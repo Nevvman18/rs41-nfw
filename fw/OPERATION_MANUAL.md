@@ -34,6 +34,7 @@ This manual describes how an RS41-NFW sonde behaves and how each feature works.
   * [Pressure](#pressure)
   * [Heating](#heating)
 * [GNSS](#gnss)
+  * [Jamming and spoofing](#jamming-and-spoofing)
 * [XDATA port and OIF411 ozone](#xdata-port-and-oif411-ozone)
   * [Simple list of values](#simple-list-of-values)
 * [Weather station](#weather-station)
@@ -131,6 +132,8 @@ At **5 s and above**, every mode is scheduled against the GPS clock (Section 2).
 
 A transmission starts within about 0.2 s of its slot and carries sensor readings less than a second old. Modes that share a slot are sent one after another, with the same sensor readings.
 
+**Leave some room.** The modes transmit one after another, so all packets of a cycle have to fit into it together: Horus V3 takes about 4.1 s (data recorder 7.8 s), Horus V2 2.9 s, APRS 1.4 s, RTTY 6 s and a Morse telemetry message over 30 s. If they do not fit, slots slip or are left out, every mode still gets its turn, and the GPS and the sensors are read at least every 10 s plus one transmission.
+
 **Simple fast-TX (interval 0-4).** Setting a *data* mode (Horus V3/V2, APRS, RTTY, Morse) below 5 s switches the whole sonde out of GPS-clock scheduling and into a plain loop: each cycle it refreshes the GPS and the sensor boom, transmits every enabled mode back-to-back, then waits the configured number of seconds (`0` = no wait, as fast as possible). Offsets and slot alignment do not apply - below 5 s the scheduler is oriented for **data density rather than clock synchronisation**. Keep the interval at **5 s or above to retain the GPS-clock-synced slots and offsets** (needed, for example, to interleave several sondes on one frequency or land packets on exact times). The real rate is still bounded by one packet's air-time plus a GPS/sensor read (about 4-5 s for a Horus V3 packet). Your chosen **GPS operation mode is not changed**. The sensor boom is refreshed every cycle, unless its power saving (Section 15) is on - then only every `sensorBoomPowerSavingInterval`. To disable a mode, use its enable switch: in fast mode a `0` interval means quickest, not off. A short Pip interval alone does not trigger fast mode (Pip is only a beacon), but Pip is still sent each cycle when fast mode is active. For Pip alone, an interval of `0` means off.
 
 ### Horus Binary V3
@@ -173,7 +176,7 @@ Kept only for compatibility with older receiver installations. It needs a global
 <img src="./photos/aprs-waterfall.png" alt="aprs-waterfall" style="height:20%"/><br>
 </p>
 
-A standard 1200-baud AX.25 / AFSK modem (1200 Hz and 2200 Hz tones). Section 7. Two operation modes (`aprsOperationMode`):
+AX.25 packets in 1200-baud AFSK, for every APRS receiver. The upper tone is about 2400 Hz instead of the usual 2200 Hz, because a bit always holds whole periods: one of 1200 Hz or two of 2400 Hz. Section 7. Two operation modes (`aprsOperationMode`):
 * **1 - NFW HAB tracker.** Position, altitude in feet (`/A=`) and a compact telemetry comment. All its fields are whole numbers:
 
   | Field | Meaning | Example |
@@ -186,9 +189,11 @@ A standard 1200-baud AX.25 / AFSK modem (1200 Hz and 2200 Hz tones). Section 7. 
   | `T` | air temperature in C | `T-56` |
   | `H` | humidity in %RH | `H37` |
   | `P` | pressure in 0.1 hPa | `P10132` = 1013.2 hPa |
-  | `J` | GNSS interference warning, 0 or 1 | `J0` |
+  | `J` | GNSS integrity warning, `1` = the position may be false, see [jamming and spoofing](#jamming-and-spoofing) | `J0` |
   | `R` | board: `4` = RSM4x4 / 4x5, `2` = RSM4x2 / 4x1 | `R4` |
 * **2 - Weather report (APRS WX format).** Temperature, humidity and pressure from the onboard sensors; the battery voltage follows as text. A value that cannot be measured is left out. This format always uses the weather station symbol. The pressure is the one at the sonde. For a sonde that stays on the ground use the [weather station](#weather-station) mode instead: it averages the readings and reduces the pressure to sea level, as weather networks expect.
+
+Before the first GPS fix there is no position to report. The sonde then sends an APRS status report with the fields of mode 1, for example `No GPS fix F3S2V3012C0I21T20H45P10132J0R4`, so it can be checked by radio but does not appear on maps at 0, 0. A weather station does the same as long as it does not know its position.
 
 The callsign is limited to 6 characters by the protocol; the SSID is a separate setting. The symbol is chosen with two characters: `aprsSymTable` is `/` for the primary table (balloon `O`, car `>`, ...), and a digit or a capital letter there selects the alternate table with that character drawn over the icon. Leave `aprsDigi` empty to send without a digipeater path.
 
@@ -208,7 +213,9 @@ Fields, for RTTY and Morse alike: `callsign, packet number, time (UTC), latitude
 <img src="./photos/morse-waterfall.png" alt="morse-waterfall" style="height:20%"/><br>
 </p>
 
-CW telemetry in the UKHAS format. Section 9. `morseUnitTime` sets the dot length. Letters, digits and `- . / = ?` are sent as standard Morse code; any other character (such as the commas between the fields) becomes a pause. Setting `morseBeaconMode = true` transmits a fixed custom text (`morseBeaconText`) instead of live telemetry, repeated `morseBeaconRepeat` times per window. Available on both board families.
+CW telemetry in the UKHAS format. Section 9. `morseUnitTime` sets the dot length. Letters, digits and `- . / = ?` are sent as standard Morse code; any other character (such as the commas between the fields) becomes a pause. Setting `morseBeaconMode = true` transmits a fixed custom text (`morseBeaconText`) instead of live telemetry, repeated `morseBeaconRepeat` times per window; without a text it is the `CALLSIGN`. Available on both board families.
+
+A telemetry message takes about 33 s at the default `morseUnitTime` of 40 ms, and nothing else is transmitted meanwhile. Set `morseTimeSyncSeconds` to 60 or more: at 15 a message goes out every 45 s and holds up the other modes.
 
 ### Pip
 <p align="center">
@@ -259,9 +266,10 @@ Ground Control auto-detects the mode and shows the matching controls - the full 
 
 ### Measurement corrections
 
-A sensor in the air does not show exactly what the air is like. Two corrections (Section 15b), both on by default, remove the known differences the same way the Vaisala ground station does for a factory sonde. The `$NFW` telemetry carries the uncorrected values as well, so nothing is lost.
+A sensor in the air does not show exactly what the air is like. Three corrections (Section 15b), all on by default, remove the known differences the same way the Vaisala ground station does for a factory sonde. The `$NFW` telemetry carries the uncorrected values as well, so nothing is lost.
 
 * **Sunlight** (`solarRadiationCorrection`, both calibration modes). In daylight the temperature sensor is warmer than the air: by about 0.1 C near the ground, 0.2-0.3 C at the tropopause and 0.8-1.1 C at 35 km. The firmware computes the excess from the elevation of the sun (date, time and position from the GPS), the pressure and the vertical speed, and subtracts it. It works only in flight and with a GPS fix; at night the correction is zero.
+* **Airflow** (part of the same option). Air that comes to a stop on the sensor warms up. At the speed of the climb this is 0.01 C, but after the burst it is 0.6 C at 40 m/s and 2 C at 70 m/s. On the way down of 40 factory sondes the temperature was too high by just that much (0.76 of the full stagnation effect, as expected for a thin wire), so the firmware subtracts it.
 * **Slow humidity sensor** (`humidityLagCorrection`, factory calibration only). In the cold, water needs time to get into and out of the sensor: about 10 s at -40 C and 45 s at -60 C, so a climbing sonde shows the humidity of the layers it has already left. The firmware works out the true value from how fast the reading changes, with the time constant stored in every RS41. In warm air the sensor is fast and the correction disappears by itself. Compared with the official profiles of 39 flights, the rms difference fell from 4.8 to 2.8 %RH below -60 C and from 2.6 to 1.6 %RH between -50 and -60 C.
 
 Disturbed readings do not get out: when a channel of the boom changes by more than about 1.2 C or 4 %RH since the previous measurement, it is measured again until two readings agree, or three show a steady change, as they do while the humidity sensor is heated. Real changes pass, because the next measurement confirms them. Six readings without such a match are reported as a sensor boom fault, and the last good value is kept.
@@ -289,7 +297,7 @@ NFW reads humidity from the sensor's **capacitance** and derives RH from a zero-
 
 * **Zero-humidity calibration** (`zeroHumidityCalibration`): on start-up the sensor is heated above 100 C (PID-stabilised) to drive off all moisture, giving a known 0 %RH reference. This is the same idea Vaisala uses before launch and is safe. Read the resulting `zeroHumidityCapacitance` from the Ground Station / serial; to skip the heating step on later start-ups (for example powering on outdoors in winter), enter that value and disable `zeroHumidityCalibration`.
 * **Reconditioning** (`reconditioningEnabled`, `reconditioningTemperature`, default 140 C): an optional ~1 minute high-temperature pass that removes contaminants from the sensor before the zero-humidity step. Recommended together with zero-humidity calibration.
-* **Range delta** (`humidityCapacitanceRangeDelta`): the capacitance span between 0 %RH and 100 %RH. The default is an empirical average across many booms. For best accuracy, enable `humidityCalibrationDebug`, expose the sensor to about 100 %RH (above boiling water, sensor pointing up, clear of condensation), record the peak delta, enter it, and turn the debug mode off.
+* **Range delta** (`humidityCapacitanceRangeDelta`): the capacitance span between 0 %RH and 100 %RH. The default is an empirical average across many booms. For best accuracy, enable `humidityCalibrationDebug`, expose the sensor to about 100 %RH (above boiling water, sensor pointing up, clear of condensation), record the peak delta, enter it, and turn the debug mode off. Ground Control can start the same measurement and end it. After 30 minutes it ends by itself. The sonde does not transmit until then. The humidity is still computed with the value from the settings.
 
 > [!CAUTION]
 > **Safety:** during reconditioning and zero-humidity calibration the white humidity plate becomes very hot (well over 100 C). Keep clear of the sensor boom while the orange LED is blinking, and do not touch the boom for a minute after calibration so the readings can settle.
@@ -301,11 +309,14 @@ The sensor has a few seconds of reaction time, longer at low temperatures. Expec
 `pressureMode` (Section 18):
 * **0** - disabled (reported as 0).
 * **1** - **Vaisala RPM411** BARO-CAP sensor (the RS41-SGP pressure board). Plug it into the rear connector; no calibration needed. Highly recommended and required for accurate ozone work.
+  * *Counts.* RS41-NFW reads the raw counts of the module and the coefficients stored in it, and computes the pressure itself, like the ground stations of the weather services. The ready-made value that the module sends too is several hPa off near the ground, because it compensates the temperature of the module wrongly ([details](../hw/README.md#internal-expansion-connector)). It is only used if the coefficients cannot be read. After the start the serial log (cable mode 1) says `RPM411 coefficients OK`, or warns that they do not fit.
   * *Clock.* The module measures against a clock supplied by the sonde, and every wobble of that clock becomes pressure noise. RS41-NFW supplies the same external 24 MHz clock as the factory firmware.
   * *Filter.* Between readings the value follows the climb or the fall of the sonde, computed from the GPS altitude, so the filter smooths the noise without lagging behind. How noisy the module is, the firmware finds out by itself while the sonde stands on the ground.
   * *Ground-check factor.* Before a launch the weather service compares the RPM411 with a station barometer and multiplies its readings by the result. The Sounding Software fills in this factor (`rpm411PressureFactor`) with the calibration of your sonde. It belongs to one module, so with another module plugged in the firmware uses the average of 267 sondes instead (`rpm411TypicalFactor`, 1.0014).
+  * *Thin air.* The factor is measured on the ground. Compared with the pressure that follows from the GPS altitude, the modules of 23 factory sondes still read too low higher up, each of them, by 0.36 hPa on average at 10 hPa, and more with a larger factor. RS41-NFW corrects this, so above 10 km its pressure is about 0.35 hPa higher than the official one of an RS41-SGP. The error left was 0.04 hPa (median rms).
+  * *Way down.* The air that streams against the falling sonde raises the pressure in the housing, by up to 1 hPa right after the burst. This is subtracted, too.
   * *Failure in flight.* If the module stops answering, the pressure is carried on from the GPS altitude as in mode 2, and the fault is flagged.
-* **2** - computed from the GPS altitude, for when no RPM411 is fitted. Set `seaLevelPressure` to the current MSL pressure (QNH) for your region. The firmware starts from it and follows the climb using the air temperature measured by the sensor boom (hypsometric equation). Replayed on 31 official soundings, with the right sea-level pressure entered, it stayed within about 0.4 hPa rms of the RPM411. If the boom fails in flight, the last known difference from the standard atmosphere is kept. With the boom switched off, only the standard atmosphere is left, which can be several percent off. Available on both board families.
+* **2** - computed from the GPS altitude, for when no RPM411 is fitted. Set `seaLevelPressure` to the current MSL pressure (QNH) for your region. The firmware starts from it and follows the climb using the air temperature measured by the sensor boom (hypsometric equation). On 40 real flights, with the right sea-level pressure entered, the typical error on the way up was 0.19 hPa below 3 km and 0.04 hPa in the stratosphere, and on the way down it grew to 1.7 hPa below 3 km. At every full km on the way up the firmware remembers the pressure and starts from it again on the way down, because an error of 1 % at 30 km would otherwise become 10 hPa at the ground. If the boom fails in flight, the last known difference from the standard atmosphere is kept. With the boom switched off, only the standard atmosphere is left, which can be several percent off. Available on both board families.
 
 ### Heating
 
@@ -328,9 +339,26 @@ The single-band M10 tracks GPS + Galileo + SBAS plus a secondary GNSS chosen by 
 
 Other GPS settings:
 * `ubloxGpsAirborneMode` (Airborne 1G dynamic model) - keep true; required to keep a fix above 12 km, the altitude limit of the receiver's own default model.
-* `gpsTimeoutWatchdog` - resets the GPS module only after it has been continuously unhealthy (no fix, or decoded positions stopped refreshing) for this long (default 15 min). A brief dip to a few or zero satellites does not arm a reset - the countdown is cancelled the moment the fix recovers, so a self-healing wobble can no longer trip a spurious mid-flight reset. Helps it recover a genuinely stuck receiver faster. 0 disables it.
-* **`improvedGpsPerformance`** - the Si4032 radio emits wideband spurious noise that desensitises the GPS receiver. While the sonde has fewer than 4 satellites, the radio is silenced for `radioSilenceDuration` (default 2 min), which dramatically speeds up cold starts. This only applies when the GNSS is enabled - with `gpsOperationMode` = 0 it never engages. `disableGpsImprovementInFlight` (default true) stops this during flight to avoid up to ~2 min data gaps; set it false only if you fly in very high interference. `improvedGpsHoldAfterFix` (default 20 s) keeps the radio silent for that much longer *after* a fix is acquired, so the fix can settle and gather more satellites before the first transmission (which briefly desensitises the receiver) hits it; losing the fix restarts the hold, and it is still capped by `radioSilenceDuration`. Set it to 0 to resume the instant a fix is acquired.
+* `gpsTimeoutWatchdog` - resets the GPS module only after it has been continuously unhealthy (no fix, or decoded positions stopped refreshing) for this long (default 15 min), or 5 minutes after it stopped sending anything at all. A brief dip to a few or zero satellites does not arm a reset - the countdown is cancelled the moment the fix recovers, so a self-healing wobble can no longer trip a spurious mid-flight reset. Helps it recover a genuinely stuck receiver faster. 0 disables it.
+* **`improvedGpsPerformance`** - the Si4032 radio emits wideband spurious noise that desensitises the GPS receiver. While the sonde has fewer than 4 satellites, the radio is silenced for `radioSilenceDuration` (default 2 min), which dramatically speeds up cold starts. If there is still no fix after that, the sonde transmits for just as long (without a position), then goes silent again, and so on. This only applies when the GNSS is enabled - with `gpsOperationMode` = 0 it never engages. `disableGpsImprovementInFlight` (default true) stops this during flight to avoid up to ~2 min data gaps; set it false only if you fly in very high interference. `improvedGpsHoldAfterFix` (default 20 s) keeps the radio silent for that much longer *after* a fix is acquired, so the fix can settle and gather more satellites before the first transmission (which briefly desensitises the receiver) hits it; losing the fix restarts the hold, and it is still capped by `radioSilenceDuration`. Set it to 0 to resume the instant a fix is acquired.
 * **`simultaneousGnssSetup`** (default true) - decides when the GPS is powered up during boot, independently of `improvedGpsPerformance`. On (default), the GPS is brought up at the very start and searches for satellites in parallel with hardware setup and sensor-boom calibration; with the boom fitted, calibration takes a while and the receiver uses that time to get a head start on its first fix, so the sonde reaches a valid position much sooner, at the cost of a little extra RF during calibration. Off holds the GPS on reset through setup and calibration and powers it up only afterwards, keeping the sensitive ring-oscillator temperature/humidity measurements fully radio-quiet at the cost of a slower first fix.
+
+### Jamming and spoofing
+
+A jammed receiver has no fix. A deceived one (spoofing) reports a valid fix somewhere else, usually on the ground. A firmware that believes it ends the flight in mid-air: burst, landing, heaters off. So on all boards every fix is compared with the ones before it, and doubted when no sonde could have got there:
+
+| Since the last good fix | Limit |
+| --- | --- |
+| up | 2 km, and 25 m more for every second |
+| down | 2 km, and 200 m more for every second |
+| to the side | 10 km, and 150 m more for every second |
+
+The limits are loose on purpose: in doubt the GPS is right. The fastest of 40 real flights fell by 1.2 km in 10 s and by 6.6 km in a minute, and with 4925 gaps in reception cut into these flights at random, not one real position was doubted. The very first fix has nothing to be compared with except an RPM411: the two altitudes have to agree roughly.
+
+* **What is transmitted:** the position as the receiver reports it, but with the integrity warning (`J1` in the APRS comment, `integrity` in the data recorder and in Ground Control). The receiver of the RSM4x4 / RSM4x5 has a spoofing detection of its own (`gpsSpoofingDetection`), which raises the warning too, and so does a `pdop` above 15 in flight.
+* **What the firmware does meanwhile:** a doubted position does not count for launch, burst and landing, for the highest altitude or for the pressure. With an RPM411 the flight is followed by the pressure, so even the landing is found. Without one the firmware waits for the GPS. If the interference lasts until after the landing, it takes one to three hours until the sonde counts as landed.
+* **When the position is trusted again:** as soon as it is back where the sonde can be, or when the new track moves like a sonde and it turns out that the first one was false.
+* **What cannot be noticed:** a false position that has been there since power-on, and, without an RPM411, one that follows a long jamming and lies where the sonde could have got to by then.
 
 
 ## XDATA port and OIF411 ozone
@@ -402,12 +430,12 @@ A sonde that has done its flight still has a very good thermometer, hygrometer a
 **Reports.** Every `stationReportInterval` (default 600 s) the station sends the averages of the last minute, on all frequencies of `aprsFreqTable`. Each interval is changed by a random time of up to `stationReportSpread` (default 30 s), so that two stations do not keep talking over each other. A report looks like this:
 
 ```
-!5213.78N/02100.73E_.../...g...t037h84b10148 U=2999mV  NFWv77
+!5213.78N/02100.73E_.../...g...t037h84b10148 U=2999mV  NFWv78
 ```
 
 It means 37 F (2.8 C), 84 %RH and 1014.8 hPa at sea level; the dots stand for the wind, which the sonde cannot measure. A value that is not known is left out. With `aprsEnable = false` the radio stays silent.
 
-**The first minutes.** The first report goes out two to four minutes after power-on, or as soon as the position is known. It shows that the radio works, but the temperature and the humidity may be missing, because the sensor is still warm from the start-up check. The next one follows as soon as it can be complete.
+**The first minutes.** The first report goes out two to four minutes after power-on, or as soon as the position is known. If there is no position after one interval (indoors, or with a jammed GPS), the station sends the readings as an APRS status report (`No GPS fix ...`), which does not appear on maps, and changes to weather reports once it knows where it is. It shows that the radio works, but the temperature and the humidity may be missing, because the sensor is still warm from the start-up check. The next one follows as soon as it can be complete.
 
 **Setting it up:**
 1. *Place.* Outdoors, about 1.5 m above grass, in a ventilated radiation shield that keeps the sun and the rain away. Without a shield the temperature is several degrees too high in the sun; the sunlight correction works only in flight. Let the boom hang free and keep it away from anything that melts or burns: cleaning heats the humidity sensor to about 138 C.
@@ -430,8 +458,10 @@ It means 37 F (2.8 C), 84 %RH and 1014.8 hPa at sea level; the dots stand for th
 The flight computer (Section 21) tracks minima/maxima and detects the flight, burst and landing phases.
 
 * **Launch:** the sonde is **`flightStartClimbThreshold`** (default 300 m) above the launch site for five consecutive fixes. This works at any elevation and ascent rate, including slow solar / zero-pressure balloons. The altitude of the site is taken 15 s after the first fix (`flightBaselineSettleTime`), because the first altitudes after a cold start can be 100-200 m off, and again whenever the sonde has stayed at one altitude for 5 minutes. So you can switch it on at home and drive to the launch site. If the drive leads over a hill, or the GPS altitude is badly off, a launch may be declared too early. It is called off when the sonde then stays at one altitude, less than 800 m up, for 10 minutes.
-* **Burst:** the altitude is more than `burstDetectionThreshold` (default 800 m) below the highest point of the flight.
+* **Burst:** the altitude is more than `burstDetectionThreshold` (default 800 m) below the highest point of the flight. If the sonde climbs above that point again, it was a GPS error, and the burst is called off.
 * **Landing:** after the burst, the sonde has stayed at one altitude for 2 minutes, no matter how high the place is. If there is no fix on the ground, it counts as landed when it must have come down: 5 minutes after the last fix, and longer if that was high up. Both heaters then switch off.
+
+All this uses the altitude from the GPS. While the GPS has no fix, or a [doubtful one](#jamming-and-spoofing), the pressure of an RPM411 takes its place, so burst and landing are found without a GPS too.
 
 A sonde that restarts in the air, above 6000 m, continues with the flight. After a landing it is ready for the next one: a climb of 800 m starts it.
 
@@ -441,7 +471,7 @@ After a burst, once the sonde descends below `lowAltitudeFastTxThreshold` (defau
 
 ### Private landing (RSM4x4 / RSM4x5, off by default)
 
-**Not recommended - please read before using.** With `privateLandingModeEnable` on (Section 20b), the sonde watches for a landing: after it has flown (`beganFlying`), climbed above `privateLandingAltitudeThreshold` (default 3500 m) and then descended back below it, every enabled mode stops using its normal frequency (or frequency table) and transmits only on its single private frequency (`horusV3PrivateFreq`, `horusPrivateFreq`, `aprsPrivateFreq`, `pipPrivateFreq`, `rttyPrivateFreq`, `morsePrivateFreq`). This keeps the touchdown spot off public tracking maps. It latches until power-off, and because the sonde must climb above the threshold first it never triggers during a low-altitude ascent.
+**Not recommended - please read before using.** With `privateLandingModeEnable` on (Section 20b), the sonde watches for the end of the flight: when it has been above `privateLandingAltitudeThreshold` (default 3500 m), has burst and comes down below that altitude, every enabled mode stops using its normal frequency (or frequency table) and transmits only on its single private frequency (`horusV3PrivateFreq`, `horusPrivateFreq`, `aprsPrivateFreq`, `pipPrivateFreq`, `rttyPrivateFreq`, `morsePrivateFreq`). This keeps the touchdown spot off public tracking maps. It stays that way until power-off, unless the sonde climbs on, because then the burst was a GPS error.
 
 For almost everyone a far better approach is to clearly label the payload as harmless research equipment with a short "reward if returned" note and your contact details, so finders return it to you. Reserve private landing for the rare, marginal situations where that genuinely is not enough (to avoid stealing the payload as an example). The feature is RSM4x4 / RSM4x5 only.
 
@@ -449,7 +479,7 @@ For almost everyone a far better approach is to clearly label the payload as har
 
 When enabled (`dataRecorderEnable`, Section 24), the sonde sends extended diagnostics as dedicated Horus V3 pages every `dataRecorderInterval` (default 5 min). GNSS, the sensor boom and the RPM411 are refreshed between pages so each carries fresh data. The ASN.1 format allows 4 named fields per packet, so five pages carry the flight diagnostics (RSM4x2 / RSM4x1 skip the two M10-only GNSS pages B and C, sending three):
 * **Page A - GNSS diagnostics:** `gpspwr` (power/tier), `pdop` (position DOP), `resets` (receiver reset counter), `ubxerrs` (rejected config messages / NAKs; frame-checksum errors are not counted, as they are mostly UART-overrun noise on the slower RSM4x2).
-* **Page B - GNSS integrity (RSM4x4 / RSM4x5 only):** `jamlvl` (0-255 raw CW jamming indicator), `spoofing` and `integrity` (combined warning). The u-blox 6 on RSM4x2 / RSM4x1 exposes neither jamming nor spoofing, so this page is not sent there at all.
+* **Page B - GNSS integrity (RSM4x4 / RSM4x5 only):** `jamlvl` (0-255 raw CW jamming indicator), `spoofing` (what the receiver itself has noticed) and `integrity` (the warning described in [jamming and spoofing](#jamming-and-spoofing)). The u-blox 6 on RSM4x2 / RSM4x1 reports neither of the first two, so this page is not sent there; the warning works there as well and is in the APRS comment and in Ground Control.
 * **Page C - satellite counts (RSM4x4 / RSM4x5 only):** `gpscount`, `galcount`, `beicount`, `glocount` - the satellites actually used in the fix per ranging constellation, from UBX-NAV-SAT (an inactive constellation reads 0). The single-constellation u-blox 6 does not report these, so this page is not sent on RSM4x2 / RSM4x1.
 * **Page D - flight statistics:** `flying`, `burst`, `hmax` (max altitude, m), `vmax` (max horizontal speed, km/h).
 * **Page E - thermal / heater:** `radiotemp` (Si4032 die temp), `rpmtemp` (RPM411 internal temp), `extpwr` (humidity module heater power, 0-500), `refpwr` (reference heater, 0 = off to 3 = high).
@@ -461,12 +491,13 @@ The Data Recorder runs on **both** board revisions (the older RSM4x2 fits it bec
 
 ## Power management
 
-* **Battery protection** (Section 13): `vBatWarnValue` raises a warning; `batteryCutOffVoltage` powers the sonde off to protect the cells (important for NiMH, which can be damaged below 0.8 V/cell; set 0 for Li or maximum runtime).
+* **Battery protection** (Section 13): `vBatWarnValue` raises a warning; `batteryCutOffVoltage` powers the sonde off, once the battery has been below it for 10 s, to protect the cells (important for NiMH, which can be damaged below 0.8 V/cell; set 0 for Li or maximum runtime).
+* **Watchdog.** If the program hangs, a hardware watchdog restarts the sonde. In the air it transmits again within two minutes, after the start-up checks.
 * **Processor, radio and LEDs:** the processor sleeps whenever it waits, except during a transmission, which takes about 5.5 mA off its consumption. In simulated flights that is 38% of the time with the default settings and 85% with a packet every minute and `sensorBoomPowerSaving`. The radio sleeps between transmissions, and the LEDs turn off above `ledAutoDisableHeight`.
 * **Sensor boom** (`sensorBoomPowerSaving`, Section 15): the boom is read right before every transmission, and in between only when the data is older than `sensorBoomPowerSavingInterval`. If this interval is not shorter than that of the transmissions, it is one reading per packet instead of several, and the packets are just as accurate. While the humidity module is heated the boom is read at least every 30 s, because its heater is regulated by these readings.
 * **GPS savings:** see [GNSS](#gnss), mode 2.
 * **After landing** the heaters of the sensor boom switch off.
-* **Post-landing ultra power-save** (`ultraPowerSaveAfterLanding`, RSM4x4): 20 minutes after landing the GPS and all the sensors switch off too, and the sonde transmits only the last position over Horus + APRS every 3 minutes, maximising battery life before recovery.
+* **Post-landing ultra power-save** (`ultraPowerSaveAfterLanding`, RSM4x4): 20 minutes after landing the GPS and all the sensors switch off too, and the sonde transmits only the last position over Horus + APRS every 3 minutes, maximising battery life before recovery. There is no way back from it, so it waits while the GPS position is doubtful or the air is colder than -40 C: the sonde may still be in the air then.
 * **Auto-reset** (`autoResetEnable`, default 7 days): periodically resets the MCU during long stationary deployments to avoid any long-uptime issues.
 * **Estimated power draw** (Firmware Builder, RSM4x4): the Power Management section shows a rough current draw at 3 V across the factory battery terminals for the current settings - the ~400-600 mA humidity-check / zero-RH calibration spike in the first minute after power-on, and the average in-flight draw built up from the base PCB (~48 mA) plus each enabled subsystem (RPM411, sensor boom, humidity and reference heating, GPS mode). The radio's ~75 mA transmit draw is listed separately, as it is only pulled during each packet. These are guide figures, not a spec. They were measured before the processor started to sleep, so the real draw is a few mA lower.
 

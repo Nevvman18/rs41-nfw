@@ -19,8 +19,17 @@ static inline uint32_t rdU4(const uint8_t *p) {
 }
 static inline int32_t rdI4(const uint8_t *p) { return (int32_t)rdU4(p); }
 
-UbxGnss::UbxGnss() {
-  payload[0] = 0;
+// Can this be true? A transmission or a measurement of the boom cuts frames in half, and one in
+// 65536 of the pieces that are put together from two frames has a correct checksum by chance.
+static bool within(int32_t v, int32_t lo, int32_t hi) { return v >= lo && v <= hi; }
+static bool clockOk(const uint8_t *hms, int32_t nano) {
+  return hms[0] < 24 && hms[1] < 60 && hms[2] <= 60 && within(nano, -1000000000L, 1000000000L);
+}
+static bool positionOk(int32_t lat, int32_t lon, int32_t mm) {          // 1e-7 deg, altitude
+  return within(lat, -900000000L, 900000000L) && within(lon, -1800000000L, 1800000000L) && within(mm, -1000000L, 100000000L);
+}
+static bool velocityOk(int32_t down, int32_t ground, int32_t limit) {   // up to 500 m/s
+  return within(down, -limit, limit) && within(ground, 0, limit);
 }
 
 // Feed one byte through the UBX frame state machine. Verifies the 8-bit
@@ -30,6 +39,8 @@ bool UbxGnss::encode(uint8_t b) {
   switch (st) {
     case S_SYNC1:
       if (b == 0xB5) st = S_SYNC2;
+      else if (b == 'G' && previous == '$' && nmeaHeaders < 255) nmeaHeaders++;
+      previous = b;
       break;
 
     case S_SYNC2:
@@ -108,6 +119,9 @@ bool UbxGnss::dispatch() {
       case NAV_PVT: {
         if (payloadLen < 92) return false;
         uint8_t validFlags = p[11];
+        bool    has3dFix   = (p[21] & 0x01) && p[20] >= 3 && !(p[78] & 0x01);   // flags3 bit 0 = invalidLlh
+        if ((validFlags & 0x02) && !clockOk(p + 8, rdI4(p + 16))) return false;
+        if (has3dFix && !(positionOk(rdI4(p + 28), rdI4(p + 24), rdI4(p + 36)) && velocityOk(rdI4(p + 56), rdI4(p + 60), 500000L))) return false;
         fixType   = p[20];
         gnssFixOK = (p[21] & 0x01);
         psmState  = (p[21] >> 2) & 0x07;       // flags bits 4..2 = power-save mode state
@@ -121,7 +135,7 @@ bool UbxGnss::dispatch() {
         }
         if ((validFlags & 0x03) == 0x03) date.set(rdU2(p + 4), p[6], p[7]);   // validDate + validTime
 
-        if (gnssFixOK && fixType >= 3) {        // 3D fix -> trust position/velocity
+        if (has3dFix) {                         // trust position/velocity
           location.set(rdI4(p + 28), rdI4(p + 24));   // lat, lon (1e-7 deg)
           altitude.setMillimeters(rdI4(p + 36));      // hMSL (mm)
           speed.setMillimetersPerSec(rdI4(p + 60));   // gSpeed (mm/s)
@@ -138,7 +152,7 @@ bool UbxGnss::dispatch() {
       // ---- u-blox 6 legacy set -----------------------------------------
       case NAV_POSLLH: {                        // position + altitude (28 bytes)
         if (payloadLen < 28) return false;
-        if (gnssFixOK) {                         // gated by the last NAV-SOL
+        if (gnssFixOK && positionOk(rdI4(p + 8), rdI4(p + 4), rdI4(p + 16))) {   // gated by the last NAV-SOL
           location.set(rdI4(p + 8), rdI4(p + 4));     // lat, lon (1e-7 deg)
           altitude.setMillimeters(rdI4(p + 16));      // hMSL (mm)
           hAccMm = rdU4(p + 20);
@@ -151,7 +165,7 @@ bool UbxGnss::dispatch() {
 
       case NAV_VELNED: {                         // velocity (36 bytes, cm/s)
         if (payloadLen < 36) return false;
-        if (gnssFixOK) {
+        if (gnssFixOK && velocityOk(rdI4(p + 12), rdI4(p + 20), 50000L)) {
           verticalVelocity = -rdI4(p + 12) / 100.0f;  // velD (cm/s) -> +up m/s
           speed.setMillimetersPerSec(rdU4(p + 20) * 10); // gSpeed (cm/s) -> mm/s
           headingDeg = rdI4(p + 24) / 1.0e5f;          // heading (1e-5 deg)
@@ -175,7 +189,7 @@ bool UbxGnss::dispatch() {
         // validUTC late, which left the clock reading as unset. validTOW is set as
         // soon as there is a time solution and is good to ~1 s (refined once UTC
         // fully resolves), which is fine for the scheduler and display.
-        if (p[19] & 0x05) {
+        if ((p[19] & 0x05) && clockOk(p + 16, rdI4(p + 8))) {
           time.set(p[16], p[17], p[18]);
           timeNano = rdI4(p + 8);               // sub-second fraction (ns, signed)
         }
@@ -193,14 +207,9 @@ bool UbxGnss::dispatch() {
   }
 
   if (msgClass == CLS_MON) {
-    // Both MON-RF (M10) and MON-HW (u-blox 6) carry the raw 0..255 CW jamming
-    // indicator - that is the only interference value we report.
+    // The raw 0..255 CW jamming indicator is the only interference value we report
     if (msgId == MON_RF) {                        // M10: one 24-byte block per RF path
       if (payloadLen >= 4 + 24) jamIndicator = p[4 + 16];
-      return false;
-    }
-    if (msgId == MON_HW) {                         // u-blox 6: 68-byte block
-      if (payloadLen >= 68) jamIndicator = p[45];
       return false;
     }
     if (msgId == MON_GNSS) {                        // M10: major-GNSS support/enable masks

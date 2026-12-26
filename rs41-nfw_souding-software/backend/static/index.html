@@ -1410,7 +1410,7 @@ document.addEventListener('DOMContentLoaded', function(){
         <div class="nfw-only"><div class="text-[10px] text-slate-400">Environment Startup Temperature</div><div id="environmentStartupAirTemperature" class="font-mono font-semibold text-slate-700">--</div></div>
         <div><div class="text-[10px] text-slate-400">Main Temp. Correction (°C)</div><div id="mainTemperatureCorrectionC" class="font-mono font-semibold text-slate-700">--</div></div>
         <div><div class="text-[10px] text-slate-400">Ext. Heater Temp. Correction (°C)</div><div id="extHeaterTemperatureCorrectionC" class="font-mono font-semibold text-slate-700">--</div></div>
-        <div title="Heating of the temperature sensor by the sun. Already subtracted from the main temperature. Zero on the ground and at night."><div class="text-[10px] text-slate-400">Solar Heating, removed (°C)</div><div id="solarCorrection" class="font-mono font-semibold text-slate-700">--</div></div>
+        <div title="Heating of the temperature sensor by the sun and, on the way down, by the airflow. Already subtracted from the main temperature. Zero on the ground."><div class="text-[10px] text-slate-400">Sun and Airflow Heating, removed (°C)</div><div id="solarCorrection" class="font-mono font-semibold text-slate-700">--</div></div>
       </div>
     </div>
     <div class="data-card bg-white rounded-xl border border-slate-200 shadow-sm p-4 md:col-span-2 xl:col-span-3">
@@ -1421,7 +1421,7 @@ document.addEventListener('DOMContentLoaded', function(){
         <div class="nfw-only"><div class="text-[10px] text-slate-400">Humidity Capacitance Range Delta</div><div id="humidityCapacitanceRangeDelta" class="font-mono font-semibold text-slate-700">--</div></div>
         <div class="vaisala-only" style="display:none" title="The reading before the lag correction. Above 100 % means a wet or iced sensor."><div class="text-[10px] text-slate-400">Humidity, uncorrected (%RH)</div><div id="humidityRawValue" class="font-mono font-semibold text-slate-700">--</div></div>
         <div><div class="text-[10px] text-slate-400">Pressure (hPa)</div><div id="pressureValue" class="font-mono font-semibold text-slate-700">--</div></div>
-        <div title="As sent by the module, before the correction factor and the filter. Divide the pressure of a trusted barometer by this value to get the factor for your module."><div class="text-[10px] text-slate-400">RPM411 Raw Reading (hPa)</div><div id="rpm411Pressure" class="font-mono font-semibold text-slate-700">--</div></div>
+        <div title="Measured by the module, before the correction factor and the filter. Divide the pressure of a trusted barometer by this value to get the factor for your module."><div class="text-[10px] text-slate-400">RPM411 Raw Reading (hPa)</div><div id="rpm411Pressure" class="font-mono font-semibold text-slate-700">--</div></div>
         <div><div class="text-[10px] text-slate-400">Pressure Source</div><div id="pressureMode" class="font-mono font-semibold text-slate-700">--</div></div>
         <div><div class="text-[10px] text-slate-400">Sea-Level Pressure Reference (hPa)</div><div id="seaLevelPressure" class="font-mono font-semibold text-slate-700">--</div></div>
       </div>
@@ -1503,10 +1503,10 @@ document.addEventListener('DOMContentLoaded', function(){
         <div class="flex justify-between"><span class="text-slate-400">Speed accuracy</span><span>&plusmn; <span id="gpsSAcc" class="font-mono font-bold">--</span> m/s</span></div>
         <div class="flex justify-between border-t border-slate-100 pt-2 rsm4x4-only"><span class="text-slate-400">Jam indicator</span><span><span id="gpsJamInd" class="font-mono font-bold">--</span> / 255</span></div>
         <div class="flex justify-between rsm4x4-only"><span class="text-slate-400">Spoofing</span><span id="gpsSpoofState" class="font-mono font-bold">--</span></div>
-        <div class="flex justify-between border-t border-slate-100 pt-2 rsm4x4-only"><span class="text-slate-400">Integrity warning</span><span id="gpsJamWarning" class="font-mono font-bold">--</span></div>
+        <div class="flex justify-between border-t border-slate-100 pt-2"><span class="text-slate-400">Integrity warning</span><span id="gpsJamWarning" class="font-mono font-bold">--</span></div>
         <div class="flex justify-between border-t border-slate-100 pt-2"><span class="text-slate-400">Reset count</span><span id="gpsResetCounter" class="font-mono font-bold">--</span></div>
       </div>
-      <p class="text-[10px] text-slate-400 mt-2 leading-relaxed">Interference and integrity monitoring (jam indicator, spoofing, integrity warning) is M10-only, so it is shown for RSM4x4 / RSM4x5 only. The single-constellation u-blox 6 on RSM4x2 / RSM4x1 does not expose it.</p>
+      <p class="text-[10px] text-slate-400 mt-2 leading-relaxed">The integrity warning means that the position may be false: the sonde cannot have got there, or the receiver sees signs of spoofing. The jam indicator and the spoofing state come from the M10 receiver, so they are shown for RSM4x4 / RSM4x5 only.</p>
     </div>
     <div class="data-card bg-white rounded-xl border border-slate-200 shadow-sm p-4">
       <h2 class="text-[11px] font-black uppercase tracking-widest text-slate-400 mb-3">GPS Receiver (UBX)</h2>
@@ -2107,8 +2107,8 @@ PAY ATTENTION TO THE CUT-OUT</pre>
     </div>
     <div><label class="field-label">Frequencies (MHz)</label><input type="text" class="input-base font-mono" id="cfg-horusV3FreqTable" value="437.6" data-on-change="cfgChanged()" placeholder="437.6, 434.714">
       <p class="field-desc">One or more frequencies, comma-separated. In every TX window the packet is sent on each of them in turn (e.g. <span class="font-mono">437.6, 434.714</span> for Poland + most of Europe). Low-altitude fast-TX and the data recorder always use the first one.</p></div>
-    <div><label class="field-label">Payload callsign</label><input type="text" class="input-base font-mono" id="cfg-HORUS_V3_CALLSIGN" value="4FSKTEST-V3" maxlength="32" data-on-change="cfgChanged()">
-      <p class="field-desc">Each character adds 6 bits to the packet.</p></div>
+    <div><label class="field-label">Payload callsign</label><input type="text" class="input-base font-mono" id="cfg-HORUS_V3_CALLSIGN" value="4FSKTEST-V3" maxlength="15" data-on-change="cfgChanged()">
+      <p class="field-desc">Up to 15 letters, digits, <span class="font-mono">-</span> and <span class="font-mono">/</span>. Other characters cannot be sent and are removed. Each one adds 6 bits to the packet.</p></div>
     <div><label class="field-label">TX power</label><select class="input-base" id="cfg-horusV3RadioPower" data-on-change="horusPowerChanged('cfg-horusV3RadioPower')">
             <option value="0">0 - -1 dBm (~0.8 mW)</option>
             <option value="1">1 - 2 dBm (~1.6 mW)</option>
@@ -2183,7 +2183,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
       <p class="field-desc">Comma-separated; in every TX window the packet is sent on each of them in turn. Use the APRS frequency that is standard for your region. Low-altitude fast-TX uses the first entry only.</p></div>
     <div><label class="field-label">Callsign</label><input type="text" class="input-base font-mono" id="cfg-aprsCall" value="N0CALL" maxlength="6" data-on-input="aprsCallInput(this)" data-on-change="cfgChanged()"><p class="field-desc">The station callsign the packet is sent from. Shown as the tracked object on the map. Up to 6 letters and digits, always <strong>UPPERCASE</strong>. The SSID goes into the next field.</p></div>
     <div><label class="field-label">SSID</label><input type="number" class="input-base" id="cfg-aprsSsid" value="11" min="0" max="15" data-on-change="cfgChanged()"><p class="field-desc">Number appended to the callsign (CALL-11). By convention 11 is a balloon and 13 a weather station.</p></div>
-    <div class="md:col-span-2"><label class="field-label">Comment</label><input type="text" class="input-base font-mono" id="cfg-aprsComment" value=" NFWv77" maxlength="64" data-on-change="cfgChanged()"><p class="field-desc">Free text added to the end of every packet (visible next to the station on the map).</p></div>
+    <div class="md:col-span-2"><label class="field-label">Comment</label><input type="text" class="input-base font-mono" id="cfg-aprsComment" value=" NFWv78" maxlength="64" data-on-change="cfgChanged()"><p class="field-desc">Free text added to the end of every packet (visible next to the station on the map).</p></div>
     <div class="flight-only"><label class="field-label">Map icon</label>
       <select class="input-base" id="aprs-symbol-preset" data-on-change="aprsSymbolPreset()">
         <option value="O">🎈 Balloon</option>
@@ -2612,12 +2612,12 @@ PAY ATTENTION TO THE CUT-OUT</pre>
         <div class="flex items-start gap-3 rsm4x4-only">
           <label class="toggle mt-1"><input type="checkbox" id="cfg-gpsSpoofingDetection" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
           <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-gpsSpoofingDetection')">Spoofing detection</span>
-          <p class="field-desc">Asks the receiver whether it suspects a false (spoofed) signal and reports it in telemetry.</p></div>
+          <p class="field-desc">Asks the receiver whether it sees signs of a false (spoofed) signal. If it does, the integrity warning in the telemetry is raised. Positions that the sonde cannot have reached raise it on all boards, also with this switch off.</p></div>
         </div>
-        <div class="flex items-start gap-3">
+        <div class="flex items-start gap-3 rsm4x4-only">
           <label class="toggle mt-1"><input type="checkbox" id="cfg-gpsHardwareJammingMonitor" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
           <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-gpsHardwareJammingMonitor')">Hardware jamming monitor</span>
-          <p class="field-desc">Reads the interference level seen by the receiver (0-255) and reports it in telemetry, with a warning when it is high.</p></div>
+          <p class="field-desc">Reads the interference level seen by the receiver (0-255) and reports it in Ground Control and in the data recorder. A high level alone does not raise the integrity warning.</p></div>
         </div>
       </div>
     </div>
@@ -2741,8 +2741,8 @@ PAY ATTENTION TO THE CUT-OUT</pre>
         <div class="text-[11px] font-semibold text-slate-300 uppercase tracking-wider mb-2">Measurement corrections</div>
         <div class="flight-only flex items-start gap-3 mb-2">
           <label class="toggle mt-1"><input type="checkbox" id="cfg-solarRadiationCorrection" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
-          <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-solarRadiationCorrection')">Solar radiation correction</span>
-          <p class="field-desc">Sunlight warms the temperature sensor by about 0.1 °C near the ground and up to 1 °C at 35 km. The excess is computed from the sun's position, pressure and climb rate, and subtracted. Works only in flight, with a GPS fix.</p></div>
+          <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-solarRadiationCorrection')">Sunlight and airflow correction</span>
+          <p class="field-desc">Sunlight warms the temperature sensor by about 0.1 °C near the ground and up to 1 °C at 35 km. The fast airflow after the burst adds up to 2 °C. Both are computed (from the sun's position, the pressure and the vertical speed) and subtracted. Works only in flight, with a GPS fix.</p></div>
         </div>
         <div class="flex items-start gap-3" id="lag-correction-row">
           <label class="toggle mt-1"><input type="checkbox" id="cfg-humidityLagCorrection" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
@@ -2861,7 +2861,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
         <option value="1" selected>1 - Vaisala RPM411 BARO-CAP (RS41-SGP)</option>
         <option value="2" id="pressmode-opt-2">2 - Estimated from altitude</option>
       </select>
-      <p class="field-desc">Mode 1 reads the RPM411 in the rear connector. Mode 2 needs no sensor: it starts from the standard atmosphere and follows the measured temperature and humidity as the sonde climbs. Replayed on 31 real soundings, with the right sea-level pressure entered, it stayed within about 0.4 hPa (rms).</p></div>
+      <p class="field-desc">Mode 1 reads the RPM411 in the rear connector. Mode 2 needs no sensor: it starts from the standard atmosphere and follows the measured temperature and humidity as the sonde climbs. On 40 real flights, with the right sea-level pressure entered, the error was typically 0.2 hPa near the ground and 0.04 hPa in the stratosphere. On the way down it goes by the pressure noted at every full km of the ascent, and the error grows to about 2 hPa near the ground.</p></div>
     <div><label class="field-label">Sea-level pressure (mode 2 only)</label><div class="unit-wrap"><input type="number" step="0.01" class="input-base" id="cfg-seaLevelPressure" value="1013.25" data-on-change="cfgChanged()"><span class="unit-label">hPa</span></div>
       <p class="field-desc">Current MSL pressure for your region. Any error here carries over to the result: 1% too much stays 1% too much all the way up.</p></div>
     <div class="md:col-span-2"><label class="field-label">RPM411 correction factor (mode 1 only)</label><div class="md:w-1/2"><input type="number" step="0.00001" min="0.95" max="1.05" class="input-base" id="cfg-rpm411PressureFactor" value="1.0014" data-on-change="rpm411FactorEdited()"></div>
@@ -2934,12 +2934,12 @@ PAY ATTENTION TO THE CUT-OUT</pre>
     <div class="flex items-start gap-3 mb-4">
       <label class="toggle mt-1"><input type="checkbox" id="cfg-privateLandingModeEnable" data-on-change="privateLandingToggle()"><span class="toggle-slider"></span></label>
       <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-privateLandingModeEnable')">Enable private landing</span>
-      <p class="field-desc">Off by default. When on, after the sonde has flown, climbed above the threshold below and then descended back below it, every enabled mode stops using its normal frequency (or frequency table) and transmits only on its single private frequency. It stays that way until power-off.</p></div>
+      <p class="field-desc">Off by default. When on, and the sonde has been above the threshold below, has burst and comes down below it, every enabled mode stops using its normal frequency (or frequency table) and transmits only on its single private frequency. It stays that way until power-off, unless the sonde climbs on, because then the burst was a GPS error.</p></div>
     </div>
     <div id="private-landing-fields" class="grid grid-cols-1 md:grid-cols-2 gap-5">
       <div class="md:col-span-2"><label class="field-label">Switch-to-private altitude threshold</label>
         <div class="unit-wrap md:w-1/2"><input type="number" class="input-base" id="cfg-privateLandingAltitudeThreshold" value="3500" data-on-change="cfgChanged()"><span class="unit-label">m</span></div>
-        <p class="field-desc">Descending below this altitude (after having climbed above it) latches the private frequencies. Default 3500 m.</p></div>
+        <p class="field-desc">Below this altitude, after the burst, the sonde changes to the private frequencies. Default 3500 m.</p></div>
       <div><label class="field-label">Horus V3 private frequency</label><div class="unit-wrap"><input type="number" step="0.001" class="input-base" id="cfg-horusV3PrivateFreq" value="437.6" data-on-change="cfgChanged()"><span class="unit-label">MHz</span></div></div>
       <div><label class="field-label">Horus V2 private frequency</label><div class="unit-wrap"><input type="number" step="0.001" class="input-base" id="cfg-horusPrivateFreq" value="437.6" data-on-change="cfgChanged()"><span class="unit-label">MHz</span></div></div>
       <div><label class="field-label">APRS private frequency</label><div class="unit-wrap"><input type="number" step="0.001" class="input-base" id="cfg-aprsPrivateFreq" value="432.5" data-on-change="cfgChanged()"><span class="unit-label">MHz</span></div></div>
@@ -3015,7 +3015,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
           <thead><tr class="text-teal-100"><th class="pr-3 py-1 align-top font-semibold">Page</th><th class="py-1 font-semibold">Fields</th></tr></thead>
           <tbody class="align-top">
             <tr class="border-t border-teal-700/40"><td class="pr-3 py-1 font-semibold whitespace-nowrap">A - GNSS diagnostics</td><td class="py-1">gpspwr (power/tier), pdop (rounded), resets, ubxerrs (rejected config messages / NAKs)</td></tr>
-            <tr class="border-t border-teal-700/40"><td class="pr-3 py-1 font-semibold whitespace-nowrap">B - GNSS integrity <span class="text-[10px] text-indigo-300">(RSM4x4)</span></td><td class="py-1">jamlvl (0-255), spoofing (0 unknown, 1 none, 2 indicated, 3 several), integrity (1 = warning)</td></tr>
+            <tr class="border-t border-teal-700/40"><td class="pr-3 py-1 font-semibold whitespace-nowrap">B - GNSS integrity <span class="text-[10px] text-indigo-300">(RSM4x4)</span></td><td class="py-1">jamlvl (0-255), spoofing (0 unknown, 1 none, 2 indicated, 3 several), integrity (1 = the position may be false)</td></tr>
             <tr class="border-t border-teal-700/40"><td class="pr-3 py-1 font-semibold whitespace-nowrap">C - Satellite counts <span class="text-[10px] text-indigo-300">(RSM4x4)</span></td><td class="py-1">gpscount, galcount, beicount, glocount (satellites used in the fix per constellation)</td></tr>
             <tr class="border-t border-teal-700/40"><td class="pr-3 py-1 font-semibold whitespace-nowrap">D - Flight statistics</td><td class="py-1">flying, burst, hmax (max altitude, m), vmax (max ground speed, km/h)</td></tr>
             <tr class="border-t border-teal-700/40"><td class="pr-3 py-1 font-semibold whitespace-nowrap">E - Thermal / heater</td><td class="py-1">radiotemp, rpmtemp (°C), extpwr (humidity module heater, 0-500), refpwr (reference area heater, 0-3)</td></tr>
@@ -3562,9 +3562,9 @@ const NFW_FIELDS = [
   "gpsResetCounter",                  // 164 - GPS module resets (timeout-watchdog recoveries)
   "gpsPsmState",                      // 165 - M10 power-save state (0 off,3 tracking,4 power-optimized,5 inactive)
   // 17 - measurement corrections
-  "solarCorrection",                  // 166 - solar heating (K), already subtracted from mainTemperatureValue
+  "solarCorrection",                  // 166 - heating by the sun and the airflow (K), already subtracted from mainTemperatureValue
   "humidityRawValue",                 // 167 - %RH without the lag correction and limits
-  "rpm411Pressure",                   // 168 - hPa as sent by the RPM411: no factor, no filter
+  "rpm411Pressure",                   // 168 - hPa from the RPM411 without the factor and the filter
 ];
 
 const STAGE_MAP = {
@@ -5712,6 +5712,7 @@ function collectConfig() {
   });
   // APRS callsigns are 6 uppercase letters or digits at most; force it here so that a loaded
   // value like "sp5abc-11" can never reach the firmware.
+  if (typeof cfg.HORUS_V3_CALLSIGN === 'string') cfg.HORUS_V3_CALLSIGN = cfg.HORUS_V3_CALLSIGN.replace(/[^A-Za-z0-9\/-]/g, '').slice(0, 15);
   if (typeof cfg.aprsCall === 'string') cfg.aprsCall = cfg.aprsCall.toUpperCase().replace(/-.*/, '').replace(/[^A-Z0-9]/g, '').slice(0, 6);
 
   // Sensor calibration. When factory (Vaisala) mode 2 is selected and a calibration is downloaded,
