@@ -436,7 +436,7 @@ function drawSonde() {
   if (aboutShown === (shown?.about ?? undefined)) return;
   aboutShown = shown?.about ?? undefined;
   const a = aboutShown && about$(aboutShown);
-  $('about').replaceChildren(...(a ? [make('div', { className: 'sd-beside' }, transmissions(a), ...(simulated ? [] : build(a, { message: () => {} }))), settings(a)] : []));
+  $('about').replaceChildren(...(a ? [make('div', { className: 'sd-beside' }, transmissions({ ...a, soundingCall: shown.call }), ...(simulated ? [] : build(a, { message: () => {} }))), settings(a)] : []));
   $('about-none').hidden = !!a;
 }
 

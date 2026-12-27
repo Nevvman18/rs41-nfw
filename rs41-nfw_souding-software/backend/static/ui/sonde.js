@@ -45,7 +45,7 @@ export function decode(bytes) {
 }
 
 /* ── Words ──────────────────────────────────────────────────────────────────────────────────── */
-const DASH = '–', SPACE = '\u00A0', NOBODY = /^N0CALL/i;
+const DASH = '–', SPACE = '\u00A0', BUILD = /^[\w-]{12}$/, NOBODY = /^(N0CALL|4FSKTEST)/i;     // the callsigns of a new configuration
 const MODES = ['Pip', 'Horus V3', 'Horus V2', 'APRS', 'RTTY', 'Morse', 'Fox hunt', 'NFW Sounding Protocol'];
 const COLOR = ['yellow', 'blue', 'green', 'orange', 'violet', 'aqua', 'blue', 'magenta'];       // of the modes, as in the schedule
 const POWER = ['0.8', '1.6', '3', '6', '12', '25', '50', '100'];
@@ -56,6 +56,25 @@ const lasted = m => (m < 60 ? `${m} min` : m < 2880 ? `${Math.floor(m / 60)} h $
 const every = s => s === 0 ? 'continuous' : `interval ${s < 120 || s % 60 ? unit(s, 0, 's') : unit(s / 60, 0, 'min')}`;
 const listed = a => a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a.join('');
 const ago = m => m < 1 ? 'just now' : `${lasted(m)} ago`;
+
+// Every mode has a callsign of its own, by the number of the mode. Horus V2 has a number instead, Pip nothing.
+// The one of the NFW Sounding Protocol is not in the data of the sonde: soundingCall comes from the build or from the frames
+const callsOf = d => ({ 1: d.horusCall, 3: d.aprsCall, 4: d.call, 5: d.call, 7: d.soundingCall });
+const base = call => call.split(/[-/ ]/)[0].toUpperCase();
+// The callsigns the sonde transmits with, each of them once: SP0NFW and SP0NFW-11 are the same station
+function names(d) {
+  const calls = callsOf(d), all = [...new Set([7, 3, 1, 4, 5].filter(kind => d.modes.some(m => m.kind === kind)).map(kind => calls[kind]).filter(c => c && !NOBODY.test(c)))];
+  return [...new Set(all.map(c => all.some(o => o !== c && base(o) === base(c)) ? base(c) : c))];
+}
+// The callsign of a radio amateur among them, also of a mode that is switched off
+const ownerOf = d => [d.aprsCall, d.call, d.soundingCall, d.horusCall].map(c => base(c ?? '')).find(c => /^[A-Z0-9]{1,3}\d[A-Z]{1,4}$/.test(c) && !NOBODY.test(c));
+
+// The settings of the build are on the server. They are not valid any more once others are saved in the sonde
+async function soundingCall(d) {
+  if (d.state.saved || !BUILD.test(d.build) || !d.modes.some(m => m.kind === 7)) return '';
+  const r = await fetch(`/api/job/${d.build}/config`);
+  return r.ok ? window.parseSettingsText(await r.text()).soundingCallsign ?? '' : '';
+}
 
 // What the sonde is doing: title, text, colour
 function doing(d) {
@@ -119,12 +138,14 @@ const yesNo = on => on ? 'On' : 'Off';
 
 function finder(d) {
   const language = Object.keys(FINDER).find(l => navigator.language?.toLowerCase().startsWith(l)) || 'en', [title, text, message, callsign] = FINDER[language];
-  const call = [d.call, d.aprsCall.split('-')[0], d.horusCall].find(c => c && !NOBODY.test(c));
   const el = card(title, make('p', { textContent: text }));
   el.lang = language;
   el.classList.add('so-finder');
   el.message = said => said && el.querySelector('p').after(make('h3', { textContent: message }), make('p', { className: 'so-message', textContent: said }));
-  if (call) el.append(make('h3', { textContent: callsign }), make('p', { className: 'so-message' }, link(call, 'https://www.qrz.com/db/' + encodeURIComponent(call.split(/[-/ ]/)[0]))));
+  const owner = make('div');
+  el.append(owner);
+  el.owner = call => call && owner.replaceChildren(make('h3', { textContent: callsign }), make('p', { className: 'so-message' }, link(call, 'https://www.qrz.com/db/' + encodeURIComponent(call))));
+  el.owner(ownerOf(d));
   return el;
 }
 
@@ -165,7 +186,7 @@ function ozone(d) {
 export function transmissions(d) {
   if (d.state.silent) return card('Transmission', make('p', { className: 'gc-none', textContent: 'Transmitter disabled in the settings.' }));
   if (!d.modes.length) return card('Transmission', make('p', { className: 'gc-none', textContent: 'No radio mode enabled.' }));
-  const CALL = { 1: d.horusCall, 2: `ID ${d.horusId}`, 3: d.aprsCall, 4: d.call, 5: d.call, 7: d.call };
+  const CALL = { ...callsOf(d), 2: `ID ${d.horusId}` };
   return card('Transmission', make('ul', { className: 'so-modes' }, ...d.modes.map(m => {
     const where = `${listed([...m.mhz.map(f => f.toFixed(3)), ...(m.count > 4 ? [`${m.count - 4} more`] : [])])}${SPACE}MHz`, dot = make('i');
     dot.style.background = `var(--viz-${COLOR[m.kind] ?? 'blue'})`;
@@ -195,7 +216,7 @@ export function settings(d) {
 // The build the sonde was flashed with. The server keeps all of them
 const DATE = { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' };
 export function build(d, found) {
-  if (!/^[\w-]{12}$/.test(d.build)) return [];
+  if (!BUILD.test(d.build)) return [];
   const el = card('Build', make('p', { className: 'gc-none', textContent: 'Loading...' })), id = d.build;
   const say = (...content) => el.replaceChildren(el.firstChild, ...content);
   (async () => {
@@ -237,18 +258,25 @@ function fill(data, at) {
     root.replaceChildren(make('div', { className: 'so-head' }, make('h1', { textContent: 'Data not readable' }), make('p', { textContent: 'The data are incomplete, or the firmware is newer than this page. Read the radiosonde again.' })));
     return;
   }
-  const [title, text, kind] = doing(d), faults = faultsOf(d), name = [d.horusCall, d.call, d.aprsCall].find(c => c && !NOBODY.test(c));
+  const [title, text, kind] = doing(d), faults = faultsOf(d), label = make('p', { className: 'so-name' });
+  const say = () => { label.textContent = [...names(d), `RS41-NFW v${d.version}`].join(', '); };
+  say();
   const vital = (name, value) => make('div', {}, make('dt', { textContent: name }), make('dd', { textContent: value }));
-  const head = make('div', { className: 'so-head so-hero' }, make('p', { className: 'so-name', textContent: `${name ? name + ', ' : ''}RS41-NFW v${d.version}` }),
+  const head = make('div', { className: 'so-head so-hero' }, label,
     make('h1', {}, make('i', { className: kind }, icon({ good: 'check', wait: 'ellipsis', bad: 'x' }[kind])), title), make('p', { textContent: text }),
     make('dl', {}, vital('Battery', unit(d.battery, 2, 'V')), ...(d.gps ? [vital('Satellites', String(d.satellites))] : []), vital('Operating time', lasted(d.minutes))));
   const tiles = make('div', { className: 'gc-tiles' },
     tile('Temperature', d.air === null ? DASH : decimal(d.air, 1), '°C'), tile('Humidity', d.humidity === null ? DASH : decimal(d.humidity, 0), '%'),
     tile(d.state.measured || d.pressure === null ? 'Pressure' : 'Pressure, derived', d.pressure === null ? DASH : decimal(d.pressure, 1), 'hPa'));
   const trouble = faults.length && !(faults.length === 1 && text === faults[0][1]) ? [card(d.state.landed ? 'Before the next flight' : 'Detected faults', ...faults.map(f => line(...f)))] : [];
-  const found = finder(d), history = flight(d, at);
-  root.replaceChildren(head, ...(d.state.landed ? [found, position(d), ...history, tiles, ...trouble] : [tiles, ...trouble, position(d), ...history]), readings(d), ...ozone(d), transmissions(d), settings(d), ...build(d, found), ...(d.state.landed ? [] : [found]),
+  const found = finder(d), history = flight(d, at), radio = make('div', { className: 'so-radio' }, transmissions(d));
+  root.replaceChildren(head, ...(d.state.landed ? [found, position(d), ...history, tiles, ...trouble] : [tiles, ...trouble, position(d), ...history]), readings(d), ...ozone(d), radio, settings(d), ...build(d, found), ...(d.state.landed ? [] : [found]),
     make('p', { className: 'so-foot', textContent: `Read at ${new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Hold the phone to the radiosonde again to update. The data come directly from the radiosonde and stay on this phone. Only the build is requested from the server, and the map from OpenStreetMap.` }));
+  soundingCall(d).then(call => {
+    if (!call) return;
+    d.soundingCall = call;
+    say(); found.owner(ownerOf(d)); radio.replaceChildren(transmissions(d));
+  }).catch(() => {});       // no connection: the page does without it
 }
 
 export function open() {
