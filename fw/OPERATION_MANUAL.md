@@ -684,16 +684,17 @@ The guide *Set up the receiver* shows it step by step.
 3. Enter the characters of the verification. The [session](#sessions) starts and its code appears.
 4. Switch the sonde on and wait for the green light. The launch is recognised automatically, and so are the burst and the landing.
 5. Let the page run during the flight. When the computer sleeps, it receives nothing.
+   When the signal gets weak, the receiver uses what it knows from the frames before: about 70 of the 111 bytes of the next one. Therefore it hears a sonde that it has received already about 1 dB further into the noise than a new one.
 6. Export the sounding under *Data*.
 
 | Tab | Shows |
 | --- | --- |
 | Overview | present values, skew-T log-p diagram, hodograph, flight data, and the analysis: parcels, indices, wind and shear, characteristic levels, inversions, standard pressure levels |
-| Plots and numbers | temperature, humidity, pressure, altitude, speed, ozone, the battery, the satellites and others against the time |
+| Plots and numbers | temperature, humidity, pressure, altitude, speed and ozone against the time, and the inside of the sonde: temperatures, heaters, battery, corrections, satellites |
 | Vertical profiles | temperature, dew point, humidity, wind, vertical speed and ozone against the altitude, ascent or descent |
 | Map | track with launch, burst and landing, quality of the position |
 | Receiver | spectrogram, frequency, gain, correction, bias tee, signal-to-noise ratio, repaired bytes, statistics |
-| Radiosonde | state of the sonde, raw readings of the sensors, its settings |
+| Radiosonde | state of the sonde, power budget with the operating time left, temperatures, heaters, raw readings of the sensors, transmissions and settings |
 | Data | export, session, opening of files |
 
 The question marks explain every quantity, with values to compare. *Simulated flight* shows the section without a receiver. It is a recording of the firmware in a simulator, processed like a received one.
