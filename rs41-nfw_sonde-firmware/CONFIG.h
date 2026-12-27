@@ -250,7 +250,8 @@ constexpr uint8_t morseBeaconRepeat = 1;    // Times the text is repeated per TX
 
    It has no time slots. The frames are sent in the gaps between the
    other modes, which keep their slots. After landing the interval is
-   10 s, to save the battery for the recovery.
+   10 s, to save the battery for the recovery. Like all modes it is
+   silent while improvedGpsPerformance waits for the first GPS fix.
 
    It needs more energy than any other mode: the radio transmits 37 %
    of the time and takes about 75 mA meanwhile at 100 mW, 28 mA on

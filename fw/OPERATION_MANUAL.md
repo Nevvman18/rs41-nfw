@@ -310,6 +310,7 @@ A mode for atmospheric soundings, off by default (Section 9b). Horus and APRS se
 **Range.** The protocol needs a stronger signal than Horus V3, because it is 24 times faster. Set the power to 100 mW, and use an outdoor antenna with a preamplifier for long distances. Keep Horus V3 or APRS enabled as well, because they are easier to receive when you search for the sonde after the landing.
 
 **What else to know:**
+* With `improvedGpsPerformance` (on by default) no frames are sent while the sonde waits for its first GPS fix after the start-up. The silence ends 20 s after the fix, or after about 3 minutes at the latest: the 2 minutes of `radioSilenceDuration` do not include the time in which the sensor boom is measured. Without a fix the sonde then sends frames for 2 to 3 minutes, pauses again, and so on. In flight there is no such pause.
 * While [private landing](#private-landing-rsm4x4--rsm4x5-off-by-default) is active, no frames are sent, because they contain the position.
 * The layout of the frame, byte by byte, is described in the comment of `soundingData()` in the firmware. The coding and the transmission are in `sounding.h`. If you write your own receiver, `frame.js` and `demod.js` in `static/ui/sounding` are a good start.
 

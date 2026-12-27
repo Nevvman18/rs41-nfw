@@ -5437,6 +5437,9 @@ void humidityModuleHeaterPowerControl(unsigned int heaterPower) {  //0 - OFF, 1-
 
 // [RS41-NFW-SA] Source-Available Module - NOT under GPL-3.0. See LICENSING.md and LICENSE.source-available.
 void gpsQuietMode() {
+#ifdef RSM4x4
+    SoundingPause quiet;              // its frames go out whenever the program waits, also here
+#endif
     if (xdataPortMode == 1) xdataSerial.println(F("[info]: Entering GPS Quiet Mode"));
 
     setStage("31");

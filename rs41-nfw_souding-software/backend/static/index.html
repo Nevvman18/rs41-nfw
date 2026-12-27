@@ -1498,7 +1498,7 @@ keepSonde();
         <div class="flight-only flex items-start gap-3">
           <label class="toggle mt-1"><input type="checkbox" id="cfg-improvedGpsPerformance" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
           <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-improvedGpsPerformance')">Improved GPS fix performance</span>
-          <p class="field-desc">The radio of the sonde disturbs its own GNSS receiver. With fewer than 4 satellites the radio pauses for up to 2 minutes, so the first position comes much sooner. Without a fix the sonde then alternates between transmitting and pausing.</p></div>
+          <p class="field-desc">The radio of the sonde disturbs its own GNSS receiver. With fewer than 4 satellites all radio modes pause for up to 3 minutes, so the first position comes much sooner. Without a fix the sonde then alternates between transmitting and pausing.</p></div>
         </div>
         <div class="flight-only flex items-start gap-3">
           <label class="toggle mt-1"><input type="checkbox" id="cfg-disableGpsImprovementInFlight" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
