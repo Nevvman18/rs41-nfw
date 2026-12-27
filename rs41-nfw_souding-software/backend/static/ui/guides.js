@@ -290,6 +290,8 @@ const GUIDES = {
     steps: [
       { title: 'Everything follows the clock', text: 'Each mode has an interval. The sonde takes the time from the satellites and transmits at the same seconds of every minute.', on: ['horusV3'], offer: ['horusV3', 'aprs'], second: false },
       { title: 'Several modes', text: 'They take turns. Every mode has a frequency and an interval of its own; try the buttons.', on: ['horusV3', 'aprs'], offer: ['horusV3', 'aprs', 'rtty', 'pip'], second: false },
+      { title: 'NFW Sounding Protocol', text: 'It has no time slots. It sends one frame per second and waits while another mode transmits. For a complete profile use it alone or give the other modes long intervals.', on: ['horusV3', 'aprs', 'sounding'], offer: ['horusV3', 'aprs', 'sounding'], second: false,
+        note: 'The frequency has to be at least 15 kHz away from the other modes and from other sondes.' },
       { title: 'Two sondes on one frequency', text: 'Give the second sonde another offset. With 7 seconds between them the packets never meet.', on: ['horusV3', 'second'], offer: ['horusV3', 'aprs'] },
       { title: 'Leave room', text: 'A mode can only start when the one before it has finished. Morse takes about half a minute, so the others have to wait.', on: ['horusV3', 'aprs', 'morse'], offer: ['horusV3', 'aprs', 'morse'], second: false,
         warn: 'If there is not enough time for all packets, some of them are left out.' },

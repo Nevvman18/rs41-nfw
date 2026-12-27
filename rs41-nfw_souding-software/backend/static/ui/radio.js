@@ -60,7 +60,7 @@ const noise = i => { const x = Math.sin(i * 127.1) * 43758.5453; return x - Math
 
 // ── The waterfall ──
 // The signal is made as the sonde makes it and then goes through an FFT, like in a receiver, so the
-// widths and the side lines are the real ones. Levels and colours as in the screenshots of the manual.
+// widths are the real ones. APRS is drawn with round tones: the weak side lines of the square ones made it look too wide. Levels and colours as in the screenshots of the manual.
 
 // Hz above the nominal frequency t seconds into a transmission, null = carrier off. The radio chip
 // moves in steps of 270 Hz: 4FSK uses steps 1 to 4, RTTY 1 and 3, APRS 0 and 10.
@@ -81,9 +81,9 @@ function frequency(mode, t) {
       const edge = .5 + .5 * Math.sin(Math.PI * Math.max(-.5, Math.min(.5, Math.abs(x) - .5)));
       return 1625 * (bit(n) * (1 - edge) + bit(x < 0 ? n - 1 : n + 1) * edge);
     }
-    case 'aprs': {                             // 1200 baud: a bit is one period of 1200 Hz or two of 2400 Hz, as a square wave. 100 flags first
-      const quarter = Math.floor(t * 4800), n = quarter >> 2, low = n < 800 ? n % 8 < 7 : noise(n) > .5;
-      return (low ? quarter & 2 : quarter & 1) ? 0 : 2700;
+    case 'aprs': {                             // 1200 baud: a bit is one period of 1200 Hz or two of 2400 Hz, 100 flags first
+      const at = t * 1200, n = Math.floor(at), low = n < 800 ? n % 8 < 7 : noise(n) > .5;
+      return 1350 * (1 + Math.sin(2 * Math.PI * at * (low ? 1 : 2)));
     }
   }
   return null;
@@ -109,16 +109,11 @@ function fft() {
 
 // Power in each of the N steps of 31 Hz (the negative ones in the upper half), 1 = an unmodulated carrier
 export function spectrum(mode, t, length) {
-  const parts = mode === 'aprs' ? 4 : 1;                      // its edges fall between the samples
   let phase = 0, hz = 0, level = null;
   for (let i = 0; i < N; i++) {
-    let on = 0, sum = 0;
-    for (let k = 0; k < parts; k++) {
-      const at = t + (i + k / parts) / RATE, f = at < 0 || at >= length ? null : frequency(mode, at);
-      if (f !== null) { on++; sum += f - MIDDLE; }
-    }
-    if (on) hz = sum / on;
-    level = level === null ? on / parts : level + (on / parts - level) * .01;                       // the transmitter needs a few ms to come up
+    const at = t + i / RATE, f = at < 0 || at >= length ? null : frequency(mode, at), on = f === null ? 0 : 1;
+    if (on) hz = f - MIDDLE;
+    level = level === null ? on : level + (on - level) * .01;                       // the transmitter needs a few ms to come up
     phase += 2 * Math.PI * hz / RATE + .06 * (Math.random() + Math.random() - 1);                    // and its oscillator is not perfect
     re[i] = level * WINDOW[i] * Math.cos(phase); im[i] = level * WINDOW[i] * Math.sin(phase);
   }
@@ -194,7 +189,7 @@ export class RadioView {
     const c = this.lines, w = c.clientWidth, css = getComputedStyle(c), ink = n => css.getPropertyValue(n).trim();
     const rows = this.rows().map(({ m, i }) => ({ s: this.sent[i], m }));
     if (!w) return;
-    const small = w < 520, left = small ? 84 : this.sent.length > 1 ? 178 : 104, rowH = 34, top = 24, h = this.height(), dpr = devicePixelRatio || 1;
+    const small = w < 520, left = small ? rows.some(r => r.m === 'sounding') ? 100 : 84 : this.sent.length > 1 ? 178 : 104, rowH = 34, top = 24, h = this.height(), dpr = devicePixelRatio || 1;
     if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); c.style.height = h + 'px'; }
     const g = c.getContext('2d'), X = t => left + (t - minute) / 60 * (w - left - 10);
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
@@ -260,7 +255,7 @@ export class RadioView {
           if (t + step < p.start || t >= p.end) continue;
           const left = channels.indexOf(s.modes[p.mode].mhz) * col;
           for (let k = 0; k < 2; k++) {                       // two looks at the signal per line
-            const power = spectrum(p.mode, t + k * step / 2 - p.start, p.end - p.start), share = p.mode === 'sounding' ? .1 : .5;   // as strong as the others, its faint edges would look like twice the bandwidth
+            const power = spectrum(p.mode, t + k * step / 2 - p.start, p.end - p.start), share = p.mode === 'sounding' || p.mode === 'aprs' ? .1 : .5;   // as strong as the others, their faint edges would look like twice the bandwidth
             for (let x = Math.ceil(left); x < Math.min(W, left + col); x++) {
               const bin = f => Math.floor((f * SPAN - SPAN / 2) * N / RATE), to = Math.max(bin((x + 1 - left) / col), bin((x - left) / col) + 1);
               let best = 0;
@@ -282,7 +277,7 @@ export class RadioView {
     o.font = '600 13px "IBM Plex Mono", monospace'; o.textAlign = 'center'; o.textBaseline = 'middle';
     channels.forEach((mhz, i) => {
       const x = (i + .5 - MIDDLE / SPAN) * w / channels.length;                 // the signals lie above the nominal frequency
-      o.fillStyle = '#e8f0fa'; o.fillText(mhz.toFixed(3) + ' MHz', x, 11.5); o.fillRect(Math.round(x), AXIS - 6, 1, 6);
+      o.fillStyle = '#e8f0fa'; o.fillText(mhz.toFixed(3) + (w / channels.length > 110 ? ' MHz' : ''), x, 11.5); o.fillRect(Math.round(x), AXIS - 6, 1, 6);
       if (i) { o.fillStyle = 'rgba(232,240,250,.3)'; o.fillRect(Math.round(i * w / channels.length), 0, 1, h); }
     });
     const five = 5000 / SPAN * w / channels.length;          // the scale
@@ -294,8 +289,8 @@ export class RadioView {
 }
 
 // The demo of the home page and of the guide: modes and a second sonde to switch on and off
-export function demo(host, { on = ['horusV3', 'aprs'], offer = ['horusV3', 'aprs', 'rtty', 'pip'], second = true } = {}) {
-  const active = new Set(on), mhz = { horusV3: 437.6, aprs: 432.5, rtty: 434.6, pip: 432.7, horusV2: 437.6, morse: 434.6 };
+export function demo(host, { on = ['horusV3', 'aprs', 'sounding'], offer = ['horusV3', 'aprs', 'sounding', 'rtty', 'pip'], second = true } = {}) {
+  const active = new Set(on), mhz = { horusV3: 437.6, aprs: 432.5, rtty: 434.6, pip: 432.7, horusV2: 437.6, morse: 434.6, sounding: 437.7 };
   const pick = document.createElement('div');
   pick.className = 'r-pick';
   const button = (id, name, color) => {
@@ -309,7 +304,7 @@ export function demo(host, { on = ['horusV3', 'aprs'], offer = ['horusV3', 'aprs
   offer.forEach(id => button(id, MODES[id].name, MODES[id].color));
   if (second) button('second', 'A second sonde, 7 s later', '--viz-axis');
   host.append(pick);
-  const modes = offset => Object.fromEntries(offer.filter(id => active.has(id)).map(id => [id, { period: MODES[id].period, offset, mhz: mhz[id] }]));
+  const modes = offset => Object.fromEntries(offer.filter(id => active.has(id)).map(id => [id, { period: MODES[id].period, offset, mhz: mhz[id] + (id === 'sounding' && offset ? .02 : 0) }]));
   const view = new RadioView(host, () => active.has('second') ? [{ name: 'Sonde 1', modes: modes(0) }, { name: 'Sonde 2', modes: modes(7) }] : [{ name: 'Sonde', modes: modes(0) }]);
   return Object.assign(view, { active, pick });
 }
