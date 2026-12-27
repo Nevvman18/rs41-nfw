@@ -50,6 +50,7 @@ This manual describes how an RS41-NFW sonde behaves and how each feature works.
   * [What you need](#what-you-need)
   * [From the ground check to the landing](#from-the-ground-check-to-the-landing)
   * [Sessions](#sessions)
+  * [Upload to SondeHub Amateur](#upload-to-sondehub-amateur)
   * [How the values are calculated](#how-the-values-are-calculated)
   * [Export](#export)
 * [Power management](#power-management)
@@ -702,7 +703,7 @@ The guide *Set up the receiver* shows all of this step by step.
 | Map | track with launch, burst and landing, quality of the position |
 | Receiver | spectrogram, frequency, gain, correction, bias tee, signal-to-noise ratio, repaired bytes, statistics |
 | Radiosonde | state of the sonde, power budget with the operating time left, temperatures, heaters, raw readings of the sensors, transmissions and settings |
-| Data | export, session, opening of files |
+| Data | export, session, upload to SondeHub Amateur, opening of files |
 
 The question marks explain every quantity and give typical values. *Simulated flight* lets you try the section without a receiver. It plays a flight of the firmware recorded in a simulator, which is processed in the same way as a received one.
 
@@ -715,6 +716,16 @@ The received frames are stored on the server too, so that the flight is not lost
 * **Interruptions.** While there is no internet connection, the browser collects the frames and sends them later. After a reload the page offers to resume.
 * **Who can see it.** Everybody who has the code. Remember that the frames contain the callsign and the position. Only the browser that started the session can add frames to it.
 * **Limits.** A session can hold 60,000 frames, which is more than 16 hours. The sessions stay on the server until its operator deletes them.
+
+### Upload to SondeHub Amateur
+
+The page can show your sonde on the public map of [SondeHub Amateur](https://amateur.sondehub.org), where Horus packets also appear. The upload is off by default. Switch it on under *Data* and enter the callsign of your receiving station.
+
+* **What is sent.** One frame every 10 s for each sonde: position, speed, climb rate, temperature, humidity, pressure, battery voltage, number of satellites, frequency and signal-to-noise ratio, with the callsigns of the sonde and of your station. The browser sends it directly to SondeHub.
+* **What is not sent.** Frames without a reliable GNSS position, frames of a sonde whose callsign is empty or `N0CALL`, fox hunts, weather stations, simulated flights, and the data of opened sessions and files.
+* **It is public.** Everybody can see the position, also before the launch and after the landing. During a [private landing](#private-landing-rsm4x4--rsm4x5-off-by-default) the sonde does not send the protocol, so nothing is uploaded either.
+* **Next to Horus.** If the sonde has the same callsign in both modes, SondeHub shows the packets of both as one flight.
+* **Without internet.** Up to 360 positions, which is one hour, wait in the browser and are sent later.
 
 ### How the values are calculated
 

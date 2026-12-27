@@ -80,7 +80,7 @@ def _build_csp(nonce=None):
         ['style-src'] + own + ["'unsafe-inline'"],
         ['font-src'] + own,
         ['img-src'] + own + ['data:', 'https://*.tile.openstreetmap.org'] + _ANALYTICS_ORIGINS,
-        ['connect-src'] + own + ['https://cloudflareinsights.com'] + _ANALYTICS_ORIGINS + _CONNECT_EXTRA,
+        ['connect-src'] + own + ['https://cloudflareinsights.com', 'https://api.v2.sondehub.org'] + _ANALYTICS_ORIGINS + _CONNECT_EXTRA,
         ['object-src', "'none'"],
         ['base-uri', "'none'"],
         ['form-action'] + own,

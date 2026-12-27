@@ -14,6 +14,7 @@ import { toBufr, toCsv, toKml, toSharppy } from './sounding/export.js';
 import { Flight, fromFile, fromOf, geopotential, mixing, saturation, speedOf, toFile } from './sounding/flight.js';
 import { crc16, DATA } from './sounding/frame.js';
 import { indices, potential } from './sounding/profile.js';
+import { station, Upload } from './sounding/sondehub.js';
 
 const $ = id => document.getElementById('sd-' + id);
 const root = document.getElementById('app-sounding');
@@ -52,6 +53,7 @@ function receive(frame, quietly = false) {
   else if (shown === flight) flight.shifted ? show(flight) : chart(point);
   flight.shifted = false;
   soon();
+  return point;
 }
 
 function show(flight) {
@@ -124,7 +126,8 @@ function heard({ what, power, data, snr, wrong, offset, late }) {
   if (what === 'spectrum') { spectrumAt = Date.now(); $('fall-note').hidden = true; return waterfall.add(power); }
   const frame = { id: idOf(data), at: Date.now() - late * 1000, data, snr, wrong, offset };
   heardAt = Date.now();
-  receive(frame);
+  const point = receive(frame);
+  if (point) upload.add(point, radio.frequency, planned(flights.get(frame.id)));
   unsaved++;
   if (backup.code) backup.add([frame]); else if (wanted && !beginning && !backup.problem && authValid()) keepCopy(true);
 }
@@ -524,7 +527,23 @@ async function keepCopy(yes, remember = false) {
   beginning = false;
   soon();
 }
+// The public map of SondeHub Amateur, only for frames that this browser receives itself
+const upload = new Upload(() => soon());
+const planned = f => (f.about && decode(f.about)?.modes.find(m => m.kind === 7)?.mhz[0]) ?? null;
+$('hub').checked = upload.on; $('hub-call').value = upload.call;
+$('hub').addEventListener('change', e => { upload.set({ on: e.target.checked }); if (upload.on && !upload.call) $('hub-call').focus(); });
+$('hub-call').addEventListener('change', e => upload.set({ call: station(e.target.value) }));
+$('hub-form').addEventListener('submit', e => { e.preventDefault(); $('hub-call').blur(); });
+function drawUpload() {
+  const { on, call, ready, sent, problem, waits } = upload, last = shown && !simulated && sent ? shown.last.d.call : '';
+  write($('hub-text'), !on ? 'Off. When switched on, this browser sends the position and the measurements to SondeHub Amateur every 10 s. They are public there, under the callsigns of the radiosonde and of your station, also before the launch.'
+    : !call ? 'Enter the callsign of your receiving station.' : !ready ? 'This is not a valid callsign.'
+    : simulated ? 'Simulated flights are not uploaded.' : problem || (port === 'open' && shown && waits) || (sent ? `${grouped(sent)} ${sent === 1 ? 'position' : 'positions'} uploaded, one every 10 s.` : 'The upload starts with the first position that your receiver decodes. Opened sessions and files are not uploaded.'));
+  $('hub-map').hidden = !last;
+  if (last) $('hub-map').href = `https://amateur.sondehub.org/${encodeURIComponent(last)}`;
+}
 function drawData() {
+  drawUpload();
   const any = !!shown;
   root.querySelectorAll('[data-save]').forEach(b => { b.disabled = !any || (b.dataset.save === 'kml' ? shown.phases().release === null : ['bufr', 'spc'].includes(b.dataset.save) && !profiled()); });
   $('clear').disabled = !any || simulated;

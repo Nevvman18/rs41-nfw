@@ -601,6 +601,10 @@ keepSonde();
           <button type="button" class="btn btn-slate" id="sd-copy-link" data-do="share" hidden><svg class="ico" aria-hidden="true"><use href="#i-link"/></svg><span>Copy link</span></button>
           <div id="sd-verify"></div>
         </section>
+        <section class="card"><header><h2>SondeHub Amateur</h2><label class="toggle"><input type="checkbox" id="sd-hub" aria-label="Upload the received positions to SondeHub Amateur"><span class="toggle-slider"></span></label></header>
+          <p class="gc-none" id="sd-hub-text"></p>
+          <form class="sd-open" id="sd-hub-form"><input class="input-base" id="sd-hub-call" maxlength="20" placeholder="Callsign of your station" aria-label="Callsign of your receiving station" autocomplete="off" spellcheck="false"><a class="btn btn-slate" id="sd-hub-map" target="_blank" rel="noopener noreferrer" hidden><svg class="ico" aria-hidden="true"><use href="#i-map-pin"/></svg>Show on the map</a></form>
+        </section>
         <section class="card"><header><h2>Open a session or a file</h2></header>
           <p class="gc-none">Enter the session code of another device to follow its flight live or to open the recording. Frames of the same radiosonde are merged, so you can combine parts received at different places.</p>
           <form class="sd-open" id="sd-by-code"><input class="input-base" id="sd-code-input" placeholder="Session code" aria-label="Session code" autocomplete="off" spellcheck="false"><button class="btn btn-slate"><svg class="ico" aria-hidden="true"><use href="#i-cloud-download"/></svg>Open session</button></form>
@@ -2067,7 +2071,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
 </div><!-- /fw-cards -->
 
 <footer class="fw-foot build-only">
-  <p><strong>Privacy.</strong> The configuration is processed on this server and on your device and is not shared with third parties. Visitors and IP addresses are not tracked. Every build is kept on the server of the author with its log, configuration and message for the finder, to run the service, to find errors, and so that a phone held to the sonde can look it up. Soundings received on the Sounding Protocol page are kept there under a session code, with callsign and position, unless this is switched off; anyone with the code can open them.</p>
+  <p><strong>Privacy.</strong> The configuration is processed on this server and on your device and is not shared with third parties. Visitors and IP addresses are not tracked. Every build is kept on the server of the author with its log, configuration and message for the finder, to run the service, to find errors, and so that a phone held to the sonde can look it up. Soundings received on the Sounding Protocol page are kept there under a session code, with callsign and position, unless this is switched off; anyone with the code can open them. If you switch on the upload to SondeHub Amateur, your browser also sends the callsigns, position and measurements there, where they are public.</p>
   <p><strong>Disclaimer.</strong> The author (Franek SP5FRA, Nevvman18) accepts no liability for flights and transmissions made with this firmware or software. You alone are responsible for following the rules for unmanned balloons and for radio transmissions in your country.</p>
   <p>GPL-3.0</p>
 </footer>
