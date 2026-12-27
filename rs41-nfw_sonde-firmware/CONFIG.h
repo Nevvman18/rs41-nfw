@@ -323,7 +323,7 @@ constexpr int8_t   foxHuntRadioPower        = 7;     // TX power (see Pip sectio
 
    Set your callsign and frequency in Section 7. The usual SSID of a weather station is 13.
 
-   LED, a short flash every 5 seconds:
+   LED, a short flash every 30 seconds:
      Green  - OK
      Orange - the position is not known yet
      Red    - a fault: sensor boom, RPM411, start-up check or low battery

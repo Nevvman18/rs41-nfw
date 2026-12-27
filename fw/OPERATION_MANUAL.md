@@ -630,7 +630,7 @@ It means 37 F (2.8 C), 84 %RH and 1014.8 hPa at sea level; the dots stand for th
 
 **Cleaning.** A humidity sensor left outdoors collects water and dirt and starts to read too high. The station heats it to about 138 C for 30 s, like the start-up check does, at least every `stationReconditioningHours` (default 24, `0` = never). It does so earlier when the sensor stays wet: after 30 minutes above 102 %RH or 3 hours above 97 %RH, and if that does not help, again after 2, 4 and then every 8 hours. The heat disturbs the readings, so the temperature is not reported for 3 minutes and the humidity for 5 minutes. Reports sent every 10 minutes are not affected.
 
-**Status LED.** A short flash every 5 s: green - all is well, orange - the position is not known yet, red - a fault (sensor boom, RPM411, start-up check or low battery).
+**Status LED.** A short flash every 30 s: green - all is well, orange - the position is not known yet, red - a fault (sensor boom, RPM411, start-up check or low battery).
 
 **Unattended operation.** If the program ever hangs, a hardware watchdog restarts the station within about half a minute, and `autoResetEnable` restarts it every 7 days. Both keep the NFW calibration.
 

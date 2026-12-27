@@ -1703,7 +1703,7 @@ void deviceStatusHandler() {
   }
 
   ledsEnable = ledStatusEnable && (ledAutoDisableHeight == 0 || trackAltitude <= ledAutoDisableHeight);
-  if (ledsEnable) {
+  if (ledsEnable && !weatherStationMode) {     // the station flashes it, see weatherStationLoop()
     bool noGpsFix = (gpsOperationMode != 0 && gpsSats < 5);
 
     if (err) {
@@ -5374,14 +5374,13 @@ void weatherStationLoop() {
       interfaceHandler();
     }
 
-    deviceStatusHandler();                   // finds the faults, and lights the LED like in flight
-    bothLedOff();
-    if (ledStatusEnable && begin - lastFlash >= 5000UL) {
+    deviceStatusHandler();                   // finds the faults
+    if (ledStatusEnable && (lastFlash == 0 || begin - lastFlash >= 30000UL)) {
       lastFlash = begin;
       if (err) redLed();
       else if (stationPositionKnown()) greenLed();
       else orangeLed();
-      delay(20);
+      delay(100);
       bothLedOff();
     }
     powerHandler();
