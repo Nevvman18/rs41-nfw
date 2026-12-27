@@ -7,7 +7,8 @@ export async function createMap(box, options) {
   if (!box.isConnected || box._leaflet_id) return null;              // it was removed meanwhile, or has its map already
   const map = L.map(box, options).setView([52, 19], 4);
   map.attributionControl.setPrefix(false);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap contributors' }).addTo(map);
+  // OpenStreetMap refuses requests that do not name the website, and the page sends no referrer otherwise
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, referrerPolicy: 'strict-origin', attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors' }).addTo(map);
   return map;
 }
 export const dot = at => L.circleMarker(at, { radius: 7, color: '#fff', weight: 2.5, fillColor: '#ff6b2c', fillOpacity: 1 });
