@@ -469,16 +469,16 @@ A jammed receiver has no fix. A deceived one (spoofing) reports a valid fix some
 
 | Since the last good fix | Limit |
 | --- | --- |
-| up | 2 km, and 25 m more for every second |
-| down | 2 km, and 200 m more for every second |
-| to the side | 10 km, and 150 m more for every second |
+| up | 3 km, and 50 m more for every second |
+| down | 3 km, and 250 m more for every second |
+| to the side | 20 km, and 200 m more for every second |
 
 The limits are wide on purpose, so that a real position is never rejected. The fastest of 40 real flights fell by 1.2 km in 10 s and by 6.6 km in a minute, and with 4925 gaps in reception cut into these flights at random, not one real position was rejected. The very first fix can only be compared with an RPM411, if there is one. The two altitudes then have to agree roughly.
 
 * **What is transmitted:** the position as the receiver reports it, but with the integrity warning (`J1` in the APRS comment, `integrity` in the data recorder and in Ground Control). The receiver of the RSM4x4 / RSM4x5 has a spoofing detection of its own (`gpsSpoofingDetection`), which raises the warning too, and so does a `pdop` above 15 in flight.
 * **What the firmware does meanwhile:** a doubtful position is not used for launch, burst and landing, for the highest altitude or for the pressure. With an RPM411 the firmware follows the flight by the pressure and can still detect the landing. Without one it waits for the GPS. If the interference lasts until after the landing, it takes one to three hours until the sonde counts as landed.
 * **When the position is trusted again:** as soon as it is back where the sonde can be, or when the new track moves like a sonde and it turns out that the first one was false.
-* **What cannot be noticed:** a false position that has been there since power-on, and, without an RPM411, one that follows a long jamming and lies where the sonde could have got to by then.
+* **What cannot be noticed:** a false position that has been there since power-on or that lies within the limits of the table, for example near the ground shortly after the launch. Without an RPM411 also a false position after a long jamming, if the sonde could have got there by then.
 
 
 ## XDATA port and OIF411 ozone

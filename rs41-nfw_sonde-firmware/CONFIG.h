@@ -520,8 +520,8 @@ constexpr bool gpsHardwareJammingMonitor = true;  // RSM4x4/4x5: read the interf
 
 /* GPS interference. A jammed receiver has no fix. A deceived receiver (spoofing) has a wrong fix, usually
    on the ground. On all boards the firmware compares each fix with the previous ones and treats it as
-   doubtful after a jump that is impossible for a sonde: over 2 km plus 25 m/s up or 200 m/s down since the last good altitude,
-   or over 10 km plus 150 m/s to the side. The first fix has to agree roughly with an RPM411, if there is one.
+   doubtful after a jump that is impossible for a sonde: over 3 km plus 50 m/s up or 250 m/s down since the last good
+   altitude, or over 20 km plus 200 m/s to the side. The first fix has to agree roughly with an RPM411, if there is one.
    The position is transmitted as it is, but with the integrity warning (J1 in APRS). Until the track is
    back where the sonde can be, or moves like one, it does not count for launch, burst, landing, the
    highest altitude and the pressure. An RPM411 follows the flight in the meantime. */

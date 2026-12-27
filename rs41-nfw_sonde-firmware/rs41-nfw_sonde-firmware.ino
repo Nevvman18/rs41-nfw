@@ -2419,18 +2419,18 @@ struct GpsPlace {
     const int x = (lat / 100) * (lat / 100);
     return abs(lat - from.lat) + east * (64 * (3240000 - 4 * x) / (3240000 + x)) / 64;   // cos(lat), 1 % off
   }
-  // Can the wind have taken the sonde from there to here? 10 km and 150 m/s: real ones drift by up to 70 m/s,
+  // Can the wind have taken the sonde from there to here? 20 km and 200 m/s: real ones drift by up to 70 m/s,
   // and millis() is up to a quarter slow
   bool driftedFrom(const GpsPlace& from) const {
-    return distance(from) < 90 + (int)(time - from.time) / 750;
+    return distance(from) < 180 + (int)(time - from.time) / 555;
   }
 };
 
-// Can a sonde climb by so much in this time? In doubt yes: up to 25 m/s, and down 200 m/s. Real ones
+// Can a sonde climb by so much in this time? In doubt yes: 3 km, and 50 m/s up or 250 m/s down. Real ones
 // fell by 1.2 km in 10 s, 6.6 km in a minute and 21 km in 5 minutes after the burst.
 static bool canClimb(int up, uint32_t ms) {
   const int t = (int)ms / 1000;
-  return up < 2000 + 25 * t && -up < 2000 + 200 * t;
+  return up < 3000 + 50 * t && -up < 3000 + 250 * t;
 }
 
 // Has a track moved by 1 km the way a sonde does: up, or down by at least 4 m/s?
