@@ -660,7 +660,7 @@ The *Sounding* section of the Sounding Software receives the [NFW Sounding Proto
 
 ### What you need
 
-* **RTL-SDR** with an R820T, R828D or R860 tuner, for example an RTL-SDR Blog V3 or V4.
+* **RTL-SDR** with an R820T, R828D, R860, FC0013 or E4000 tuner, for example an RTL-SDR Blog V3 or V4.
 * **Chrome or Edge** on a computer or an Android phone. Saved soundings and sessions of others open in every browser.
 * **An antenna** for 437 MHz in the open, a quarter-wave ground plane (element 16.3 cm) for example, and a preamplifier next to it when the cable is long.
 * **A driver that lets the browser in.** Windows needs WinUSB (with [Zadig](https://zadig.akeo.ie)). On Linux the TV driver has to release the stick, the rules of the package `rtl-sdr` do that. macOS and Android need nothing.

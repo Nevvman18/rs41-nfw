@@ -2,6 +2,7 @@
 // Every section belongs to an altitude. The sky, the model and the readings follow it.
 
 import { demo } from './radio.js';
+import { Glide } from './glide.js';
 import { shine, Sky } from './sky.js';
 import { Stage, calm } from './stage.js';
 import { createParachute, createSatellite, createSonde, FLIGHT_BEND, LOOSE_BEND, STICK_END } from './models.js';
@@ -17,14 +18,14 @@ const RAD = Math.PI / 180;
 // gets on a narrow screen
 const SCENES = {
   hero:        { altitude: 31000, horizon: .8, eye: [24, 9, 62], look: [0, 5.2, 0], sway: 1, phone: [.42, .62, 1.55] },
-  sounding:    { altitude: 27500, horizon: .82, eye: [24, -4, 80], look: [0, -40, 0], away: 1 },
   gps:         { altitude: 24000, horizon: .84, below: .98, eye: [15, -9, 66], look: [0, 16, 0], sway: .5, satellites: 1 },
-  ozone:       { altitude: 20500, horizon: .74, below: .98, eye: [-58, 9, 26], look: [-1.4, -4.9, -8.6], ozone: 1 },
   temperature: { altitude: 11000, horizon: .84, below: .98, eye: [6, 18, 27], look: [-.6, 15.4, 6.6], near: 1, sway: .15 },
-  pressure:    { altitude: 5500, horizon: .63, eye: [-36, 11, -47], look: [1.2, .2, -1], open: 1 },
   humidity:    { altitude: 2550, horizon: .62, eye: [2.4, 15.9, 21], look: [-.9, 14.9, 6], near: 1, heat: 1, sway: .15 },
+  pressure:    { altitude: 1850, horizon: .63, eye: [-36, 11, -47], look: [1.2, .2, -1], open: 1 },
   radio:       { altitude: 1500, horizon: .66, eye: [24, -4, 80], look: [0, -7, 0], waves: 1, sway: .5 },
-  slots:       { altitude: 1100, horizon: .74, eye: [24, -4, 80], look: [0, -40, 0], away: 1 },
+  slots:       { altitude: 1300, horizon: .74, eye: [24, -4, 80], look: [0, -40, 0], away: 1 },
+  ozone:       { altitude: 1150, horizon: .74, below: .98, eye: [-58, 9, 26], look: [-1.4, -4.9, -8.6], ozone: 1 },
+  sounding:    { altitude: 1000, horizon: .76, eye: [24, -4, 80], look: [0, -40, 0], away: 1 },
   boards:      { altitude: 800, horizon: .76, eye: [24, -4, 80], look: [0, -40, 0], away: 1 },
   steps:       { altitude: 400, horizon: .8, eye: [40, 0, 230], look: [0, -70, 0], away: 1 },
   specs:       { altitude: 230, horizon: .82, eye: [40, 0, 230], look: [0, -70, 0], away: 1 },
@@ -61,7 +62,8 @@ class Home {
     let first = false;
     try { first = !sessionStorage.nfwFlown; sessionStorage.nfwFlown = 1; } catch { /* storage is blocked */ }
     this.rise = first && this.sky && !calm.matches && scrollY < 40 ? 0 : 1;
-    this.come = calm.matches ? 1 : 0;      // the sonde flies in as soon as it is there
+    this.come = calm.matches ? 1 : 0;      // the sonde appears in its place, still rising a little
+    this.glide = new Glide(this.root, () => this.stages(), () => calm.matches);
     addEventListener('resize', () => { this.places = null; });
     new ResizeObserver(() => { this.places = null; }).observe(this.root);
     this.root.querySelectorAll('[data-radio]').forEach(host => demo(host));
@@ -97,7 +99,12 @@ class Home {
     const sonde = this.sonde = Stage.solid(createSonde({ serial: 'Y2025309' })), rig = this.rig = new Group();
     rig.add(sonde);
     stage.scene.add(rig);
-    sonde.userData.ready.catch(e => console.warn(e.message)).then(() => { stage.warm(); this.here = true; });
+    // Nothing is shown before everything is: the shaders are prepared in the background, then the picture fades in
+    rig.visible = false;
+    sonde.userData.ready.catch(e => console.warn(e.message)).then(() => stage.renderer.compileAsync(stage.scene, stage.camera)).catch(() => {}).then(() => {
+      stage.warm(); this.here = true;
+      requestAnimationFrame(() => requestAnimationFrame(() => stage.host.classList.add('here')));
+    });
     const line = (a, b, r, material) => {
       const d = b.clone().sub(a), m = new Mesh(new CylinderGeometry(r, r, d.length(), 6), material);
       m.position.copy(a).addScaledVector(d, .5);
@@ -156,8 +163,8 @@ class Home {
       const { createOzone, at } = await import('./ozone.js'), o = createOzone();
       await o.userData.ready;
       this.ozoneRig.add(Stage.solid(o));
+      await this.stage.renderer.compileAsync(this.stage.scene, this.stage.camera);
       this.ozoneAt = at; this.ozone = o; this.held = undefined;
-      this.stage.renderer.compile(this.stage.scene, this.stage.camera);
     } catch (e) { console.warn(e.message); }
   }
 
@@ -178,6 +185,17 @@ class Home {
     return p.length - 1;
   }
 
+  // The scroll positions at which each section is in its place: one, or from the first line to the last of a tall one
+  stages() {
+    if (this.rests && this.places) return this.rests;
+    const vh = innerHeight, end = this.glide.end;
+    this.target();
+    return this.rests = this.marks.map(({ el }) => {
+      const r = el.getBoundingClientRect(), top = r.top + scrollY, over = r.height - vh;
+      return (over > vh * .1 ? [top, top + over] : [top + (el.tagName === 'ARTICLE' ? over / 2 : Math.max(0, over / 2))].flatMap(y => [y, y])).map(y => Math.max(0, Math.min(end, y)));
+    }).concat([[end, end]]);
+  }
+
   resume() {
     if (this.running) return;
     this.running = true; this.last = 0;
@@ -191,6 +209,7 @@ class Home {
     const gap = this.last ? ms - this.last : 16, dt = Math.min(.05, gap / 1000);
     this.last = ms;
     this.time += dt;
+    this.glide.step(Math.min(.1, gap / 1000));
 
     let to = this.target();
     this.scrolled = to;
@@ -268,9 +287,9 @@ class Home {
     stage.between(a, b, e);
     stage.shift = right; stage.lift = high + (narrow ? this.pushed || 0 : 0); stage.zoomOut = small;
 
-    if (this.here && this.come < 1) this.come = Math.min(1, this.come + dt / 1.1);
+    if (this.here && this.come < 1) this.come = Math.min(1, this.come + dt / 1.5);
     const sway = calm.matches ? 0 : at('sway');
-    this.rig.position.y = (1 - this.come) ** 3 * -46 + at('away') * 34;
+    this.rig.position.y = (1 - this.come) ** 3 * -5 + at('away') * 34;
     this.rig.rotation.set(Math.sin(time * .83) * .02 * sway, Math.sin(time * .21) * .3 * sway, Math.sin(time * .67) * .034 * sway);
     this.rig.visible = at('away') < .97 && !!this.here;
     this.sonde.userData.explode(at('open'));
@@ -298,7 +317,7 @@ class Home {
 
     // the foam box comes up behind the sonde and turns to glass, so that the pump at work can be seen
     const oz = at('ozone');
-    if (!this.ozoneAsked && this.pos > .4) this.loadOzone();
+    if (!this.ozoneAsked && this.pos > 2.4) this.loadOzone();
     this.ozoneRig.visible = !!this.ozone && oz > .02;
     if (this.ozoneRig.visible) {
       this.ozoneRig.position.y = (1 - smooth(0, .72, oz)) * -62;

@@ -1,6 +1,7 @@
 // The RTL-SDR stick on the USB port. It goes on by itself after it was unplugged and put back.
 import { RTL2832U_Provider } from '../../vendor/rtlsdr/rtlsdr/rtl2832u.js';
 import { BELOW, RATE } from './demod.js';
+import { STICKS, UnknownTuner } from './tuners.js';
 
 const SAMPLES = 16384, WAITING = 6;        // 68 ms in every piece, and six of them ordered in advance: the stick itself keeps next to nothing
 
@@ -9,11 +10,14 @@ function reason(e) {
   const text = `${e?.message ?? e} ${e?.cause?.message ?? ''}`;
   if (/No device selected|NotFoundError/i.test(`${e?.name} ${text}`)) return null;                     // the window was closed
   if (/does not support the WebUSB/i.test(text)) return 'This browser cannot use USB devices. Open the page in Chrome or Edge, on a computer or an Android phone.';
-  if (/unsupported tuner/i.test(text)) return 'This stick has a tuner that is not supported. Sticks with an R820T, R828D or R860 work.';
-  if (/Access denied|claim|Unable to claim|SecurityError/i.test(`${e?.name} ${text}`)) return navigator.userAgent.includes('Windows')
-    ? 'Windows does not let the browser use the stick. It needs the WinUSB driver, see the guide. Also close other programs that use it.'
-    : 'Another program is using the stick. Close it, or on Linux unload the TV driver: sudo rmmod dvb_usb_rtl28xxu';
-  return `The stick does not respond (${e?.message ?? e}). Unplug it and plug it in again.`;
+  if (e instanceof UnknownTuner) return `The tuner of this stick${e.tuner ? `, ${e.tuner},` : ''} is not supported. Supported tuners: R820T, R828D, R860, FC0013 and E4000.`;
+  const agent = navigator.userAgent, linux = /Linux|X11|CrOS/.test(agent) && !agent.includes('Android');
+  if (/Access denied|SecurityError/i.test(`${e?.name} ${text}`)) return agent.includes('Windows')
+    ? 'Windows does not allow access to the stick. It requires the WinUSB driver, see “Set up the receiver”.'
+    : linux ? 'Linux does not allow access to the stick. Install the package rtl-sdr (sudo apt install rtl-sdr), then unplug the stick and plug it in again.'
+    : 'Access to the stick was denied. Unplug it, plug it in again and allow the access.';
+  if (/claim|Could not connect/i.test(text)) return `The stick is in use by another program. Close it and connect again.${linux ? ' If no other program is running, unload the TV driver: sudo modprobe -r dvb_usb_rtl28xxu' : agent.includes('Windows') ? ' If no other program is running, the WinUSB driver is missing, see “Set up the receiver”.' : ''}`;
+  return `The stick does not respond: ${e?.message ?? e}. Unplug it, plug it in again and connect.`;
 }
 
 export class Stick {
@@ -26,7 +30,7 @@ export class Stick {
     try {
       if (!navigator.usb) throw new Error('This browser does not support the WebUSB API');
       const provider = new RTL2832U_Provider();
-      this.device = provider.device = await provider.getDevice();
+      this.device = provider.device = await navigator.usb.requestDevice({ filters: STICKS });
       await this._start(provider);
     } catch (e) {
       const why = reason(e);
@@ -49,6 +53,8 @@ export class Stick {
     await this.radio.enableBiasTee(s.bias);
     await this.radio.resetBuffer();
   }
+
+  get tuner() { return this.radio?.tuner.constructor.name ?? ''; }
 
   // One after the other: every change takes several transfers
   set(changes) {

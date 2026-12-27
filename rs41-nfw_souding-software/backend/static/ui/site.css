@@ -119,10 +119,10 @@ html[data-theme="light"] #app-home .low, html.pale .h-hud { --ink:#10161f; --ink
 #sky, #home-stage { position:fixed; inset:0; width:100%; height:100%; }
 #sky { z-index:0; background:linear-gradient(#02040a, #081631 52%, #2d62ab 74%, #b9d6f3 80%, #3f6ea6 86%, #14305c); }
 html[data-theme="dark"] #sky { background:linear-gradient(#010207, #050918 55%, #1f2450 73%, #c06a4a 79%, #131a36 82%, #060914); }
-#home-stage { z-index:1; }
-/* one push of the wheel or of the finger leads to the next section, and it stays there */
-html[data-app="home"] { scroll-snap-type:y mandatory; scroll-padding:0; }
-.h-hero, .h-wide, .h-final { scroll-snap-align:start; scroll-snap-stop:always; } .h-parts article { scroll-snap-align:center; scroll-snap-stop:always; } .h-foot { scroll-snap-align:end; scroll-margin-bottom:var(--dock); }
+#home-stage { z-index:1; opacity:0; transition:opacity .9s ease-out; } #home-stage.here { opacity:1; }
+/* the wheel and the keys: ui/glide.js. A finger scrolls freely, and a swipe that would end close to a section ends in its place */
+@media (hover:none) and (pointer:coarse) { html[data-app="home"] { scroll-snap-type:y proximity; scroll-padding:0; } }
+.h-hero, .h-wide, .h-final { scroll-snap-align:start; } .h-parts article { scroll-snap-align:center; } .h-foot { scroll-snap-align:end; scroll-margin-bottom:var(--dock); }
 #app-home > section, .h-foot { position:relative; z-index:2; pointer-events:none; }
 #app-home :is(h1,h2,h3,p,button,a,.h-panel) { pointer-events:auto; }
 #app-home h1, #app-home h2, .g-head h1 { font-weight:640; letter-spacing:-.034em; text-wrap:balance; margin:0; }
@@ -167,7 +167,7 @@ html[data-app="home"] { scroll-snap-type:y mandatory; scroll-padding:0; }
 html[data-theme="dark"] .h-table table { --navy:#a9c1ff; --navy-2:rgba(92,132,235,.2); --green:#74dca2; --green-2:rgba(40,190,110,.17); }
 .h-table :is(td,thead th + th) { padding-left:16px; }
 .h-table :is(thead th,td):nth-child(2) { color:var(--navy); background:var(--navy-2); } .h-table :is(thead th,td):nth-child(3) { color:var(--green); background:var(--green-2); }
-.h-table thead th { padding-top:12px; padding-bottom:12px; } .h-table thead :nth-child(n+2):nth-child(-n+3) { font-weight:620; border-radius:12px 12px 0 0; }
+.h-table thead th { padding-top:12px; padding-bottom:12px; } .h-table thead :nth-child(n+2):nth-child(-n+3) { font-weight:620; border-radius:12px 12px 0 0; } .h-table tbody td:nth-child(3) { font-weight:680; } .h-table thead :nth-child(3) { font-weight:720; }
 .h-table tbody tr:last-child td { border-radius:0 0 12px 12px; } .h-table tr :nth-child(2) { border-right:6px solid transparent; background-clip:padding-box; }
 .h-panel .h-note { font-size:.95rem; max-width:52em; margin-top:1.2rem; } .h-note a { color:inherit; }
 .h-cols { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:clamp(24px,4vw,64px); margin-top:.6rem; }

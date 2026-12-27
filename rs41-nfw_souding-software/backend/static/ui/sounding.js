@@ -218,7 +218,8 @@ function drawHero() {
   write($('title'), s.title); write($('state'), s.title); write($('text'), s.text); write($('phase'), s.title); write($('phase-text'), s.text);
   hero.hidden = !!s.flying; $('phases').hidden = !s.flying; $('phases').dataset.kind = s.kind;
   if (s.flying) drawLine();
-  write($('source'), simulated ? 'Simulated flight' : shown ? `${nameOf(shown)}${port === 'open' ? `, ${radio.frequency.toFixed(3)}${SPACE}MHz` : watching() ? ', live session' : ''}` : port === 'open' ? 'RTL-SDR' : session.code ? 'Live session' : 'No receiver connected');
+  write($('source'), simulated ? 'Simulated flight' : shown ? `${nameOf(shown)}${port === 'open' ? `, ${radio.frequency.toFixed(3)}${SPACE}MHz` : watching() ? ', live session' : ''}` : port === 'open' ? `RTL-SDR${stick?.tuner ? `, tuner ${stick.tuner}` : ''}` : session.code ? 'Live session' : trouble ? 'Not connected' : 'No receiver connected');
+  write($('trouble'), trouble); $('trouble').hidden = !trouble || tab === 'now';       // the overview shows it larger
   if (key !== stepsShown) {
     stepsShown = key;
     $('steps').replaceChildren(...list.map((name, i) => {

@@ -82,7 +82,45 @@ keepSonde();
     </div>
   </section>
 
-  <section class="h-wide" data-scene="sounding">
+  <section class="h-parts" aria-label="What it does">
+    <article data-scene="gps">
+      <h2>GNSS</h2>
+      <p>NFW Intelligent GNSS Algorithms combine power management, u-blox Super-S technology and tuned filters of the navigation engine, for the best navigation in its class. The M10 receiver tracks GPS, Galileo, BeiDou and GLONASS at the same time and stays in airborne mode from launch to landing.</p>
+    </article>
+    <article data-scene="temperature">
+      <h2>Temperature</h2>
+      <p>The platinum sensor at the tip of the boom is read with the factory calibration of your sonde. Uncertainty against the true air temperature: 0.3 °C up to 16 km and 0.5 °C above. 95 % of the readings are within 0.12 °C of the official sounding up to 16 km, and within 0.36 °C above.</p>
+    </article>
+    <article data-scene="humidity" class="low">
+      <h2>Humidity</h2>
+      <p>The capacitive sensor is kept 5 °C warmer than the air, so that no ice forms on it in clouds. Corrections cover this heating, the air pressure and the slow response in the cold. Uncertainty against the true humidity: 5 %RH. 95 % of the readings are within 2.4 %RH of the official sounding.</p>
+    </article>
+    <article data-scene="pressure" class="low">
+      <h2>Pressure</h2>
+      <p>Measured precisely by the RPM411 module, from its raw readings and calibration matrices.</p>
+    </article>
+    <article data-scene="radio" class="low">
+      <h2>Radio</h2>
+      <p>Horus Binary V3 and V2, APRS, RTTY, Morse, Pip and the NFW Sounding Protocol, each with its own frequency and power. Packets received by amateur stations are shown on SondeHub Amateur and aprs.fi.</p>
+    </article>
+  </section>
+
+  <section class="h-wide low" data-scene="slots">
+    <div class="h-panel">
+      <h2>Time slots</h2>
+      <p class="h-lead">Each mode transmits in its own slot, synchronised to GNSS time within about 0.2 s. Several sondes can share one frequency. This is the current minute:</p>
+      <div class="radio-demo" data-radio="demo"></div>
+    </div>
+  </section>
+
+  <section class="h-parts" aria-label="Ozone soundings">
+    <article data-scene="ozone" class="low">
+      <h2>Ozone</h2>
+      <p>The Vaisala OIF411 interface connects to the XDATA port. NFW decodes its frames, subtracts the pressure-dependent background current and applies the pump efficiency table (Komhyr 1986). Horus V3 telemetry carries the partial pressure in mPa and the mixing ratio in ppbv.</p>
+    </article>
+  </section>
+
+  <section class="h-wide low" data-scene="sounding">
     <div class="h-panel h-sounding">
       <div>
         <h2>Atmospheric soundings</h2>
@@ -102,41 +140,6 @@ keepSonde();
         <div class="plot"><canvas id="home-skewt" aria-label="Skew-T diagram of a simulated flight"></canvas></div>
         <figcaption><span data-c="temp">Temperature</span><span data-c="hum">Dew point</span><span>Simulated flight</span></figcaption>
       </figure>
-    </div>
-  </section>
-
-  <section class="h-parts" aria-label="What it does">
-    <article data-scene="gps">
-      <h2>GNSS</h2>
-      <p>NFW Intelligent GNSS Algorithms combine power management, u-blox Super-S technology and tuned filters of the navigation engine, for the best navigation in its class. The M10 receiver tracks GPS, Galileo, BeiDou and GLONASS at the same time and stays in airborne mode from launch to landing.</p>
-    </article>
-    <article data-scene="ozone">
-      <h2>Ozone</h2>
-      <p>The Vaisala OIF411 interface connects to the XDATA port. NFW decodes its frames, subtracts the pressure-dependent background current and applies the pump efficiency table (Komhyr 1986). Horus V3 telemetry carries the partial pressure in mPa and the mixing ratio in ppbv.</p>
-    </article>
-    <article data-scene="temperature">
-      <h2>Temperature</h2>
-      <p>The platinum sensor at the tip of the boom is read with the factory calibration of your sonde. Uncertainty against the true air temperature: 0.3 °C up to 16 km and 0.5 °C above. 95 % of the readings are within 0.12 °C of the official sounding up to 16 km, and within 0.36 °C above.</p>
-    </article>
-    <article data-scene="pressure" class="low">
-      <h2>Pressure</h2>
-      <p>Measured precisely by the RPM411 module, from its raw readings and calibration matrices.</p>
-    </article>
-    <article data-scene="humidity" class="low">
-      <h2>Humidity</h2>
-      <p>The capacitive sensor is kept 5 °C warmer than the air, so that no ice forms on it in clouds. Corrections cover this heating, the air pressure and the slow response in the cold. Uncertainty against the true humidity: 5 %RH. 95 % of the readings are within 2.4 %RH of the official sounding.</p>
-    </article>
-    <article data-scene="radio" class="low">
-      <h2>Radio</h2>
-      <p>Horus Binary V3 and V2, APRS, RTTY, Morse, Pip and the NFW Sounding Protocol, each with its own frequency and power. Packets received by amateur stations are shown on SondeHub Amateur and aprs.fi.</p>
-    </article>
-  </section>
-
-  <section class="h-wide low" data-scene="slots">
-    <div class="h-panel">
-      <h2>Time slots</h2>
-      <p class="h-lead">Each mode transmits in its own slot, synchronised to GNSS time within about 0.2 s. Several sondes can share one frequency. This is the current minute:</p>
-      <div class="radio-demo" data-radio="demo"></div>
     </div>
   </section>
 
@@ -436,6 +439,7 @@ keepSonde();
   </div>
 
   <main class="gc-main">
+    <p class="card sd-trouble" id="sd-trouble" role="alert" hidden></p>
     <section class="card sd-ask" id="sd-ask" hidden>
       <div><h2>Session: verification required</h2><p>Received frames are stored on this server under a session code. With the code the flight can be followed live on other devices and opened again later. The session starts as soon as the characters are entered, frames received before that are included.</p></div>
       <div id="sd-ask-form"></div>
@@ -2009,13 +2013,11 @@ PAY ATTENTION TO THE CUT-OUT</pre>
               <li>Set the driver to <strong>WinUSB</strong>, click <strong>Replace Driver</strong>, reconnect the ST-Link.</li>
             </ol>
             <p class="flash-hint">STM32CubeProgrammer does not see the ST-Link then, until you install the driver by ST again.</p>
-            <p class="mt-2"><strong>Linux:</strong> add this udev rule and reload the rules:</p>
-            <pre class="flash-pre">/etc/udev/rules.d/49-stlink-webusb.rules
-SUBSYSTEM=="usb", ATTR{idVendor}=="0483", ATTR{idProduct}=="3748", MODE="0660", TAG+="uaccess"
-SUBSYSTEM=="usb", ATTR{idVendor}=="0483", ATTR{idProduct}=="374b", MODE="0660", TAG+="uaccess"
-SUBSYSTEM=="usb", ATTR{idVendor}=="0483", ATTR{idProduct}=="374f", MODE="0660", TAG+="uaccess"
-
-sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger</pre>
+            <p class="mt-2"><strong>Linux:</strong> paste this line into a terminal, then unplug the ST-Link and plug it in again. It creates a udev rule that lets you use the ST-Link.</p>
+            <div class="flash-cmd-wrap">
+              <button data-on-click="copyFlashCmd('udev-cmd')" class="flash-copy">Copy</button>
+              <pre id="udev-cmd" class="flash-pre flash-cmd">echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="0483", ATTR{idProduct}=="374?|375?", MODE="0660", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/49-stlink-webusb.rules &amp;&amp; sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger</pre>
+            </div>
             <p class="flash-hint"><strong>macOS:</strong> nothing to set up.</p>
           </div>
         </details>
@@ -2029,7 +2031,6 @@ sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger</pre>
               <button data-on-click="copyFlashCmd()" class="flash-copy">Copy</button>
               <pre id="flash-cmd" class="flash-pre flash-cmd"></pre>
             </div>
-            <p id="flash-cmd-copied" class="flash-hint hidden" style="color:#22c55e">Copied to clipboard.</p>
           </div>
         </details>
       </div>

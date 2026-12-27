@@ -280,23 +280,13 @@ On Windows the ST-Link normally binds to ST's own driver, which the browser cann
 
 ### Linux: allow non-root access (udev rule)
 
-On Linux WebUSB works once your user is allowed to open the ST-Link. Add a udev rule:
+On Linux WebUSB works once your user is allowed to open the ST-Link. This command creates a udev rule for all ST-Link versions and loads it. Paste it into a terminal as one line, then unplug the ST-Link and plug it in again:
 
 ```bash
-# /etc/udev/rules.d/49-stlink-webusb.rules
-# ST-Link V2
-SUBSYSTEM=="usb", ATTR{idVendor}=="0483", ATTR{idProduct}=="3748", MODE="0660", TAG+="uaccess"
-# ST-Link V2-1
-SUBSYSTEM=="usb", ATTR{idVendor}=="0483", ATTR{idProduct}=="374b", MODE="0660", TAG+="uaccess"
-# ST-Link V3
-SUBSYSTEM=="usb", ATTR{idVendor}=="0483", ATTR{idProduct}=="374f", MODE="0660", TAG+="uaccess"
+echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="0483", ATTR{idProduct}=="374?|375?", MODE="0660", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/49-stlink-webusb.rules && sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
 
-Then reload the rules and reconnect the programmer:
-
-```bash
-sudo udevadm control --reload-rules && sudo udevadm trigger
-```
+Without the rule the flasher stops with *Access denied* before anything is written.
 
 No kernel module needs to be unloaded: the `stlink`/`st-link` modules do not claim the device, so the browser can open it directly.
 

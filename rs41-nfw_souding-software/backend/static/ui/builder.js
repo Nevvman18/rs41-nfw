@@ -264,8 +264,10 @@ export function show() {
   });
 
   // steps of the flasher
+  let begun = false;                       // something in the sonde has been changed
   const used = () => size ? Math.ceil(size.bytes / size.max * 64) : 64;
   $('webusb-log').addEventListener('progress-step', ({ detail: { step, percent } }) => {
+    begun = true;
     const state = /^Eras/.test(step) ? 'erase' : /^Verif/.test(step) ? 'verify' : 'write';
     if (flashMap.state !== state || percent !== flashMap.percent) { flashMap.set({ state, percent, used: used() }); flashMap.say(`*${{ erase: 'Erasing', verify: 'Verifying', write: 'Writing' }[state]}*`, `${percent} %`); }
   });
@@ -274,7 +276,10 @@ export function show() {
     if (state === 'start') { flashMap.set({ state: 'erase', percent: 0, used: used() }); flashMap.say('Connecting'); }
     if (state === 'unlock') { flashMap.set({ state: 'unlock' }); flashMap.say('*Removing the protection*, the memory is erased'); }
     if (state === 'ok') { flashMap.set({ state: 'done', percent: 100, used: used() }); flashMap.say('*Written and verified*', size ? `${kb(size.bytes)} bytes` : ''); }
-    if (state === 'err') { flashMap.set({ state: 'failed', used: used() }); flashMap.say('*Not finished*'); }
+    if (state === 'start') begun = false;
+    if (state === 'unlock') begun = true;
+    if (state === 'err' && begun) { flashMap.set({ state: 'failed', used: used() }); flashMap.say('*Not finished*'); }
+    if (state === 'err' && !begun) { flashMap.set({ state: 'empty' }); flashMap.say('Nothing was written'); }      // the sonde is as it was
   });
   refresh();
 }

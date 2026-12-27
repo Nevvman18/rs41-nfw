@@ -1532,12 +1532,16 @@ async function webusbPickStlink() {
   try {
     const dev = await navigator.usb.requestDevice({ filters: [{ vendorId: STLINK_USB_VENDOR }] });
     const name = (dev && (dev.productName || '')).trim();
+    if (!dev.opened) { await dev.open(); await dev.close(); }     // choosing it is not enough: the system has to allow it, too
     set('The browser can use this ST-Link' + (name ? ' (' + name + ').' : '.'), true);
   } catch (e) {
     // NotFoundError = user closed the picker with nothing selected (nothing to access yet).
     if (e && e.name === 'NotFoundError') {
       set('No ST-Link was chosen.', false);
       stlinkNotFoundPopup();
+    } else if (stlinkDenied(e)) {
+      set('The system does not let the browser use the ST-Link.', false);
+      stlinkDeniedPopup();
     } else {
       set('No access to USB: ' + (e && e.message ? e.message : e), false);
     }
@@ -1545,14 +1549,28 @@ async function webusbPickStlink() {
 }
 
 // What to do when flashing does not work
+const stlinkDenied = e => /access denied|unable to claim|SecurityError/i.test(`${e?.name} ${e?.message ?? e}`);
+const stlinkSetup = () => {
+  const d = document.getElementById('webusb-setup-details');
+  if (d) { d.setAttribute('open', ''); d.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+};
+function stlinkDeniedPopup() {
+  const linux = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent), windows = /Windows/.test(navigator.userAgent);
+  showAdvisory({
+    icon: 'usb', title: 'No access to the ST-Link', confirmText: linux ? 'Copy the command' : windows ? 'Show the setup' : 'OK', cancelText: 'Close', hideCancel: !linux && !windows,
+    html: 'Nothing was written to the sonde. ' + (linux
+      ? 'Linux needs a rule that lets you use the ST-Link, once per computer. Copy the command, paste it into a terminal, then unplug the ST-Link and plug it in again.<pre class="flash-pre flash-cmd">' + esc(document.getElementById('udev-cmd').textContent) + '</pre>'
+      : windows ? 'Windows needs the WinUSB driver for the ST-Link, once per computer. If it is installed already, close the other programs that use the ST-Link.'
+        : 'Close the other programs that use the ST-Link, then unplug it and plug it in again.'),
+    onConfirm: linux ? () => { copyFlashCmd('udev-cmd'); stlinkSetup(); } : windows ? stlinkSetup : () => {},
+    onCancel: () => {}
+  });
+}
 function stlinkNotFoundPopup() {
   showAdvisory({
     icon: 'usb', title: 'No ST-Link chosen', confirmText: 'Show the setup', cancelText: 'Close',
     html: 'Was the list empty? Then check whether the ST-Link is plugged in. On a new computer the browser also needs access to it: the WinUSB driver on Windows or a udev rule on Linux. This has to be done only once.',
-    onConfirm: () => {
-      const d = document.getElementById('webusb-setup-details');
-      if (d) { d.setAttribute('open', ''); d.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
-    },
+    onConfirm: stlinkSetup,
     onCancel: () => {}
   });
 }
@@ -1619,11 +1637,13 @@ async function webusbFlashNow() {
     });
     openRatingModal();   // flashed successfully -> invite a rating
   } catch (e) {
-    const emsg = (e && e.message) ? e.message : String(e);
+    const denied = stlinkDenied(e), emsg = denied ? 'The system does not let the browser use the ST-Link.' : (e && e.message) ? e.message : String(e);
     setStatus(emsg, 'err');
     emit('fw-flash', { state: 'err' });
     if (e && e.openSetup) {
       stlinkNotFoundPopup();
+    } else if (denied) {
+      stlinkDeniedPopup();
     } else if (/still protected|unknown size|RDP level 2/i.test(emsg)) {
       // The MCU was found and talked to, but protection could not be cleared. That is a
       // different problem from "no sonde on the SWD lines", so do not send them to wiring.
@@ -1687,12 +1707,11 @@ async function rateFirmware(n) {
   } catch (e) { show('No connection to the server.', false); }
 }
 
-function copyFlashCmd() {
-  const pre = document.getElementById('flash-cmd');
+function copyFlashCmd(id = 'flash-cmd') {
+  const pre = document.getElementById(id), button = pre?.parentElement.querySelector('.flash-copy');
   if (!pre || !navigator.clipboard) return;
   navigator.clipboard.writeText(pre.textContent).then(() => {
-    const c = document.getElementById('flash-cmd-copied');
-    if (c) { c.classList.remove('hidden'); setTimeout(() => c.classList.add('hidden'), 2000); }
+    if (button) { button.textContent = 'Copied'; setTimeout(() => { button.textContent = 'Copy'; }, 2000); }
   }).catch(() => {});
 }
 
