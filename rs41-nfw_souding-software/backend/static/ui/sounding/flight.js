@@ -41,6 +41,9 @@ export class Flight {
     this.frames.push({ at, data, snr, wrong, offset });
     const about = this.pieces.add(d);
     if (about) this.about = about;
+    if (!d.inner && last?.d.inner && (d.number - last.d.inner.frame & 0xFFFF) < 4) d.inner = last.d.inner;                  // sent with every fourth frame only
+    // The heater of the reference area works in bursts, so what counts is its mean over a minute
+    if (d.inner?.frame === d.number) { this.bursts = [...(this.bursts ?? []).filter(([t]) => Math.abs(began - t) < 60000), [began, d.inner.reference]]; d.inner.heating = this.bursts.reduce((sum, b) => sum + b[1], 0) / this.bursts.length; }
     this.call = d.call;
     if (known) {
       if (this.ahead === undefined) { for (const x of this.points) { x.began += began - at; x.t += began - at; } this.shifted = this.points.length > 0; }

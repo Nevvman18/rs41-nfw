@@ -6,6 +6,7 @@ import { showLast, TrendChart } from './charts.js';
 import { help } from './help.js';
 import { TrackMap } from './map.js';
 import { Player } from './player.js';
+import { ABOUT, budget, drawBudget, Supply } from './power.js';
 import { MODES, RadioView } from './radio.js';
 import { SerialLink } from './serial.js';
 import * as settings from './settings.js';
@@ -263,6 +264,7 @@ function forget() {                 // before another sonde speaks
   for (const k in tel) delete tel[k];
   frames = 0; lastAt = 0; records.length = 0; clocks.length = 0; path.length = 0;
   Object.values(charts).forEach(c => c.clear());
+  supply = new Supply(); bursts = []; power = null;
   clearLog();
 }
 
@@ -355,6 +357,7 @@ function frame(values, time) {
     if (value('gpsSats') > 3 && s) { clocks.push(s - Date.now() / 1000 % 86400); if (clocks.length > 20) clocks.shift(); }
   }
   for (const id in SERIES) charts[id].push(at, ...SERIES[id].map(read => read()));
+  countPower(at);
   if (placed() && value('gpsSats') > 2) {
     const last = path[path.length - 1], here = [value('gpsLat'), value('gpsLong')];
     if (!last || last[0] !== here[0] || last[1] !== here[1]) path.push(here);
@@ -534,6 +537,7 @@ for (const id in TABLES) for (const [name, source, why, only] of TABLES[id]) {
   $(id).append(row);
   cells.push([dd, typeof source === 'function' ? source : () => show(source)]);
 }
+$('gc-budget-title').append(help('Power budget', ABOUT));
 root.querySelectorAll('[data-f]').forEach(el => cells.push([el, () => show(el.dataset.f, el.dataset.unit !== 'no')]));
 
 /* ── Ground check ───────────────────────────────────────────────────────────────────────────── */
@@ -636,6 +640,19 @@ function onAir() {
   if (tel.radioEnablePA === '0' || tel.stage === '70' || tel.stage === '71') return modes;
   for (const m in PREFIX) if (yes(PREFIX[m] + 'Enable')) modes[m] = { period: m === 'sounding' ? yes('hasLanded') ? 10 : 1 : value(PREFIX[m] + 'TimeSyncSeconds'), offset: value(PREFIX[m] + 'TimeSyncOffsetSeconds') ?? 0, mhz: value(PREFIX[m] + 'FrequencyMhz') };
   return modes;
+}
+// The reference area is heated in bursts: what counts is the mean over a minute
+let supply = new Supply(), bursts = [], power = null;
+function countPower(at) {
+  if (tel.isRSM4x4 !== '1' || !frames) return;
+  bursts = [...bursts.filter(([t]) => at - t < 60), [at, refPower() || 0]];
+  power = budget({ heater: heatPower() || 0, reference: bursts.reduce((sum, b) => sum + b[1], 0) / bursts.length, gps: value('gpsOperationMode') ?? 2, saving: value('gpsPsmState') > 2, module: rpm(), boom: boom(),
+    modes: Object.entries(onAir()).map(([mode, m]) => ({ mode, power: value(PREFIX[mode] + 'RadioPower') ?? 7, period: m.period })) });
+  supply.add(at, power.total, value('batV'), value('thermistorTemp'));
+}
+function drawPower() {
+  $('gc-budget-none').hidden = !!power;
+  if (power) drawBudget($('gc-budget'), power, supply, value('batV')); else $('gc-budget').replaceChildren();
 }
 let air = null, airKey = '';
 function drawRadio() {
@@ -822,6 +839,7 @@ function refresh() {
   write('gc-bar-utc', utc()); write('gc-bar-sats', tel.gpsSats ?? DASH); write('gc-bar-batt', show('batV'));
   write('gc-frames', grouped(String(frames)));
   if (tab === 'gps') { drawMap(); bars.forEach(draw => draw()); }
+  if (tab === 'power') drawPower();
   if (tab === 'radio') drawRadio();
   if (tab === 'all') drawAll();
   const on = !!link;

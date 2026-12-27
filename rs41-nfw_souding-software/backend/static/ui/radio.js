@@ -9,7 +9,7 @@ export const MODES = {
   aprs:    { name: 'APRS', color: '--viz-orange', seconds: 1.45, period: 30 },
   rtty:    { name: 'RTTY', color: '--viz-violet', seconds: 6.1, period: 15 },
   morse:   { name: 'Morse', color: '--viz-aqua', seconds: 33, period: 15 },
-  sounding: { name: 'NFW Sounding', color: '--viz-magenta', seconds: .31, period: 1 },
+  sounding: { name: 'NFW Sounding', color: '--viz-magenta', seconds: .37, period: 1 },
 };
 const ORDER = Object.keys(MODES);
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -18,11 +18,11 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 export function schedule(modes, from, to) {
   const { sounding, ...others } = modes, sent = slots(others, from, to);
   if (!sounding) return sent;
-  // It has no slots: one frame after the other, unless another mode begins within 1.6 s (soundingHandler)
+  // It has no slots: one frame after the other, unless another mode begins within 1.7 s (soundingHandler)
   const frames = [], all = slots(others, from, to + 60);
   for (let t = from; t < to; t += sounding.period) {
     const other = all.find(s => s.end > t);
-    if (other && other.start < t + 1.63) { t = Math.ceil((other.end + .2) * 10) / 10 - sounding.period; continue; }
+    if (other && other.start < t + 1.69) { t = Math.ceil((other.end + .2) * 10) / 10 - sounding.period; continue; }
     frames.push({ mode: 'sounding', start: t, end: t + MODES.sounding.seconds });
   }
   return [...sent, ...frames];
@@ -77,7 +77,7 @@ function frequency(mode, t) {
       return n < 0 || i > 7 || (i > 0 && noise(n) > .5) ? 810 : 270;
     }
     case 'sounding': {                         // 4800 baud, GFSK: the filter rounds the edges
-      const at = t * 4800, n = Math.floor(at), bit = i => i < 32 ? i % 2 * 2 - 1 : noise(i) > .5 ? 1 : -1, x = at - n - .5;
+      const at = t * 4800, n = Math.floor(at), bit = i => i < 320 ? i % 2 * 2 - 1 : noise(i) > .5 ? 1 : -1, x = at - n - .5;
       const edge = .5 + .5 * Math.sin(Math.PI * Math.max(-.5, Math.min(.5, Math.abs(x) - .5)));
       return 1625 * (bit(n) * (1 - edge) + bit(x < 0 ? n - 1 : n + 1) * edge);
     }

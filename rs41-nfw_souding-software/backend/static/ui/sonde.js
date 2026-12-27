@@ -47,6 +47,7 @@ export function decode(bytes) {
 /* ── Words ──────────────────────────────────────────────────────────────────────────────────── */
 const DASH = '–', SPACE = '\u00A0', NOBODY = /^N0CALL/i;
 const MODES = ['Pip', 'Horus V3', 'Horus V2', 'APRS', 'RTTY', 'Morse', 'Fox hunt', 'NFW Sounding Protocol'];
+const COLOR = ['yellow', 'blue', 'green', 'orange', 'violet', 'aqua', 'blue', 'magenta'];       // of the modes, as in the schedule
 const POWER = ['0.8', '1.6', '3', '6', '12', '25', '50', '100'];
 const decimal = (x, digits) => x.toFixed(digits).replace('-', '−');
 const grouped = x => String(Math.round(x)).replace(/\B(?=(\d{3})+$)/g, SPACE).replace('-', '−');
@@ -96,10 +97,23 @@ const FINDER = {
 
 /* ── The page ───────────────────────────────────────────────────────────────────────────────── */
 const row = ([name, value]) => make('div', {}, make('dt', { textContent: name }), make('dd', {}, value));
-const list = rows => make('dl', { className: 'gc-rows one' }, ...rows.filter(Boolean).map(row));
+export const facts = (rows, more = '') => make('dl', { className: ('so-facts ' + more).trim() }, ...rows.filter(Boolean).map(row));
+// Temperatures of the parts of the sonde on one scale: [name, °C or null, explanation]
+export function thermometer(rows) {
+  const known = rows.filter(r => r && r[1] !== null && r[1] !== undefined), all = known.map(r => r[1]);
+  const low = Math.min(-20, ...all.map(t => 20 * Math.floor((t - 4) / 20))), high = Math.max(40, ...all.map(t => 20 * Math.ceil((t + 4) / 20))), step = high - low > 160 ? 40 : 20;
+  const X = t => `${100 * (t - low) / (high - low)}%`, ticks = [];
+  for (let t = Math.ceil(low / step) * step; t <= high; t += step) ticks.push(t);
+  const el = make('div', { className: 'so-thermo' }, ...known.map(([name, t]) => {
+    const dot = make('i'), from = Math.min(0, t), bar = make('u');
+    dot.style.left = X(t); bar.style.left = X(from); bar.style.width = `${100 * Math.abs(t) / (high - low)}%`;
+    return make('div', {}, make('span', { textContent: name }), make('p', {}, ...ticks.map(k => { const s = make('s', { className: k ? '' : 'zero' }); s.style.left = X(k); return s; }), bar, dot), make('b', { textContent: unit(t, 1, '°C') }));
+  }), make('div', { className: 'scale', ariaHidden: 'true' }, make('span'), make('p', {}, ...ticks.map(k => { const s = make('small', { textContent: String(k).replace('-', '−') }); s.style.left = X(k); return s; })), make('b')));
+  return el;
+}
 const card = (title, ...content) => make('section', { className: 'card' }, make('header', {}, make('h2', { textContent: title })), ...content);
 const tile = (name, value, unit) => make('div', { className: 'gc-tile' }, make('span', { textContent: name }), make('p', {}, make('b', { textContent: value }), ...(value !== DASH && unit ? [make('i', { textContent: unit })] : [])));
-const line = (title, text) => make('div', { className: 'so-mode' }, make('b', { textContent: title }), make('span', { textContent: text }));
+const line = (title, text) => make('div', { className: 'so-fault' }, icon('triangle-alert'), make('div', {}, make('b', { textContent: title }), make('span', { textContent: text })));
 const link = (text, href) => make('a', { textContent: text, href, target: '_blank', rel: 'noopener' });
 const yesNo = on => on ? 'On' : 'Off';
 
@@ -117,7 +131,7 @@ function finder(d) {
 function flight(d, at) {
   if (!d.state.flew) return [];
   const clock = new Date(at - (d.landed ?? 0) * 60000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  return [card('Flight', list([
+  return [card('Flight', facts([
     d.landed !== null && ['Landed', d.landed < 1440 ? `${clock} (${ago(d.landed)})` : ago(d.landed)],
     d.flight > 0 && ['Flight time', `about ${lasted(d.flight)}`],
     ['Maximum altitude', unit(d.highest, 0, 'm')],
@@ -134,17 +148,15 @@ function dewPoint(t, rh) {
   return 243.12 * g / (17.62 - g);
 }
 function readings(d) {
-  return card('Further measurements', list([
+  return card('Temperatures', thermometer([['Air', d.air], ['Humidity sensor', d.sensor], ['Circuit board', d.inside], ['Pressure sensor', d.module]]), facts([
     d.air !== null && d.humidity >= 1 && ['Dew point', unit(dewPoint(d.air, d.humidity), 1, '°C')],
-    d.sensor !== null && ['Humidity sensor temperature', unit(d.sensor, 0, '°C')], d.sensor !== null && ['Humidity sensor heating', d.heater ? `${d.heater}${SPACE}%` : 'Off'],
-    ['Internal temperature', unit(d.inside, 0, '°C')],
-    d.module !== null && ['Pressure sensor temperature', unit(d.module, 0, '°C')],
+    d.sensor !== null && ['Humidity sensor heating', d.heater ? `${d.heater}${SPACE}%` : 'Off'],
   ]));
 }
 function ozone(d) {
   if (!d.ozone) return [];
   const { pressure, current, pump, battery } = d.ozone;
-  return [card('Ozone instrument', list([
+  return [card('Ozone instrument', facts([
     ['Ozone partial pressure', unit(pressure, 2, 'mPa') + (d.pressure ? ` (${unit(pressure * 10000 / d.pressure, 0, 'ppb')})` : '')],
     ['Cell current', unit(current, 3, 'µA')], ['Pump temperature', unit(pump, 0, '°C')], ['Battery voltage', unit(battery, 1, 'V')],
   ]))];
@@ -154,33 +166,30 @@ export function transmissions(d) {
   if (d.state.silent) return card('Transmission', make('p', { className: 'gc-none', textContent: 'Transmitter disabled in the settings.' }));
   if (!d.modes.length) return card('Transmission', make('p', { className: 'gc-none', textContent: 'No radio mode enabled.' }));
   const CALL = { 1: d.horusCall, 2: `ID ${d.horusId}`, 3: d.aprsCall, 4: d.call, 5: d.call, 7: d.call };
-  return card('Transmission', ...d.modes.map(m => {
-    const where = `${listed([...m.mhz.map(f => f.toFixed(3)), ...(m.count > 4 ? [`${m.count - 4} more`] : [])])}${SPACE}MHz`;
-    const how = [`${CALL[m.kind] ? CALL[m.kind] + ', ' : ''}${where}`, unit(+POWER[m.power], POWER[m.power].includes('.') ? 1 : 0, 'mW'), m.kind !== 6 && every(m.seconds)].filter(Boolean).join(', ');
-    return line(MODES[m.kind] ?? 'Unknown', `${how}.${m.sent === null ? '' : m.sent === 0 ? ' No packets transmitted yet.' : ` ${grouped(m.sent)} ${m.sent === 1 ? 'packet' : 'packets'} transmitted.`}`);
-  }), ...(d.state.private ? [make('p', { className: 'gc-note', textContent: 'Private landing is active: the private frequencies are in use.' })] : []));
+  return card('Transmission', make('ul', { className: 'so-modes' }, ...d.modes.map(m => {
+    const where = `${listed([...m.mhz.map(f => f.toFixed(3)), ...(m.count > 4 ? [`${m.count - 4} more`] : [])])}${SPACE}MHz`, dot = make('i');
+    dot.style.background = `var(--viz-${COLOR[m.kind] ?? 'blue'})`;
+    const how = [CALL[m.kind], unit(+POWER[m.power], POWER[m.power].includes('.') ? 1 : 0, 'mW'), m.kind !== 6 && every(m.seconds), m.sent !== null && (m.sent ? `${grouped(m.sent)} ${m.sent === 1 ? 'packet' : 'packets'} so far` : 'no packets yet')].filter(Boolean).join(', ');
+    return make('li', {}, dot, make('b', { textContent: MODES[m.kind] ?? 'Unknown' }), make('strong', { textContent: where }), make('span', { textContent: how }));
+  })), ...(d.state.private ? [make('p', { className: 'gc-note', textContent: 'Private landing is active: the private frequencies are in use.' })] : []));
 }
 
 export function settings(d) {
   const { on } = d, factory = d.calibration === 2;
   const checks = factory ? [on.temperatureCheck && 'temperature', on.humidityOn && on.humidityCheck && 'humidity'] : [on.temperatureCalibration && 'temperature', on.humidityOn && on.cleaning && 'sensor cleaning', on.humidityOn && on.dryPoint && 'zero humidity'];
-  return card('Settings', make('p', { className: 'gc-none', textContent: d.state.saved ? 'Changed in Ground Control after compilation.' : 'As compiled in the Firmware Builder.' }), list([
+  const choice = (name, is) => make('li', { className: is ? 'on' : '' }, make('i', {}, icon(is ? 'check' : 'x')), make('span', { textContent: name }), make('b', { textContent: yesNo(is) }));
+  return card('Settings', make('p', { className: 'gc-none', textContent: d.state.saved ? 'Changed in Ground Control after compilation.' : 'As compiled in the Firmware Builder.' }), facts([
     ['Sensor boom', on.boomOn ? on.humidityOn ? 'Temperature and humidity' : 'Temperature only' : 'Not used'],
     on.boomOn && ['Calibration', factory ? d.boom ? `Factory, boom ${d.boom}` : 'Factory' : 'NFW'],
     on.boomOn && ['Start-up checks', checks.filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase()) || 'Off'],
-    on.boomOn && ['Solar radiation correction', yesNo(on.solar)],
-    on.boomOn && on.humidityOn && ['Humidity lag correction', yesNo(on.lag)],
-    on.boomOn && on.humidityOn && ['Humidity sensor heating', yesNo(on.humidityHeating)],
-    ['Reference area heating', yesNo(on.boardHeating)],
     ['Pressure', ['Off', 'RPM411 module', 'Derived from the altitude'][d.pressureMode] ?? DASH],
     ['GPS', ['Off', 'Continuous, full power', 'Adaptive power saving'][d.gps] ?? DASH],
-    ['Data recorder', yesNo(on.recorder)],
-    ['Power saving after landing', yesNo(on.landedSaving)],
-    ['Private landing', yesNo(on.privateLanding)],
-    ['LEDs', yesNo(on.leds)],
-    ['Button', ['Off', 'Hold to switch off', 'Menu'][d.button] ?? DASH],
     ['Cable port', { 0: 'Off', 1: 'Log and Ground Control', 3: 'Ozone instrument', 4: 'Value list' }[d.port] ?? DASH],
-  ]));
+    ['Button', ['Off', 'Hold to switch off', 'Menu'][d.button] ?? DASH],
+  ], 'words'), make('ul', { className: 'so-switches' }, ...[
+    on.boomOn && ['Solar radiation correction', on.solar], on.boomOn && on.humidityOn && ['Humidity lag correction', on.lag], on.boomOn && on.humidityOn && ['Humidity sensor heating', on.humidityHeating], ['Reference area heating', on.boardHeating],
+    ['Data recorder', on.recorder], ['Power saving after landing', on.landedSaving], ['Private landing', on.privateLanding], ['LEDs', on.leds],
+  ].filter(Boolean).map(c => choice(...c))));
 }
 
 // The build the sonde was flashed with. The server keeps all of them
@@ -191,15 +200,15 @@ export function build(d, found) {
   const say = (...content) => el.replaceChildren(el.firstChild, ...content);
   (async () => {
     const r = await fetch('/api/job/' + id), b = r.ok ? await r.json() : null;
-    if (!b || b.status !== 'done') { say(make('p', { className: 'gc-none', textContent: 'Build not found on this server. It may have been compiled elsewhere.' }), list([['Build ID', id]])); return; }
+    if (!b || b.status !== 'done') { say(make('p', { className: 'gc-none', textContent: 'Build not found on this server. It may have been compiled elsewhere.' }), facts([['Build ID', id]], 'words')); return; }
     found.message(b.message);
     const open = make('button', { className: 'btn btn-green', type: 'button', textContent: 'Open in the Firmware Builder' }), note = make('p', { className: 'gc-note', hidden: true });
     open.addEventListener('click', () => window.loadBuildSettings(id, b.message).catch(e => { note.hidden = false; note.textContent = e.message; }));
     const file = (text, what) => make('a', { className: 'btn btn-slate', textContent: text, href: `/api/job/${id}/${what}`, download: '' });
-    say(list([['Compiled', new Date(b.created).toLocaleString([], DATE)], ['Board', b.platform], b.serial && ['Sensor boom', b.serial], ['Build ID', id]]),
+    say(facts([['Compiled', new Date(b.created).toLocaleString([], DATE)], ['Board', b.platform], b.serial && ['Sensor boom', b.serial], ['Build ID', id]], 'words'),
       ...(d.state.saved ? [make('p', { className: 'gc-note', textContent: 'Some settings were changed in Ground Control after compilation. The settings in use are listed under “Settings”.' })] : []),
       make('div', { className: 'so-buttons' }, open, file('Download firmware', 'download'), file('Download settings', 'config')), note);
-  })().catch(() => say(make('p', { className: 'gc-none', textContent: 'Server not reachable.' }), list([['Build ID', id]])));
+  })().catch(() => say(make('p', { className: 'gc-none', textContent: 'Server not reachable.' }), facts([['Build ID', id]], 'words')));
   return [el];
 }
 
@@ -208,7 +217,9 @@ function position(d) {
   if (!d.place) return card('Position', make('p', { className: 'gc-none', textContent: d.gps ? 'No position yet.' : 'GPS disabled.' }));
   const systems = ['GPS', 'Galileo', 'BeiDou', 'GLONASS'].map((name, i) => d.systems[i] && `${d.systems[i]} ${name}`).filter(Boolean), satellites = d.satellites + (systems.length ? ` (${systems.join(', ')})` : '');
   const [lat, lon] = d.place, text = `${lat.toFixed(5)}, ${lon.toFixed(5)}`, box = make('div', { id: 'so-map' });
-  const el = card('Position', box, list([['Coordinates', link(text.replace(/-/g, '−'), `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=16/${lat}/${lon}`)], ['Altitude (MSL)', unit(d.altitude, 0, 'm')], d.gps && ['Satellites used', satellites], d.gps && d.dop > 0 && ['PDOP', `${d.dop < 25.5 ? d.dop.toFixed(1) : 'above 25'} (${d.dop < 2 ? 'very good' : d.dop <= 5 ? 'good' : 'poor'})`]]));
+  const el = card('Position', box, facts([['Coordinates', link(text.replace(/-/g, '−'), `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=16/${lat}/${lon}`)], ['Altitude (MSL)', unit(d.altitude, 0, 'm')],
+    d.gps && ['Satellites used', satellites], d.gps && d.dop > 0 && ['PDOP', `${d.dop < 25.5 ? d.dop.toFixed(1) : 'above 25'} (${d.dop < 2 ? 'very good' : d.dop <= 5 ? 'good' : 'poor'})`]]));
+  el.classList.add('so-place');
   drawMap(box, d.place).catch(() => box.remove());
   return el;
 }
@@ -227,12 +238,13 @@ function fill(data, at) {
     return;
   }
   const [title, text, kind] = doing(d), faults = faultsOf(d), name = [d.horusCall, d.call, d.aprsCall].find(c => c && !NOBODY.test(c));
-  const head = make('div', { className: 'so-head' }, make('p', { className: 'so-name', textContent: `${name ? name + ', ' : ''}RS41-NFW v${d.version}` }),
-    make('h1', {}, make('i', { className: kind }, icon({ good: 'check', wait: 'ellipsis', bad: 'x' }[kind])), title), make('p', { textContent: text }));
+  const vital = (name, value) => make('div', {}, make('dt', { textContent: name }), make('dd', { textContent: value }));
+  const head = make('div', { className: 'so-head so-hero' }, make('p', { className: 'so-name', textContent: `${name ? name + ', ' : ''}RS41-NFW v${d.version}` }),
+    make('h1', {}, make('i', { className: kind }, icon({ good: 'check', wait: 'ellipsis', bad: 'x' }[kind])), title), make('p', { textContent: text }),
+    make('dl', {}, vital('Battery', unit(d.battery, 2, 'V')), ...(d.gps ? [vital('Satellites', String(d.satellites))] : []), vital('Operating time', lasted(d.minutes))));
   const tiles = make('div', { className: 'gc-tiles' },
-    tile('Air temperature', d.air === null ? DASH : decimal(d.air, 1), '°C'), tile('Relative humidity', d.humidity === null ? DASH : decimal(d.humidity, 0), '%'),
-    tile(d.state.measured || d.pressure === null ? 'Pressure' : 'Pressure (derived)', d.pressure === null ? DASH : decimal(d.pressure, 1), 'hPa'),
-    tile('Battery voltage', decimal(d.battery, 2), 'V'), tile('Satellites used', d.gps ? String(d.satellites) : DASH), tile('Operating time', lasted(d.minutes)));
+    tile('Temperature', d.air === null ? DASH : decimal(d.air, 1), '°C'), tile('Humidity', d.humidity === null ? DASH : decimal(d.humidity, 0), '%'),
+    tile(d.state.measured || d.pressure === null ? 'Pressure' : 'Pressure, derived', d.pressure === null ? DASH : decimal(d.pressure, 1), 'hPa'));
   const trouble = faults.length && !(faults.length === 1 && text === faults[0][1]) ? [card(d.state.landed ? 'Before the next flight' : 'Detected faults', ...faults.map(f => line(...f)))] : [];
   const found = finder(d), history = flight(d, at);
   root.replaceChildren(head, ...(d.state.landed ? [found, position(d), ...history, tiles, ...trouble] : [tiles, ...trouble, position(d), ...history]), readings(d), ...ozone(d), transmissions(d), settings(d), ...build(d, found), ...(d.state.landed ? [] : [found]),

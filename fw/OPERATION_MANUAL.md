@@ -287,7 +287,7 @@ A mode for atmospheric soundings, off by default (Section 9b). Horus and APRS ca
 | Name | `soundingCallsign`, up to 10 characters, sent in every frame |
 | Modulation | GFSK, 4800 bit/s, BT 0.5, deviation ±1.6 kHz. 99 % of the power is within 5.3 kHz |
 | Error correction | Reed-Solomon RS(255,191), shortened to 175 bytes: 32 wrong bytes are repaired, wherever they are. A CRC-16 confirms the result |
-| Frame | 185 bytes in 0.31 s, every second. Every 10 s after the landing |
+| Frame | 40 bytes `0xAA` as a preamble, 6 bytes of sync word, 175 bytes of data and code: 0.37 s, every second. Every 10 s after the landing. The preamble is as long as the one of an RS41, on a receiver it is heard as a short 2.4 kHz tone |
 
 **In a frame:**
 * number of the sonde and of the frame, callsign, operation stage and the states of the sonde,
@@ -295,14 +295,16 @@ A mode for atmospheric soundings, off by default (Section 9b). Horus and APRS ca
 * air temperature, humidity and pressure with all corrections, the temperature of the humidity sensor and the age of the readings,
 * the raw values behind them: resistance of both temperature sensors, capacitance of the humidity sensor, pressure and temperature of the RPM411 before corrections,
 * heater, battery, temperature of the electronics, and the data of an [OIF411](#xdata-port-and-oif411-ozone),
-* 15 bytes of what a phone reads over [NFC](#nfc-rsm4x4--rsm4x5): transmissions, settings, last flight, build. The receiver puts the parts of successive frames together.
+* in three of four frames 15 bytes of what a phone reads over [NFC](#nfc-rsm4x4--rsm4x5): transmissions, settings, last flight, build. The receiver puts the parts of successive frames together,
+* in every fourth frame the state inside: temperatures at the cutout of the board, of the radio and of the processor, heating of the reference resistors, the solar radiation correction, humidity without the lag correction, and the calibration of the temperature and humidity sensors that is in use.
+
+**Power consumption.** The protocol needs more energy than any other mode, because it transmits 37 % of the time. The radio takes about 75 mA during a frame at 100 mW, which is 28 mA on average, on top of the 100 to 150 mA of the rest. At 50 mW it is 19 mA, at 25 mW 13 mA (from the supply currents in the Si4032 datasheet). After the landing, with a frame every 10 s, it is less than 3 mA. The *Radiosonde* tab of the Sounding section and the *Power and heaters* tab of Ground Control show the estimated power budget and the operating time left on two Energizer L91 cells. It is calculated from the discharge curves in the handbook of the manufacturer (form 12004-A) and corrected with the measured voltage and temperature. With the default settings and the protocol switched on, two new cells last about 20 h near room temperature by this estimate.
 
 **Next to other modes.** The protocol has no time slots. Horus, APRS and the others keep theirs, and the frames fill the gaps: no frame begins when another mode is about to transmit, unless 10 s have passed without one. The frames also wait while the sensor boom is read and while a phone reads the sonde. On its own the protocol gives 60 frames per minute. Together with Horus V3 and APRS at their default intervals it is 32 on average: about every 14 s there is a pause, usually of 7.5 s and never longer than 11.5 s (12 simulated flights, from launch to landing). For a complete profile use the protocol alone or give the other modes long intervals. The [data recorder](#data-recorder) and the [low-altitude fast-TX](#low-altitude-fast-tx) send a frame between their packets.
 
 **Range.** The protocol needs a stronger signal than Horus V3, because it is 24 times faster. Set 100 mW, and use an outdoor antenna with a preamplifier for long distances. For the recovery in the terrain keep Horus V3 or APRS enabled as well.
 
 **What else to know:**
-* The battery: a frame every second means that the radio transmits 31 % of the time. The Firmware Builder adds this to the estimated draw.
 * While [private landing](#private-landing-rsm4x4--rsm4x5-off-by-default) is active nothing is sent, because the frames contain the position.
 * The layout of the frame, byte by byte, is in the comment of `soundingData()` in the firmware, everything around it in `sounding.h`. A receiver of your own can start from `frame.js` and `demod.js` in `static/ui/sounding`.
 

@@ -474,12 +474,14 @@ function updatePowerEstimate() {
     else                              { mA += 32; parts.push('GPS intelligent +32'); }
   }
   // gpsMode '0' (GNSS disabled) adds nothing.
-  // 0.31 s in every second, with the supply currents of the Si4032 datasheet between the levels it gives
+  // 0.37 s in every second, with the supply currents of the Si4032 datasheet between the levels it gives
   if (chk('cfg-soundingEnable') && chk('cfg-radioEnablePA') && !station && !chk('cfg-foxHuntMode'))
-    add(true, .31 * ([18, 19, 20, 23, 28, 35, 50, 75][val('cfg-soundingRadioPower')] ?? 75), 'NFW Sounding');
+    add(true, .37 * ([18, 19, 20, 23, 28, 35, 50, 75][val('cfg-soundingRadioPower')] ?? 75), 'NFW Sounding');
 
   const avg = document.getElementById('power-avg-value');
   if (avg) avg.textContent = '~' + mA + ' mA';
+  const time = document.getElementById('power-hours');
+  load('power').then(m => { time.textContent = '~' + Math.round(m.hours(mA)) + ' h'; }, () => {});
   const bd = document.getElementById('power-breakdown');
   if (bd) bd.textContent = parts.join('  ') + '  =  ~' + mA + ' mA';
 

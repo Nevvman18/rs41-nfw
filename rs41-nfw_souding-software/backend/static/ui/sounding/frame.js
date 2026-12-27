@@ -4,6 +4,7 @@
 export const SYNC = [0xAA, 0xAA, 0xAA, 0xAA, 0xC0, 0xEC, 0x40, 0xDB, 0xE7, 0x5D];
 export const DATA = 111, CODE = 64, CODED = DATA + CODE, BAUD = 4800;
 export const BITS = 8 * (SYNC.length + CODED);
+const INNER = 255;                                           // in place of the number of a part, see read()
 
 /* ── Reed-Solomon code ────────────────────────────────────────────────────────────────────────
    Finds up to 32 wrong bytes. Bytes that the receiver was unsure about can be given up beforehand
@@ -75,8 +76,10 @@ const NOISE = new Uint8Array(CODED);
 for (let i = 0, n = 0x1FF; i < CODED; i++) { NOISE[i] = n & 255; for (let b = 0; b < 8; b++) n = n >> 1 | ((n ^ n >> 5) & 1) << 8; }
 
 // The 1400 bits after the sync word, each > 0 for 1 and < 0 for 0, the farther from 0 the more certain.
-// Returns { data, wrong } or null. Gives up more and more of the doubtful bytes until the rest fits
-export function decode(soft) {
+// Returns { data, wrong } or null. Gives up more and more of the doubtful bytes until the rest fits.
+// guesses: what the first bytes should be after the frames before, see Memory. With them the code has less to
+// repair. They only help to find the frame: a wrong guess counts as a wrong byte, and the CRC decides as always
+export function decode(soft, guesses = []) {
   const hard = new Uint8Array(CODED), trust = new Float32Array(CODED);
   for (let i = 0; i < CODED; i++) {
     let byte = 0, least = Infinity;
@@ -84,13 +87,49 @@ export function decode(soft) {
     hard[i] = byte ^ NOISE[i];
     trust[i] = least;
   }
-  const doubtful = [...trust.keys()].sort((a, b) => trust[a] - trust[b]);
-  for (let n = 0; n <= 52; n += 4) {
-    const bytes = hard.slice(), wrong = repair(bytes, doubtful.slice(0, n));
-    if (wrong >= 0 && genuine(bytes.subarray(0, DATA))) return { data: bytes.slice(0, DATA), wrong };
+  for (const guess of [null, ...guesses]) {
+    const start = hard.slice(), sure = trust.slice();
+    guess?.forEach((x, i) => { if (x >= 0) { start[i] = x; sure[i] = Infinity; } });
+    const doubtful = [...sure.keys()].sort((a, b) => sure[a] - sure[b]);
+    for (let n = 0; n <= 52; n += 4) {
+      const bytes = start.slice();
+      if (repair(bytes, doubtful.slice(0, n)) >= 0 && genuine(bytes.subarray(0, DATA))) return { data: bytes.slice(0, DATA), wrong: bytes.reduce((n, x, i) => n + (x !== hard[i]), 0) };
+    }
   }
   return null;
 }
+
+// What the next frame of a sonde will probably say. Its number, name and settings stay, and of a value that
+// changes slowly the high byte does: about 70 of the 111 bytes
+const STEADY = [0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 84, 85, 86, 87, 88, 89, 90, 91];
+const SLOW = [24, 25, 30, 31, 34, 35, 38, 45, 46, 47, 48, 49, 56, 58, 61, 64, 69, 72, 74, 77, 78, 79, 81, 82, 83];
+export class Memory {
+  constructor() { this.parts = []; this.every = 1; }
+  // at: when the frame began, in seconds of any clock
+  learn(data, at) {
+    const number = data[5] | data[6] << 8, frames = this.last ? number - this.number & 0xFFFF : 0;
+    if (this.last && this.last.subarray(1, 5).some((x, i) => x !== data[1 + i])) this.parts = [];       // another sonde
+    if (frames > 0 && frames < 60) this.every = (at - this.at) / frames;
+    Object.assign(this, { last: data, number, at });
+    if (data[92] === INNER) this.inner = data; else { this.parts[data[92]] = data; this.part = data[92] - count(number); this.of = data[93]; }
+  }
+  guess(at) {
+    const { last } = this, passed = at - this.at;
+    if (!last || !(passed > 0 && passed < 120)) return [];
+    const safe = new Int16Array(DATA).fill(-1), copy = (to, from, list) => { for (const i of list) to[i] = from[i]; };
+    copy(safe, last, STEADY);
+    if (passed < 20) copy(safe, last, SLOW);
+    // The same, and which frame it is: then the time and what the others said in this place are known, too
+    const all = safe.slice(), number = this.number + Math.max(1, Math.round(passed / this.every)) & 0xFFFF, v = new DataView(last.buffer, last.byteOffset);
+    all[5] = number & 255; all[6] = number >> 8;
+    const time = v.getUint32(22, true);
+    if (time < 86400000) for (let i = 0, t = (time + 1000 * Math.round(passed)) % 86400000; i < 4; i++) all[22 + i] = t >> 8 * i & 255;
+    const same = number & 3 ? this.of && this.parts[((this.part + count(number)) % this.of + this.of) % this.of] : this.inner;
+    if (same) copy(all, same, number & 3 ? Array.from({ length: 17 }, (_, i) => 92 + i) : [92, 93, 95, 97, 99, 101, 103, 104, 105, 106, 107, 108]);
+    return [all, safe];
+  }
+}
+const count = number => number - (number >> 2);              // the frames that brought a part of the settings
 
 /* ── What the data mean ─────────────────────────────────────────────────────────────────────── */
 export const STATES = ['boom', 'check', 'rpm411', 'battery', 'ozone', 'settings', 'saved', 'jammed', 'flew', 'burst', 'landed', 'station', 'fox', 'silent', 'measured', 'private'];
@@ -117,16 +156,22 @@ export function read(data) {
     module: known(i8(78), 127, 1), heater: u8(79), battery: u16(80) / 1000, inside: i8(82),
     ozone: ozone === 0xFFFF ? null : { pressure: ozone / 1000, current: u16(86) / 10000, pump: i16(88) / 100, battery: u8(90) / 10, pumpCurrent: u8(91) * 2 },
     part: u8(92), parts: u8(93), piece: data.slice(94, DATA - 2),
+    // Every fourth frame: temperatures of the board and the corrections in use
+    inner: u8(92) !== INNER ? null : {
+      frame: u16(5),
+      reference: Math.min(3, u8(93)) * 100 / 3, cutout: known(i16(94), 0x7FFF, 100), radio: known(i16(96), 0x7FFF, 100), processor: known(i16(98), 0x7FFF, 100),
+      solar: i16(100) / 1000, humidity: known(u16(102), 0xFFFF, 100), scale: u16(104) / 1e4 || null, dry: u16(106) / 1000 || null, saving: u8(108),
+    },
   };
 }
 
 // Puts together what a phone would read from the sonde: its settings, transmissions and build. Every frame
-// brings 15 bytes of it. Returns all of them once they are there, and again whenever they changed
+// but the fourth brings 15 bytes of it. Returns all of them once they are there, and again whenever they changed
 export class About {
   constructor() { this.start = null; this.pieces = []; }
   add({ number, part, parts, piece }) {
     if (part >= parts) return null;
-    const start = number - part & 0xFFFF;
+    const start = (number - (number >> 2) - part + 49152) % 49152;                               // frames without the fourth ones
     if (this.start !== start) { this.start = start; this.pieces = Array(parts).fill(null); }     // a new set begins
     if (this.pieces.length !== parts) return null;
     this.pieces[part] = piece;

@@ -16,6 +16,8 @@ const COLUMNS = [
   ['gps_time_utc', x => x.d.time === null ? '' : iso(x.d.time) + 'Z'], ['gps_altitude_m', x => text(x.d.altitude, 2)], ['satellites', x => x.d.satellites], ['pdop', x => text(x.d.dop, 1)], ['position_accuracy_m', x => text(x.d.accuracy.place, 1)], ['gps_trusted', x => x.d.usable && !x.d.deceived ? 1 : 0],
   ['pressure_measured', x => x.d.measured ? 1 : 0], ['rpm411_hpa', x => text(x.d.raw.pressure, 3)], ['rpm411_c', x => text(x.d.module, 0)],
   ['temperature_sensor_ohm', x => text(x.d.raw.air, 3)], ['humidity_sensor_c', x => text(x.d.sensor, 2)], ['humidity_sensor_ohm', x => text(x.d.raw.sensor, 3)], ['humidity_sensor_pf', x => text(x.d.raw.humidity, 4)], ['humidity_at_sensor_percent', x => text(x.d.sensorHumidity, 2)], ['humidity_heater_percent', x => x.d.heater],
+  ['solar_correction_k', x => text(x.d.inner?.solar, 3)], ['humidity_without_lag_correction_percent', x => text(x.d.inner?.humidity, 2)], ['reference_heater_percent', x => text(x.d.inner?.reference, 0)],
+  ['cutout_c', x => text(x.d.inner?.cutout, 2)], ['radio_c', x => text(x.d.inner?.radio, 1)], ['processor_c', x => text(x.d.inner?.processor, 2)],
   ['battery_v', x => text(x.d.battery, 3)], ['electronics_c', x => x.d.inside], ['stage', x => x.d.stage.toString(16).padStart(2, '0')],
   ['received_utc', x => iso(x.at) + 'Z'], ['signal_to_noise_db', x => text(x.snr, 1)], ['corrected_bytes', x => x.wrong ?? '']];
 export function toCsv(flight) {

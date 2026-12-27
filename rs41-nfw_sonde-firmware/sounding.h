@@ -3,7 +3,8 @@
 // Made like the signal of a radiosonde: GFSK with 4800 bits per second, and so much error correction that
 // a sixth of the frame can be wrong. The Sounding Software receives it with an RTL-SDR stick.
 //
-//   4 bytes    0xAA, for the receiver to find the signal
+//   40 bytes   0xAA, as many as an RS41 sends: a short tone that can be heard on any radio. The last four of
+//              them are what the receiver finds the signal with
 //   6 bytes    soundingSync
 //   111 bytes  data, see soundingData() in the main file. The last two are the CRC-16 of the others
 //   64 bytes   Reed-Solomon code over the data: 32 wrong bytes are corrected anywhere in the 175
@@ -11,7 +12,7 @@
 // The first bit is the highest one of a byte. Data and code are XORed with a pseudo-random sequence (PN9),
 // otherwise a run of equal bits would leave the receiver without anything to follow.
 //
-// A frame takes 0.31 s, and the sonde does not wait for it: the radio sends from its own memory of 64 bytes,
+// A frame takes 0.37 s, and the sonde does not wait for it: the radio sends from its own memory of 64 bytes,
 // which is filled up every few milliseconds by soundingFeed(). Meanwhile everything else goes on, except
 // the reading of the sensor boom, which a transmission would disturb.
 
@@ -24,12 +25,14 @@ constexpr uint8_t  soundingSync[]     = {0xAA, 0xAA, 0xAA, 0xAA, 0xC0, 0xEC, 0x4
 constexpr uint8_t  soundingDataBytes  = 111;
 constexpr uint8_t  soundingCodeBytes  = 64;
 constexpr uint8_t  soundingFrameBytes = sizeof(soundingSync) + soundingDataBytes + soundingCodeBytes;
-constexpr uint32_t soundingFrameTime  = soundingFrameBytes * 8000UL / soundingBaud + 20;   // ms, with the radio starting and stopping
+constexpr uint8_t  soundingToneBytes  = 36;               // sent before soundingFrame, 40 with those of soundingSync
+constexpr uint8_t  soundingAirBytes   = soundingToneBytes + soundingFrameBytes;
+constexpr uint32_t soundingFrameTime  = soundingAirBytes * 8000UL / soundingBaud + 20;   // ms, with the radio starting and stopping
 
 static uint8_t           soundingFrame[soundingFrameBytes];
 static volatile bool     soundingOnAir = false;           // the radio belongs to a frame
 static volatile bool     soundingSpiTaken = false;        // the RPM411 is on the same bus
-static volatile uint8_t  soundingFed = 0;                 // bytes of the frame that the radio has got
+static volatile uint8_t  soundingFed = 0;                 // bytes that the radio has got, of soundingAirBytes
 static uint32_t          soundingBegan = 0;               // HAL_GetTick()
 static bool              soundingAllowed = false;         // the loop is where a frame disturbs nobody
 static uint32_t          soundingFrames = 0;              // since the start
@@ -116,11 +119,11 @@ static uint8_t soundingRead(uint8_t address) {
 
 // Puts the next bytes into the memory of the radio
 static void soundingFill(uint8_t bytes) {
-  bytes = min(bytes, (uint8_t)(soundingFrameBytes - soundingFed));
+  bytes = min(bytes, (uint8_t)(soundingAirBytes - soundingFed));
   if (!bytes) return;
   digitalWrite(CS_RADIO_SPI, LOW);
   SPI_2.transfer(0x7F | 0x80);
-  for (uint8_t i = 0; i < bytes; i++) SPI_2.transfer(soundingFrame[soundingFed + i]);
+  for (uint8_t i = soundingFed; i < soundingFed + bytes; i++) SPI_2.transfer(i < soundingToneBytes ? 0xAA : soundingFrame[i - soundingToneBytes]);
   digitalWrite(CS_RADIO_SPI, HIGH);
   soundingFed += bytes;
 }
@@ -129,7 +132,7 @@ static void soundingFill(uint8_t bytes) {
 // 65 ms to the next call, so nothing that stops the interrupts for a while does any harm. Eight bytes at a
 // time take 0.05 ms, less than the GPS receiver needs to send one.
 static void soundingFeed() {
-  if (!soundingOnAir || soundingSpiTaken || soundingFed == soundingFrameBytes) return;
+  if (!soundingOnAir || soundingSpiTaken || soundingFed == soundingAirBytes) return;
   const uint32_t sent = (HAL_GetTick() - soundingBegan) * soundingBaud / 8000;
   if (soundingFed <= sent + 48) soundingFill(8);
 }
@@ -143,7 +146,7 @@ static bool soundingSent() {
 constexpr uint8_t soundingRegisters[] = {0x30, 0x6D, 0x6E, 0x6F, 0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76, 0x77};
 static uint8_t    soundingKept[sizeof(soundingRegisters)];
 
-// Gives the radio back. Waits for the end of the frame, which can take 0.3 s.
+// Gives the radio back. Waits for the end of the frame, which can take 0.4 s.
 static void soundingFinish() {
   if (!soundingOnAir) return;
   while (!soundingSent()) __WFI();                        // sleeps to the next tick, the watchdog has 26 s

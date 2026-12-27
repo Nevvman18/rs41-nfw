@@ -7,7 +7,7 @@
 // Each bit is then judged together with up to four on each side: the signal is compared with all sequences they
 // could have been. That finds frames in noise in which an FM demodulator hears nothing any more.
 
-import { BAUD, BITS, SYNC, decode } from './frame.js';
+import { BAUD, BITS, Memory, SYNC, decode } from './frame.js';
 
 export const RATE = 240000, BELOW = 60000;                  // samples per second, tuned this far below the sonde
 const WIDE = RATE / 2, SYMBOL = WIDE / BAUD, DEVIATION = 3 * 625 * 26 / 30;      // the crystal of the sonde has 26 MHz, not 30
@@ -79,7 +79,7 @@ export class Demodulator {
     this.tail = new Float32Array(2 * (HALF.length - 1)); this.turn = 0;
     this.power = new Float32Array(FFT); this.blocks = [];                  // spectra of the last blocks
     this.fftRe = new Float32Array(FFT); this.fftIm = new Float32Array(FFT);
-    this.heard = [];                                                      // where frames came from in the last minute, and when: { offset, at }
+    this.heard = [];                                                      // where frames came from in the last minute, when, and what they said: { offset, at, memory }
     this.taken = [];                                                      // beginning and frequency of the frames in the last second
     this.tries = 4; this.spare = 4;                                       // how often it may still look at something new, and how often closely
     this.behind = 0;                                                      // s, told by whoever brings the samples
@@ -217,15 +217,17 @@ export class Demodulator {
     this.tune(offset);
     this.channel(offset, start + STEP / 2, symbol / SAMPLES, all, sRe, sIm);
     const errors = new Float32Array(2), first = judge(sRe, sIm, 5);
+    const memory = this.heard.find(h => Math.abs(h.offset - offset) < 1000)?.memory ?? new Memory(), guesses = memory.guess(start / WIDE);
     let frame = decode(first);
     // The close look finds the weakest frames and takes ten times as long. So only for something that looks like data
     if (!frame && (known || this.spare >= 1) && this.behind < .5 && random(first)) {
       if (!known) this.spare--;
-      frame = decode(judge(sRe, sIm, 9, errors)) ?? (Math.hypot(...errors) > 15 ? decode(judge(...straighten(sRe, sIm, errors), 9)) : null);
+      frame = decode(judge(sRe, sIm, 9, errors), guesses) ?? (Math.hypot(...errors) > 15 ? decode(judge(...straighten(sRe, sIm, errors), 9), guesses) : null);
     }
     if (!frame) return;
     this.taken.push({ start, offset });
-    this.heard = [{ offset, at: this.count }, ...this.heard.filter(h => Math.abs(h.offset - offset) > 1000)].slice(0, 3);
+    memory.learn(frame.data, start / WIDE);
+    this.heard = [{ offset, at: this.count, memory }, ...this.heard.filter(h => Math.abs(h.offset - offset) > 1000)].slice(0, 3);
     const bin = Math.round(offset / BIN) + REACH, ratio = Math.max(...this.band.slice(Math.max(0, bin - 5), bin + 6)) / this.floor - 1;
     this.tell('frame', { ...frame, offset, snr: 10 * Math.log10(Math.max(ratio, .01) * 71 * BIN / BAUD), late: (this.count - start) / WIDE + this.behind });
   }

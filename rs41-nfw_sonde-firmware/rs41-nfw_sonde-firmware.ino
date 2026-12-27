@@ -6645,12 +6645,21 @@ void nfcWait() {
     90  u8   its battery, 0.1 V         91  u8   current of its pump, 2 mA
     92  u8   number of the part that follows, then how many there are
     94  15 bytes: a part of what a phone would read
+        Every fourth frame, those with a number that 4 divides, has this instead. 92 is 255 then:
+    93  u8   heater of the reference resistors, 0 to 3 thirds of its power
+    94  i16  temperature at the cutout of the board, 0.01 C (0x7FFF = none), 96 of the radio, 98 of the processor
+   100  i16  solar radiation correction, already subtracted from the air temperature, 0.001 K
+   102  u16  relative humidity without the lag correction and the limits, 0.01 % (0xFFFF = none)
+   104  u16  scale of the temperature sensor from the calibration, 0.0001
+   106  u16  capacitance of the dry humidity sensor from the calibration, 0.001 pF
+   108  u8   power saving of the GPS receiver, see gps.psmState
    109  u16  CRC-16/CCITT-FALSE */
 static void soundingData() {
   constexpr uint8_t partBytes = 15;
   static uint8_t  sonde[230];
   static uint8_t  parts = 0, part = 0;
-  if (part >= parts) {
+  const bool inner = !(soundingFrames + 1 & 3);           // the state inside instead of a part
+  if (!inner && part >= parts) {
     parts = (describeSonde(sonde) + partBytes - 1) / partBytes;
     part  = 0;
   }
@@ -6721,11 +6730,23 @@ static void soundingData() {
   value(xdataOzoneBatteryVoltage, 10, 0, 255, 1);
   value(xdataOzonePumpCurrent, 0.5f, 0, 255, 1);
 
-  put(part, 1);
-  put(parts, 1);
-  memset(p, 0, partBytes);
-  memcpy(p, sonde + partBytes * part, min((int)partBytes, (int)sizeof(sonde) - partBytes * part));
-  part++;
+  if (inner) {
+    put(255, 1);
+    put(referenceHeaterStatus, 1);
+    const float inside[] = {readThermistorTemp(), readRadioTemp(), readMcuTemperature()};
+    for (const float t : inside) if (t > -100 && t < 190) value(t, 100, -32767, 32766, 2); else put(0x7FFF, 2);
+    value(air ? solarCorrection : 0, 1000, -32767, 32767, 2);
+    if (humid) value(humidityRawValue, 100, 0, 65534, 2); else put(0xFFFF, 2);
+    value(factoryCalT, 10000, 0, 65535, 2);
+    value(FACTORY_CAL_ACTIVE ? factoryCalibU0 : drySensorCapacitance, 1000, 0, 65535, 2);
+    put(gps.psmState, 1);
+  } else {
+    put(part, 1);
+    put(parts, 1);
+    memset(p, 0, partBytes);
+    memcpy(p, sonde + partBytes * part, min((int)partBytes, (int)sizeof(sonde) - partBytes * part));
+    part++;
+  }
   static_assert(94 + partBytes + 2 == soundingDataBytes, "the parts of the frame do not fit");
 }
 

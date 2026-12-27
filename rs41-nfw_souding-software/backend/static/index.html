@@ -340,10 +340,11 @@ keepSonde();
     <div id="gc-power-panel" role="tabpanel" aria-labelledby="gc-power-tab" hidden>
       <div class="gc-grid two">
       <section class="card gc-chart"><header><h2>Battery voltage</h2><b data-f="batV">–</b></header><div class="plot" style="height:170px"><canvas id="chart-batt"></canvas></div></section>
-        <section class="card"><header><h2>Power supply</h2></header><dl class="gc-rows one" id="gc-power"></dl></section>
+        <section class="card not-4x2"><header><h2 id="gc-budget-title">Power budget</h2></header><div id="gc-budget"></div><p class="gc-none" id="gc-budget-none">No data received</p></section>
       <section class="card gc-chart"><header><h2>Humidity sensor heating</h2></header><div class="plot" style="height:210px"><canvas id="chart-heat"></canvas></div><p class="gc-note">Keeps the sensor a few degrees above the air temperature, which prevents condensation and icing. During the check at start-up the sensor is heated far above 100 °C.</p></section>
       <section class="card gc-chart"><header><h2>Reference area heating</h2></header><div class="plot" style="height:210px"><canvas id="chart-ref"></canvas></div><p class="gc-note">Keeps the reference resistors on the circuit board near <span data-f="referenceAreaTargetTemperature">18 °C</span>. All sensors of the boom are measured against them.</p></section>
       </div>
+      <section class="card"><header><h2>Power supply</h2></header><dl class="so-facts words" id="gc-power"></dl></section>
     </div>
 
     <div id="gc-gps-panel" role="tabpanel" aria-labelledby="gc-gps-tab" hidden>
@@ -525,10 +526,19 @@ keepSonde();
         <section class="card gc-chart"><header><h2>Ozone cell current</h2><b id="sd-now-cell">–</b></header><div class="plot" style="height:150px"><canvas id="sd-chart-cell"></canvas></div></section>
       </div>
       <div class="gc-grid four">
-        <section class="card gc-chart"><header><h2>Humidity sensor temperature</h2><b id="sd-now-sensor">–</b></header><div class="plot" style="height:84px"><canvas id="sd-chart-sensor"></canvas></div></section>
-        <section class="card gc-chart"><header><h2>Internal temperature</h2><b id="sd-now-inside">–</b></header><div class="plot" style="height:84px"><canvas id="sd-chart-inside"></canvas></div></section>
-        <section class="card gc-chart"><header><h2>Battery voltage</h2><b id="sd-now-batt">–</b></header><div class="plot" style="height:84px"><canvas id="sd-chart-batt"></canvas></div></section>
-        <section class="card gc-chart"><header><h2>Satellites used</h2><b id="sd-now-sats">–</b></header><div class="plot" style="height:84px"><canvas id="sd-chart-sats"></canvas></div></section>
+        <section class="card gc-chart"><header><h2>Humidity sensor temperature</h2><b id="sd-now-sensor">–</b></header><div class="plot" style="height:96px"><canvas id="sd-chart-sensor"></canvas></div></section>
+        <section class="card gc-chart"><header><h2>Humidity sensor heating</h2><b id="sd-now-warmth">–</b></header><div class="plot" style="height:96px"><canvas id="sd-chart-warmth"></canvas></div></section>
+        <section class="card gc-chart"><header><h2>Reference area temperature</h2><b id="sd-now-cutout">–</b></header><div class="plot" style="height:96px"><canvas id="sd-chart-cutout"></canvas></div></section>
+        <section class="card gc-chart"><header><h2>Reference area heating</h2><b id="sd-now-reference">–</b></header><div class="plot" style="height:96px"><canvas id="sd-chart-reference"></canvas></div></section>
+        <section class="card gc-chart"><header><h2>Radio temperature</h2><b id="sd-now-radio">–</b></header><div class="plot" style="height:96px"><canvas id="sd-chart-radio"></canvas></div></section>
+        <section class="card gc-chart"><header><h2>Processor temperature</h2><b id="sd-now-processor">–</b></header><div class="plot" style="height:96px"><canvas id="sd-chart-processor"></canvas></div></section>
+        <section class="card gc-chart"><header><h2>Battery voltage</h2><b id="sd-now-batt">–</b></header><div class="plot" style="height:96px"><canvas id="sd-chart-batt"></canvas></div></section>
+        <section class="card gc-chart"><header><h2>Supply current, estimated</h2><b id="sd-now-current">–</b></header><div class="plot" style="height:96px"><canvas id="sd-chart-current"></canvas></div></section>
+        <section class="card gc-chart"><header><h2>Solar radiation correction</h2><b id="sd-now-solar">–</b></header><div class="plot" style="height:96px"><canvas id="sd-chart-solar"></canvas></div></section>
+        <section class="card gc-chart"><header><h2>Humidity lag correction</h2><b id="sd-now-lag">–</b></header><div class="plot" style="height:96px"><canvas id="sd-chart-lag"></canvas></div></section>
+        <section class="card gc-chart"><header><h2>Satellites used</h2><b id="sd-now-sats">–</b></header><div class="plot" style="height:96px"><canvas id="sd-chart-sats"></canvas></div></section>
+        <section class="card gc-chart"><header><h2>Battery charge left, estimated</h2><b id="sd-now-left">–</b></header><div class="plot" style="height:96px"><canvas id="sd-chart-left"></canvas></div></section>
+        <section class="card gc-chart"><header><h2>Horizontal accuracy</h2><b id="sd-now-accuracy">–</b></header><div class="plot" style="height:96px"><canvas id="sd-chart-accuracy"></canvas></div></section>
       </div>
     </div>
 
@@ -562,11 +572,15 @@ keepSonde();
     </div>
 
     <div id="sd-sonde-panel" role="tabpanel" aria-labelledby="sd-sonde-tab" hidden>
+      <section class="card"><header><h2>System status</h2></header><ul class="gc-checks sd-status-grid" id="sd-checks"></ul><p class="gc-none" id="sd-checks-none">No data received</p></section>
       <div class="gc-pair">
-        <section class="card"><header><h2>System status</h2></header><ul class="gc-checks" id="sd-checks"></ul><p class="gc-none" id="sd-checks-none">No data received</p></section>
-        <section class="card"><header><h2>Sensor readings</h2></header><dl class="gc-rows one" id="sd-raw"></dl></section>
+        <section class="card"><header><h2 id="sd-power-title" data-help="">Power budget</h2></header><div id="sd-power"></div><p class="gc-none" id="sd-power-none">No data received</p></section>
+        <section class="card"><header><h2>Temperatures</h2></header><div id="sd-thermo"></div><p class="gc-none" id="sd-thermo-none">No data received</p></section>
+        <section class="card gc-chart"><header><h2>Humidity sensor heating</h2></header><div class="plot" style="height:230px"><canvas id="sd-chart-heater-heat"></canvas></div><p class="gc-note">Keeps the sensor a few degrees above the air temperature, which prevents condensation and icing.</p></section>
+        <section class="card gc-chart"><header><h2>Reference area heating</h2></header><div class="plot" style="height:230px"><canvas id="sd-chart-heater-ref"></canvas></div><p class="gc-note">Keeps the reference resistors on the circuit board warm. All sensors of the boom are measured against them. The heating power is the average of one minute.</p></section>
       </div>
-      <div class="gc-pair" id="sd-about"></div>
+      <section class="card"><header><h2>Sensor readings</h2></header><dl class="so-facts" id="sd-raw"></dl></section>
+      <div class="sd-stack" id="sd-about"></div>
       <p class="gc-none" id="sd-about-none">The configuration is transmitted in parts, one per frame, and appears here after a few seconds of reception.</p>
     </div>
 
@@ -1101,7 +1115,7 @@ keepSonde();
     <div class="flex items-start gap-3 md:col-span-2">
       <label class="toggle mt-1"><input type="checkbox" id="cfg-soundingEnable" data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
       <div><span class="font-bold cursor-pointer" data-on-click="toggleCheck('cfg-soundingEnable')">Enable the NFW Sounding Protocol</span>
-      <p class="field-desc">For atmospheric soundings. One frame per second with all measurements, their raw values, position, velocity and state of the sonde: GFSK, 4800 bit/s, Reed-Solomon error correction. Received in the <a href="#sounding">Sounding</a> section with an RTL-SDR.</p></div>
+      <p class="field-desc">For atmospheric soundings. One frame per second with all measurements, their raw values, position, velocity and state of the sonde: GFSK, 4800 bit/s, Reed-Solomon error correction. Received in the <a href="#sounding">Sounding</a> section with an RTL-SDR. It transmits 37 % of the time, which takes about 28 mA on average at 100 mW.</p></div>
     </div>
     <div><label class="field-label">Frequency</label><div class="unit-wrap"><input type="number" step="0.001" class="input-base font-mono" id="cfg-soundingFrequencyMhz" value="437.7" data-on-change="cfgChanged()"><span class="unit-label">MHz</span></div>
       <p class="field-desc">The signal is 5.3 kHz wide (99 % of its power). Keep at least 15 kHz of distance from the other modes and from other sondes.</p></div>
@@ -1329,8 +1343,13 @@ keepSonde();
           <p class="field-desc mt-0.5" id="power-breakdown">-</p></div>
         <div class="text-right whitespace-nowrap"><span id="power-avg-value" class="font-mono font-bold">-- mA</span><div class="text-[10px]">continuous</div></div>
       </div>
+      <div class="flex items-center justify-between gap-3 py-2 border-t">
+        <div class="text-xs">Operating time
+          <p class="field-desc mt-0.5">Two unused Energizer L91 lithium cells near 20 °C, from the discharge curves of the manufacturer.</p></div>
+        <div class="text-right whitespace-nowrap"><span id="power-hours" class="font-mono font-bold">-- h</span></div>
+      </div>
 
-      <p class="field-desc mt-2">A transmission at 100 mW adds about <strong>75 mA</strong> while it lasts. The average includes only the NFW Sounding Protocol, which transmits 31 % of the time.</p>
+      <p class="field-desc mt-2">A transmission at 100 mW adds about <strong>75 mA</strong> while it lasts. The average includes only the NFW Sounding Protocol: with a frame every second it transmits 37 % of the time and takes about 28 mA on average at 100 mW, more than any other mode. A lower power or the default modes alone extend the operating time.</p>
     </div>
   </div>
 </div>

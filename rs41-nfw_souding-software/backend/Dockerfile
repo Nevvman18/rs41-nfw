@@ -1,4 +1,4 @@
-FROM ubuntu:22.04
+FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update && apt-get install -y \
@@ -21,11 +21,13 @@ RUN case "$(dpkg --print-architecture)" in \
 
 # Non-root build user. uid 1000 matches the host user so the bind-mounted ./logs
 # stays writable, and a compromised container never has root inside it.
-RUN useradd -m -u 1000 -s /bin/bash builder
+# The base image has a user of its own with this uid, which nothing needs.
+RUN userdel -r ubuntu 2>/dev/null; useradd -m -u 1000 -s /bin/bash builder
 
 WORKDIR /app
 COPY requirements.txt .
-RUN pip3 install --no-cache-dir -r requirements.txt
+# Nothing else in this container uses the Python of the system, so the packages can go there
+RUN pip3 install --no-cache-dir --break-system-packages -r requirements.txt
 
 COPY app.py .
 COPY rs41_subframe.py .

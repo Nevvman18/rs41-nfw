@@ -6,7 +6,8 @@ import { showLast, TrendChart } from './charts.js';
 import { help } from './help.js';
 import { TrackMap } from './map.js';
 import { Player } from './player.js';
-import { build, decode, faultsOf, isHot, settings, transmissions } from './sonde.js';
+import { ABOUT, budget, drawBudget, Supply } from './power.js';
+import { build, decode, faultsOf, isHot, settings, thermometer, transmissions } from './sonde.js';
 import { Following, kept, Recording, shaped, spaced } from './sounding/session.js';
 import { Column, Hodograph, SkewT, Waterfall } from './sounding/diagrams.js';
 import { toBufr, toCsv, toKml, toSharppy } from './sounding/export.js';
@@ -55,7 +56,7 @@ function receive(frame, quietly = false) {
 
 function show(flight) {
   shown = flight;
-  Object.values(charts).forEach(c => c.clear());
+  Object.values(charts).forEach(c => c.clear()); supply = new Supply();
   flight?.points.forEach(chart);
   drawChoice(); aboutShown = null; diagramsAt = 0;
   soon();
@@ -147,16 +148,27 @@ const SERIES = {
   air: ['Air temperature', '°C', 1, '--viz-temp', x => x.d.air, 2], rh: ['Relative humidity', '%', 1, '--viz-hum', x => x.d.humidity, 5], pres: ['Pressure', 'hPa', 1, '--viz-pres', x => x.d.pressure, 2],
   alt: ['Altitude', 'm', 0, '--viz-aqua', x => x.z, 20], climb: ['Vertical speed', 'm/s', 1, '--viz-green', x => x.d.altitude === null ? null : x.d.climb, 2], wind: ['Ground speed', 'm/s', 1, '--viz-magenta', ground, 4],
   ozone: ['Ozone partial pressure', 'mPa', 2, '--viz-ozone', x => x.d.ozone?.pressure, 1], cell: ['Ozone cell current', 'µA', 3, '--viz-violet', x => x.d.ozone?.current, .1],
-  sensor: ['Humidity sensor temperature', '°C', 1, '--viz-orange', x => x.d.sensor, 2], inside: ['Internal temperature', '°C', 0, '--viz-orange', x => x.d.inside, 4], batt: ['Battery voltage', 'V', 2, '--viz-volt', x => x.d.battery, .1], sats: ['Satellites used', '', 0, '--viz-blue', x => x.d.satellites, 6],
+  sensor: ['Humidity sensor temperature', '°C', 1, '--viz-orange', x => x.d.sensor, 2], warmth: ['Humidity sensor heating', '%', 0, '--viz-power', x => x.d.heater, 20], cutout: ['Reference area temperature', '°C', 1, '--viz-orange', x => x.d.inner?.cutout, 4], reference: ['Reference area heating', '%', 0, '--viz-power', x => x.d.inner?.heating, 100],
+  radio: ['Radio temperature', '°C', 1, '--viz-orange', x => x.d.inner?.radio, 4], processor: ['Processor temperature', '°C', 1, '--viz-orange', x => x.d.inner?.processor, 4],
+  current: ['Supply current, estimated', 'mA', 0, '--viz-green', x => powerOf(x.d)?.total, 40], left: ['Battery charge left, estimated', '%', 0, '--viz-green', () => supply.state() ? 100 * (1 - supply.state().used) : null, 20], accuracy: ['Horizontal accuracy', 'm', 1, '--viz-blue', x => x.d.lat === null ? null : x.d.accuracy.place, 2],
+  solar: ['Solar radiation correction', 'K', 2, '--viz-temp', x => x.d.inner ? -x.d.inner.solar : null, .2], lag: ['Humidity lag correction', '%', 1, '--viz-hum', x => x.d.inner && x.d.inner.humidity !== null && x.d.humidity !== null ? x.d.humidity - Math.min(100, Math.max(0, x.d.inner.humidity)) : null, 2],
+  batt: ['Battery voltage', 'V', 2, '--viz-volt', x => x.d.battery, .1], sats: ['Satellites used', '', 0, '--viz-blue', x => x.d.satellites, 6],
   snr: ['Signal-to-noise ratio', 'dB', 1, '--viz-blue', x => x.snr, 6], wrong: ['Corrected bytes', '', 0, '--viz-orange', x => x.wrong, 4],
 };
+// Heating power above the temperature that it keeps
+const HEATERS = { heat: ['warmth', 'sensor'], ref: ['reference', 'cutout'] };
 const charts = {};
 for (const id in SERIES) {
   const [label, name, digits, color, , span] = SERIES[id], pane = [{ label, unit: name, digits, color, span }];
   charts[id] = new TrendChart($('chart-' + id), pane, { page: 'sounding', utc: true });
   if ($('spark-' + id)) charts['spark-' + id] = new TrendChart($('spark-' + id), pane, { page: 'sounding', spark: true });
 }
+for (const id in HEATERS) charts['heater-' + id] = new TrendChart($('chart-heater-' + id), HEATERS[id].map((k, i) => { const [label, unit, digits, color, , span] = SERIES[k]; return { label, unit, digits, color, span }; }), { page: 'sounding', utc: true });
+let supply = new Supply();
 function chart(point) {
+  const power = powerOf(point.d);
+  if (power) supply.add(point.began / 1000, power.total, point.d.battery, point.d.inside);
+  for (const id in HEATERS) charts['heater-' + id].push(point.began / 1000, ...HEATERS[id].map(k => SERIES[k][4](point) ?? NaN));
   for (const id in SERIES) { const v = SERIES[id][4](point) ?? NaN; charts[id].push(point.began / 1000, v); charts['spark-' + id]?.push(point.began / 1000, v); }
 }
 
@@ -343,6 +355,7 @@ const HEADS = {                      // explanations of the columns
   standard: [null, ['Geopotential height', 'Height corrected for the gravity at the launch site, in geopotential metres, as in weather charts.'], null, null, null, ['Mixing ratio', 'Mass of water vapour per mass of dry air.'], ['Potential temperature', 'Temperature the air would have if it were brought to 1000 hPa without exchanging heat. It rises with height in stable air.'], ['Wind', 'Direction from which the wind blows, and its speed.']],
 };
 for (const id in HEADS) $(id).closest('table').querySelectorAll('th').forEach((th, i) => { if (HEADS[id][i]) th.insertBefore(help(...HEADS[id][i]), th.querySelector('i')); });
+$('power-title').dataset.help = ABOUT;
 document.querySelectorAll('#app-sounding [data-help]').forEach(el => el.append(help(el.textContent, el.dataset.help)));
 const PARCELS = [
   ['CAPE', q => unit(q.cape, 0, 'J/kg'), 'Convective available potential energy: the energy a parcel gains from its buoyancy while it is warmer than the air around it.\nBelow 300 J/kg weak, 1000–2500 J/kg moderate, above 2500 J/kg strong instability.'],
@@ -377,6 +390,26 @@ const SYSTEMS = ['GPS', 'Galileo', 'BeiDou', 'GLONASS'].map((name, i) => {
 });
 
 let checksShown = '', aboutShown = null;
+let decoded = [null, null];
+function about$(bytes) { if (decoded[0] !== bytes) decoded = [bytes, decode(bytes)]; return decoded[1]; }
+const KINDS = ['pip', 'horusV3', 'horusV2', 'aprs', 'rtty', 'morse', 'fox', 'sounding'];
+function powerOf(d) {
+  if (!d.inner) return null;
+  const a = shown?.about && about$(shown.about), protocol = a?.modes.find(m => m.kind === 7), others = d.state.silent || !a ? [] : a.modes.filter(m => m.kind !== 7);
+  return budget({ heater: d.heater, reference: d.inner.heating, gps: a?.gps, saving: d.inner.saving > 2, module: d.module !== null, boom: a?.on.boomOn !== false && !d.state.boom,
+    modes: [{ mode: 'sounding', power: protocol?.power ?? 7, period: d.state.landed ? 10 : 1 }, ...others.map(m => ({ mode: KINDS[m.kind], power: m.power, period: m.seconds }))] });
+}
+let powerShown = '';
+function drawPower(d) {
+  const power = d && powerOf(d), key = JSON.stringify([power, d?.battery, d?.sensor, d?.air]);
+  if (key === powerShown) return;
+  powerShown = key;
+  $('power-none').hidden = $('thermo-none').hidden = !!power;
+  if (!power) { $('power').replaceChildren(); $('thermo').replaceChildren(); return; }
+  drawBudget($('power'), power, supply, d.battery);
+  $('thermo').replaceChildren(thermometer([['Air', d.air], ['Humidity sensor', d.sensor], ['Reference area', d.inner.cutout], ['Radio', d.inner.radio], ['Processor', d.inner.processor], ['Pressure sensor RPM411', d.module]]));
+}
+
 function drawSonde() {
   const d = shown?.last.d, list = [];
   if (d) {
@@ -394,10 +427,11 @@ function drawSonde() {
     $('checks').replaceChildren(...list.map(([state, name, words]) => make('li', { className: state }, make('i', {}, icon({ good: 'check', bad: 'x', wait: 'ellipsis', off: 'power' }[state])), make('span', { textContent: name }), make('b', { textContent: words }))));
     $('checks-none').hidden = list.length > 0;
   }
+  drawPower(d);
   if (aboutShown === (shown?.about ?? undefined)) return;
   aboutShown = shown?.about ?? undefined;
-  const a = aboutShown && decode(aboutShown);
-  $('about').replaceChildren(...(a ? [make('div', { className: 'sd-stack' }, transmissions(a), ...(simulated ? [] : build(a, { message: () => {} }))), settings(a)] : []));
+  const a = aboutShown && about$(aboutShown);
+  $('about').replaceChildren(...(a ? [make('div', { className: 'sd-beside' }, transmissions(a), ...(simulated ? [] : build(a, { message: () => {} }))), settings(a)] : []));
   $('about-none').hidden = !!a;
 }
 
