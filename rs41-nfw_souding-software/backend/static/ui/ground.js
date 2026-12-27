@@ -646,8 +646,9 @@ let supply = new Supply(), bursts = [], power = null;
 function countPower(at) {
   if (tel.isRSM4x4 !== '1' || !frames) return;
   bursts = [...bursts.filter(([t]) => at - t < 60), [at, refPower() || 0]];
-  power = budget({ heater: heatPower() || 0, reference: bursts.reduce((sum, b) => sum + b[1], 0) / bursts.length, gps: value('gpsOperationMode') ?? 2, saving: value('gpsPsmState') > 2, module: rpm(), boom: boom(),
+  power = budget({ heater: heatPower() || 0, sensor: value('extHeaterTemperatureValue'), reference: bursts.reduce((sum, b) => sum + b[1], 0) / bursts.length, gps: value('gpsOperationMode') ?? 2, saving: value('gpsPsmState') > 2, module: rpm(), boom: boom(),
     modes: Object.entries(onAir()).map(([mode, m]) => ({ mode, power: value(PREFIX[mode] + 'RadioPower') ?? 7, period: m.period })) });
+  if (supply.started === null && value('millis') > 0) supply.started = at - value('millis') / 1000;
   supply.add(at, power.total, value('batV'), value('thermistorTemp'));
 }
 function drawPower() {

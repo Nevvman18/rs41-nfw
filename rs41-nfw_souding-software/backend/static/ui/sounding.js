@@ -167,6 +167,7 @@ for (const id in HEATERS) charts['heater-' + id] = new TrendChart($('chart-heate
 let supply = new Supply();
 function chart(point) {
   const power = powerOf(point.d);
+  if (shown?.started) supply.started = shown.started / 1000;
   if (power) supply.add(point.began / 1000, power.total, point.d.battery, point.d.inside);
   for (const id in HEATERS) charts['heater-' + id].push(point.began / 1000, ...HEATERS[id].map(k => SERIES[k][4](point) ?? NaN));
   for (const id in SERIES) { const v = SERIES[id][4](point) ?? NaN; charts[id].push(point.began / 1000, v); charts['spark-' + id]?.push(point.began / 1000, v); }
@@ -396,11 +397,12 @@ const KINDS = ['pip', 'horusV3', 'horusV2', 'aprs', 'rtty', 'morse', 'fox', 'sou
 function powerOf(d) {
   if (!d.inner) return null;
   const a = shown?.about && about$(shown.about), protocol = a?.modes.find(m => m.kind === 7), others = d.state.silent || !a ? [] : a.modes.filter(m => m.kind !== 7);
-  return budget({ heater: d.heater, reference: d.inner.heating, gps: a?.gps, saving: d.inner.saving > 2, module: d.module !== null, boom: a?.on.boomOn !== false && !d.state.boom,
+  return budget({ heater: d.heater, sensor: d.sensor, reference: d.inner.heating, gps: a?.gps, saving: d.inner.saving > 2, module: d.module !== null, boom: a?.on.boomOn !== false && !d.state.boom,
     modes: [{ mode: 'sounding', power: protocol?.power ?? 7, period: d.state.landed ? 10 : 1 }, ...others.map(m => ({ mode: KINDS[m.kind], power: m.power, period: m.seconds }))] });
 }
 let powerShown = '';
 function drawPower(d) {
+  if (d && !d.inner) d = { ...d, inner: shown?.points.slice(-30).findLast(x => x.d.inner)?.d.inner };                    // the frame with these values was lost
   const power = d && powerOf(d), key = JSON.stringify([power, d?.battery, d?.sensor, d?.air]);
   if (key === powerShown) return;
   powerShown = key;

@@ -474,9 +474,9 @@ function updatePowerEstimate() {
     else                              { mA += 32; parts.push('GPS intelligent +32'); }
   }
   // gpsMode '0' (GNSS disabled) adds nothing.
-  // 0.37 s in every second, with the supply currents of the Si4032 datasheet between the levels it gives
+  // 0.37 s in every second, with the currents by power level as in ui/power.js
   if (chk('cfg-soundingEnable') && chk('cfg-radioEnablePA') && !station && !chk('cfg-foxHuntMode'))
-    add(true, .37 * ([18, 19, 20, 23, 28, 35, 50, 75][val('cfg-soundingRadioPower')] ?? 75), 'NFW Sounding');
+    add(true, .37 * ([35, 37, 39, 42, 47, 53, 62, 75][val('cfg-soundingRadioPower')] ?? 75), 'NFW Sounding');
 
   const avg = document.getElementById('power-avg-value');
   if (avg) avg.textContent = '~' + mA + ' mA';

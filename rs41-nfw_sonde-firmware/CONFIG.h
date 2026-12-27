@@ -254,7 +254,7 @@ constexpr uint8_t morseBeaconRepeat = 1;    // Times the text is repeated per TX
 
    It needs more energy than any other mode: the radio transmits 37 %
    of the time and takes about 75 mA meanwhile at 100 mW, 28 mA on
-   average. A lower power saves some of it (50 mW: 19 mA).
+   average. A lower power saves some of it (50 mW: 23 mA).
    ============================================================ */
 
 #ifdef RSM4x4
