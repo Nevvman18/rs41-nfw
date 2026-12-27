@@ -7511,11 +7511,6 @@ void setup() {
     }
   }
 
-#ifdef RSM4x4
-  nfcBegin();
-  nfcHandler();                // the phone that switched the sonde on is still there
-#endif
-
   analogWriteResolution(8);    // Set PWM resolution
   analogWriteFrequency(1000);  // Set PWM frequency
   if (xdataPortMode == 1) {
@@ -7571,6 +7566,11 @@ void setup() {
   if (xdataPortMode == 1) {
     xdataSerial.println("[info]: Si4032 dev=0x07");
   }
+
+#ifdef RSM4x4
+  nfcBegin();
+  nfcHandler();                // the phone that switched the sonde on is still there. Not before the radio works: its temperature is in the data
+#endif
 
   fsk4_bitDuration = (uint32_t)1000000 / horusBdr;  //horus 100baud delay calculation
 
