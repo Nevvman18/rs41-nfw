@@ -844,7 +844,7 @@ function refresh() {
   if (tab === 'radio') drawRadio();
   if (tab === 'all') drawAll();
   const on = !!link;
-  for (const b of root.querySelectorAll('[data-do="connect"]')) { write(b.lastChild, on ? 'Disconnect' : 'Connect'); b.classList.toggle('btn-slate', on); b.classList.toggle('btn-green', !on); }
+  for (const b of root.querySelectorAll('[data-do="connect"]')) { b.disabled = !('serial' in navigator); write(b.lastChild, on ? 'Disconnect' : 'Connect'); b.classList.toggle('btn-slate', on); b.classList.toggle('btn-green', !on); }
   root.querySelectorAll('[data-command]').forEach(b => { b.disabled = port !== 'live'; });
   $('gc-csv').hidden = !!flight; $('gc-csv').disabled = !records.length;
 }

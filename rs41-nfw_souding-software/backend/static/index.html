@@ -1236,6 +1236,17 @@ keepSonde();
         <li><strong>Dark</strong>: the LEDs are switched off here, or the sonde is above the altitude set here.</li>
       </ul>
     </div>
+    <div class="md:col-span-2 mode-box station-only">
+      <div class="mode-head">In operation as a weather station</div>
+      <p class="field-desc">The LED flashes once every 30 s for 0.1 s and is dark in between. The colour of the flash shows the state of the station.</p>
+      <ul class="help-list">
+        <li><strong>Green flash</strong>: position known, no faults.</li>
+        <li><strong>Orange flash</strong>: the station does not know its position yet. The GNSS receiver needs about two minutes of good reception.</li>
+        <li><strong>Red flash</strong>: fault of the sensor boom or the RPM411, failed calibration or low battery. Ground Control shows which one it is.</li>
+        <li><strong>Blinking orange for about a minute</strong>: the humidity sensor is being cleaned. It is heated to about 140 °C, do not touch the boom.</li>
+        <li><strong>Dark all the time</strong>: the LEDs are switched off here. The blinking during a cleaning stays.</li>
+      </ul>
+    </div>
     <div class="md:col-span-2 mode-box">
       <div class="mode-head">After switching on</div>
       <ul class="help-list">

@@ -18,7 +18,7 @@ const RAD = Math.PI / 180;
 // gets on a narrow screen
 const SCENES = {
   hero:        { altitude: 31000, horizon: .8, eye: [24, 9, 62], look: [0, 5.2, 0], sway: 1, phone: [.42, .62, 1.55] },
-  gps:         { altitude: 24000, horizon: .84, below: .98, eye: [15, -9, 66], look: [0, 16, 0], sway: .5, satellites: 1 },
+  gps:         { altitude: 24000, horizon: .84, below: .98, eye: [15, -9, 66], look: [0, 16, 0], sway: .5, satellites: 1, phone: [.1, .25, 1.18] },
   temperature: { altitude: 11000, horizon: .84, below: .98, eye: [6, 18, 27], look: [-.6, 15.4, 6.6], near: 1, sway: .15 },
   humidity:    { altitude: 2550, horizon: .62, eye: [2.4, 15.9, 21], look: [-.9, 14.9, 6], near: 1, heat: 1, sway: .15 },
   pressure:    { altitude: 1850, horizon: .63, eye: [-36, 11, -47], look: [1.2, .2, -1], open: 1 },

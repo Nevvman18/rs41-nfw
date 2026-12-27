@@ -1863,11 +1863,6 @@ function loadSettingsText(text, name) {
 
 // Init
 document.addEventListener('DOMContentLoaded', () => {
-  if (!('serial' in navigator)) {
-    document.getElementById('serial-warn').classList.remove('hidden');
-    document.getElementById('connect-btn').disabled = true;
-    document.getElementById('connect-btn2').disabled = true;
-  }
   updateCalVisibility();   // sync calibration menu show/hide to default toggle states
 
   setPlatform('RSM4x4');
