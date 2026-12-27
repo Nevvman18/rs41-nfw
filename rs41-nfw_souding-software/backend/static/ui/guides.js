@@ -223,8 +223,8 @@ const GUIDES = {
     steps: [
       { title: 'On the sensor boom', text: 'The number is printed along the silver strip: a letter and seven digits.', eye: [4.4, 13, 14], look: [-.8, 12.2, 1.2], set: { ...CLOSED, stick: 1, lean: 0 } },
       { title: 'On the case', text: 'The label on the front shows the same number, as long as the boom and the case belong together.', eye: [5, -5.6, 21], look: [.4, -5, 1], set: CLOSED,
-        warn: 'The calibration belongs to the sensors. If they differ, the number on the boom counts.' },
-      { title: 'Enter it in the builder', text: 'The builder downloads the calibration that receivers of SondeHub collected while the sonde flew with its factory firmware. A sonde that nobody received has no data there.', eye: [26, 8, 58], look: [0, 3, 0], set: CLOSED },
+        warn: 'The calibration belongs to the sensors. If the numbers differ, use the one on the boom.' },
+      { title: 'Enter it in the builder', text: 'The builder downloads the calibration that receivers of SondeHub collected while the sonde flew with its factory firmware. If nobody received the sonde, there is no data.', eye: [26, 8, 58], look: [0, 3, 0], set: CLOSED },
     ],
   },
   rpm411: {
@@ -254,7 +254,7 @@ const GUIDES = {
         warn: 'Never connect 3.3 V while the batteries are in.' },
       { title: 'Or power from the batteries', text: 'Leave pin 4 open, put both cells in and switch the sonde on with its button.', eye: [22, -7, 44], look: [0, -6, 0], set: { ...OPEN, back: 0, tool: 1, wires: 3 },
         labels: s => [[() => s.parts.holder.localToWorld(new Vector3(.8, .6, 1.6)), '2 × AA', 76, -60], [onPart(s, onBoard(1297, 246, .3)), 'Button', 70, 30]] },
-      { title: 'Flash', text: 'Compile the firmware, click “Flash the sonde” and select the ST-Link in the window of the browser. The protection of the factory firmware is removed on the way.', eye: [-16, -8, -46], look: [0, -6, 0], set: { ...OPEN, front: 0, tool: 1, wires: 4 },
+      { title: 'Flash', text: 'Compile the firmware, click “Flash the sonde” and select the ST-Link in the window of the browser. The protection of the factory firmware is removed automatically.', eye: [-16, -8, -46], look: [0, -6, 0], set: { ...OPEN, front: 0, tool: 1, wires: 4 },
         warn: 'WebUSB works in Chrome, Edge and Opera on a computer.' },
     ],
   },
@@ -292,7 +292,7 @@ const GUIDES = {
       { title: 'Several modes', text: 'They take turns. Every mode has a frequency and an interval of its own; try the buttons.', on: ['horusV3', 'aprs'], offer: ['horusV3', 'aprs', 'rtty', 'pip'], second: false },
       { title: 'Two sondes on one frequency', text: 'Give the second sonde another offset. With 7 seconds between them the packets never meet.', on: ['horusV3', 'second'], offer: ['horusV3', 'aprs'] },
       { title: 'Leave room', text: 'A mode can only start when the one before it has finished. Morse takes about half a minute, so the others have to wait.', on: ['horusV3', 'aprs', 'morse'], offer: ['horusV3', 'aprs', 'morse'], second: false,
-        warn: 'If the packets need more time than there is, some are left out.' },
+        warn: 'If there is not enough time for all packets, some of them are left out.' },
     ],
   },
   launch: {
@@ -310,7 +310,7 @@ const GUIDES = {
     ],
   },
   receiver: {
-    title: 'Set up the receiver', about: 'RTL-SDR, antenna and driver for the page Sounding Protocol.',
+    title: 'Set up the receiver', about: 'RTL-SDR, antenna and driver for the Sounding Protocol page.',
     build: receiverScene, away: 1.15,
     steps: [
       { title: 'Receiver and antenna', text: 'The NFW Sounding Protocol is received with an RTL-SDR stick (RTL2832U with an R820T, R828D, R860, FC0013 or E4000 tuner) and a vertically polarised antenna for the 70 cm band, 430 to 440 MHz. The browser needs WebUSB: Chrome or Edge on Windows, macOS, Linux and Android.', eye: [34, 4, 74], look: [6, -4, 0], set: { laptop: 0 },
@@ -323,7 +323,7 @@ const GUIDES = {
       { title: 'Driver', text: 'Required once per computer:', more: [['#4da3ff', 'Windows: open Zadig, select “Bulk-In, Interface (Interface 0)” and replace its driver with WinUSB'], ['#35c06a', 'Linux: install the package rtl-sdr (sudo apt install rtl-sdr), which grants access and disables the TV driver, then restart'], ['#f0b429', 'macOS and Android: no driver required']],
         eye: [22, -9, 27], look: [11, -20, 5], set: { laptop: 0 } },
       { title: 'Connect', text: 'Plug in the stick, open Sounding Protocol, click “Connect receiver” and select the stick in the window of the browser. It is usually listed as RTL2838UHIDIR or Bulk-In, Interface.', eye: [20, 6, 66], look: [24, -12, 0], set: { laptop: 1 },
-        warn: 'Close other programs that use the stick, only one can use it at a time.' },
+        warn: 'Close other programs that use the stick, because only one can use it at a time.' },
       { title: 'Frequency and gain', text: 'Set the frequency from the Firmware Builder, 437.700 MHz by default. Deviations of up to ±40 kHz are corrected automatically. The tab Receiver shows the spectrum, the signal-to-noise ratio and the corrected bytes of each frame.', eye: [31, -4, 44], look: [31, -11, 0], set: { laptop: 1 },
         note: 'If a strong transmitter is nearby, or during tests next to the radiosonde, set a fixed low gain.' },
     ],
@@ -361,7 +361,7 @@ Object.assign(GUIDES, {
     title: 'Read the sonde with a phone', about: 'State, position, measurements and settings over NFC, without an app.',
     build: phoneScene,
     steps: [
-      { title: 'The coil', text: 'The board has a coil for the 13.56 MHz field of a phone, at its lower end. The firmware answers there like an NFC tag and hands over a web address that contains the current data of the sonde.', eye: [6, -4, -32], look: [0, -2.4, 0], set: OPEN,
+      { title: 'The coil', text: 'The board has a coil for the 13.56 MHz field of a phone, at its lower end. The firmware answers like an NFC tag and sends a web address that contains the current data of the sonde.', eye: [6, -4, -32], look: [0, -2.4, 0], set: OPEN,
         note: 'With the boards RSM4x4 and RSM4x5. On an RSM4x2 a phone can only switch the sonde on.', labels: s => [[onPart(s, behind(1150, 420, -.06)), 'NFC coil', 90, 40]] },
       { title: 'Prepare the phone', text: 'Switch the sonde on, and unlock the screen of the phone. An iPhone XS, XR or newer reads tags at any time. On Android, NFC has to be switched on in the settings.', eye: [-24, 2, -52], look: [0, -5, -2], set: { ...CLOSED, lean: 0, led: 'green', phone: .55 },
         note: 'Remove thick or metal cases.' },
@@ -372,7 +372,7 @@ Object.assign(GUIDES, {
       { title: 'Open the page', text: 'An iPhone shows a message at the top: tap it. Android opens the browser. The page shows the state of the sonde, its position on a map, the measurements, faults, transmissions and settings. Read the sonde again to update it.', eye: [-10, -8, -38], look: [0, -10, -4], set: { ...CLOSED, lean: 0, led: 'green', phone: .9, page: 2 },
         note: 'The data are in the address behind the #. The browser does not send this part to the server.' },
       { title: 'When it works', text: 'Before the launch and after the landing, for as long as the sonde is switched on. It is off in flight. A phone can also switch the sonde on, like the button.', eye: [-26, 4, -50], look: [0, -4, -1], set: { ...CLOSED, lean: 0, led: 'green', phone: .55, page: 2 },
-        note: 'In the Firmware Builder, section NFC, you can add a message for whoever finds the sonde.' },
+        note: 'In the Firmware Builder, section NFC, you can add a message for the person who finds the sonde.' },
     ],
   },
 });

@@ -82,7 +82,7 @@ export function faultsOf({ state, battery }) {
     state.rpm411 && ['Pressure sensor RPM411', 'No response from the pressure sensor RPM411. Check its connector.'],
     state.battery && ['Battery', `Battery voltage ${unit(battery, 2, 'V')}. Replace the cells before the next flight.`],
     state.ozone && ['Ozone instrument', 'The ozone instrument reports a fault.'],
-    state.settings && ['Settings', 'The stored settings are corrupted, the radiosonde uses those of its firmware build. Save them again in Ground Control.'],
+    state.settings && ['Settings', 'The stored settings are corrupted. The radiosonde uses the settings of its firmware build. Save them again in Ground Control.'],
     state.jammed && ['GNSS position', 'Interference or an implausible position. The position may be wrong.'],
   ].filter(Boolean);
 }

@@ -282,7 +282,7 @@ const ohm = 'Ω';
 // id: [name, value, explanation]
 const TABLES = {
   stability: [
-    ['Showalter index', () => unit(about?.showalter, 1, '°C'), 'Temperature at 500 hPa minus that of a parcel lifted there from 850 hPa. It leaves out the layer near the ground.\nBelow 3 °C showers are possible, below −3 °C thunderstorms become likely, below −6 °C severe ones.'],
+    ['Showalter index', () => unit(about?.showalter, 1, '°C'), 'Temperature at 500 hPa minus the temperature of a parcel lifted there from 850 hPa. The layer near the ground is not included.\nBelow 3 °C showers are possible, below −3 °C thunderstorms become likely, below −6 °C severe ones.'],
     ['K index', () => unit(about?.k, 0, '°C'), '(T850 − T500) + Td850 − (T700 − Td700). Combines the temperature gradient with the moisture in the lower troposphere.\nAbove 20 °C isolated thunderstorms, above 30 °C scattered, above 35 °C numerous.'],
     ['Total totals', () => unit(about?.totals, 0, '°C'), 'T850 + Td850 − 2 · T500.\nAbove 44 °C thunderstorms are possible, above 50 °C severe ones.'],
     ['SWEAT index', () => unit(about?.sweat, 0, ''), 'Severe weather threat index (Miller 1972): dew point at 850 hPa, total totals, and speed and turning of the wind between 850 and 500 hPa.\nAbove 300 severe thunderstorms are possible, above 400 tornadoes.'],
@@ -292,11 +292,11 @@ const TABLES = {
   ],
   shear: [
     ['Maximum wind', () => about?.fastest ? `${vector(about.fastest.wind)}, ${height(about.fastest.z)}` : DASH, 'Highest wind speed of the ascent and its altitude above mean sea level. In the middle latitudes this is usually the jet stream, a little below the tropopause.'],
-    ['Mean wind, 0–6 km', () => vector(about?.storm?.mean), 'Mean wind of the lowest 6 km above the ground, weighted with the pressure. Single thunderstorm cells move about with it.'],
-    ['Bulk shear, 0–500 m', () => unit(gap(500), 1, 'm/s'), 'Magnitude of the vector difference between the wind at 500 m above the ground and that at the ground.'],
-    ['Bulk shear, 0–1 km', () => unit(gap(1000), 1, 'm/s'), 'Magnitude of the vector difference between the wind at 1 km above the ground and that at the ground.\nAbove 10 m/s together with a low condensation level it favours tornadoes.'],
-    ['Bulk shear, 0–3 km', () => unit(gap(3000), 1, 'm/s'), 'Magnitude of the vector difference between the wind at 3 km above the ground and that at the ground.\nAbove 15 m/s it favours squall lines.'],
-    ['Bulk shear, 0–6 km', () => unit(gap(6000), 1, 'm/s'), 'Magnitude of the vector difference between the wind at 6 km above the ground and that at the ground.\nBelow 10 m/s thunderstorms are short-lived, above 18 m/s supercells are possible.'],
+    ['Mean wind, 0–6 km', () => vector(about?.storm?.mean), 'Mean wind of the lowest 6 km above the ground, weighted with the pressure. Single thunderstorm cells move approximately with this wind.'],
+    ['Bulk shear, 0–500 m', () => unit(gap(500), 1, 'm/s'), 'Magnitude of the vector difference between the wind at 500 m above the ground and the wind at the ground.'],
+    ['Bulk shear, 0–1 km', () => unit(gap(1000), 1, 'm/s'), 'Magnitude of the vector difference between the wind at 1 km above the ground and the wind at the ground.\nAbove 10 m/s together with a low condensation level it favours tornadoes.'],
+    ['Bulk shear, 0–3 km', () => unit(gap(3000), 1, 'm/s'), 'Magnitude of the vector difference between the wind at 3 km above the ground and the wind at the ground.\nAbove 15 m/s it favours squall lines.'],
+    ['Bulk shear, 0–6 km', () => unit(gap(6000), 1, 'm/s'), 'Magnitude of the vector difference between the wind at 6 km above the ground and the wind at the ground.\nBelow 10 m/s thunderstorms are short-lived, above 18 m/s supercells are possible.'],
     ['Storm motion, right-moving', () => vector(about?.storm?.right), 'Expected motion of a right-moving supercell after Bunkers et al. (2000): mean wind of 0–6 km with a deviation of 7.5 m/s to the right of the shear. Given as the direction it comes from. RM in the hodograph.'],
     ['Helicity (SRH), 0–1 km', () => unit(about?.helicity[1000], 0, 'm²/s²'), 'Storm-relative helicity: how strongly the wind that flows into a right-moving storm turns with height. Twice the area between the hodograph and the storm motion.\nAbove 100 m²/s² it favours tornadoes.'],
     ['Helicity (SRH), 0–3 km', () => unit(about?.helicity[3000], 0, 'm²/s²'), 'Storm-relative helicity of the lowest 3 km.\nAbove 150 m²/s² rotating thunderstorms are possible, above 300 m²/s² they become likely.'],
@@ -317,7 +317,7 @@ const TABLES = {
     ['Distance from launch site', phase('release', site), 'Great-circle distance and direction from the launch site to the latest position.'],
   ],
   place: [
-    ['Latitude', last(d => coordinate(d.lat, 'N', 'S'))], ['Longitude', last(d => coordinate(d.lon, 'E', 'W'))], ['Altitude (MSL)', last((d, x) => height(x.z)), 'Altitude above mean sea level, extrapolated from the time of the GNSS solution to that of the measurement.'],
+    ['Latitude', last(d => coordinate(d.lat, 'N', 'S'))], ['Longitude', last(d => coordinate(d.lon, 'E', 'W'))], ['Altitude (MSL)', last((d, x) => height(x.z)), 'Altitude above mean sea level, extrapolated from the time of the GNSS solution to the time of the measurement.'],
     ['Ground speed and course', last(d => d.lat === null ? DASH : `${unit(d.speed, 1, 'm/s')}, ${Math.round(d.heading)}°`), 'Motion of the radiosonde itself, including its swinging under the balloon. The wind is calculated from it, see “Vertical profiles”.'], ['Vertical speed', last(d => d.lat === null ? DASH : unit(d.climb, 1, 'm/s'))],
     ['Distance from launch site', phase('release', site), 'Great-circle distance and direction from the launch site to the latest position.'],
     ['Horizontal accuracy', last(d => d.lat === null ? DASH : `± ${unit(d.accuracy.place, 1, 'm')}`), 'Estimate of the GNSS receiver (one standard deviation).'], ['Vertical accuracy', last(d => d.lat === null ? DASH : `± ${unit(d.accuracy.altitude, 1, 'm')}`), 'Estimate of the GNSS receiver (one standard deviation).'],
@@ -361,9 +361,9 @@ const PARCELS = [
   ['CAPE', q => unit(q.cape, 0, 'J/kg'), 'Convective available potential energy: the energy a parcel gains from its buoyancy while it is warmer than the air around it.\nBelow 300 J/kg weak, 1000–2500 J/kg moderate, above 2500 J/kg strong instability.'],
   ['CIN', q => unit(q.cin, 0, 'J/kg'), 'Convective inhibition: the energy needed to lift the parcel to its level of free convection.\nFrom −50 J/kg on it delays convection, below −200 J/kg it usually prevents it.'],
   ['Lifted index', q => unit(q.lifted, 1, '°C'), 'Air temperature minus parcel temperature at 500 hPa.\nNegative values mean instability, below −4 °C strong, below −6 °C very strong.'],
-  ['LCL', q => place(q.lcl), 'Lifted condensation level: here the parcel becomes saturated. About the base of cumulus clouds.'],
+  ['LCL', q => place(q.lcl), 'Lifted condensation level, where the parcel becomes saturated. Approximately the base of cumulus clouds.'],
   ['LFC', q => place(q.lfc), 'Level of free convection: from here on the parcel is warmer than the air around it and rises by itself.'],
-  ['EL', q => place(q.el), 'Equilibrium level: here the parcel is as cold as the air around it again. About the top of the cumulonimbus clouds.'],
+  ['EL', q => place(q.el), 'Equilibrium level, where the parcel is again as cold as the air around it. Approximately the top of cumulonimbus clouds.'],
 ];
 const place = l => l ? `${height(l.z)}, ${unit(l.p, 0, 'hPa')}` : DASH;
 const parcelCells = PARCELS.flatMap(([name, read, why]) => { const tds = ['parcel', 'mixed', 'unstable'].map(k => [make('td', { textContent: DASH }), () => about?.[k] ? read(about[k]) : DASH]); $('parcels').append(make('tr', {}, make('th', { scope: 'row' }, name, help(name, why)), ...tds.map(t => t[0]))); return tds; });
@@ -533,7 +533,7 @@ function drawData() {
   write($('copy-text'), !wanted ? 'Off. The received frames exist only in this browser tab and are lost when it is closed.'
     : simulated ? 'Simulated flights are not stored.'
     : backup.code ? `${backup.problem || (backup.saved ? `${grouped(backup.saved)} frames stored on the server.` : 'The first frames are being transferred.')} Enter this code on another device to follow the flight live, or later to open the recording.`
-    : backup.problem || (asks() ? 'Verification required. The session starts as soon as the characters are entered, frames received before that are included.' : 'All frames received by this browser are stored on the server under a session code, including the callsign and the position. Anyone who has the code can follow the flight live and open the recording. The session starts with the first frame.'));
+    : backup.problem || (asks() ? 'Verification required. The session starts when you enter the characters. Frames received before that are included.' : 'All frames received by this browser are stored on the server under a session code, including the callsign and the position. Anyone who has the code can follow the flight live and open the recording. The session starts with the first frame.'));
 }
 addEventListener('beforeunload', e => { if (unsaved > 30 && !backup.code) e.preventDefault(); });
 addEventListener('pagehide', () => backup.hurry());

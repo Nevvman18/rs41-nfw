@@ -51,8 +51,8 @@ function drawSchedule() {
   if (loop) note.textContent = 'An interval below 5 s: the sonde transmits without pauses, one mode after the other, and the offsets have no effect.';
   else if (need > .9) {
     const [id, m] = clock.reduce((a, b) => b[1].seconds / b[1].period > a[1].seconds / a[1].period ? b : a);
-    note.textContent = `${need > 1 ? 'The packets need more time than there is' : 'The packets need almost all the time there is'} (${Math.round(need * 100)} %), so some of them will be late or left out. `
-      + `The most goes to ${MODES[id].name}: ${m.seconds < 10 ? m.seconds.toFixed(1) : Math.round(m.seconds)} s every ${every(m.period)}. Make its interval longer.`;
+    note.textContent = `${need > 1 ? 'There is not enough time for all packets' : 'The packets take almost all of the available time'} (${Math.round(need * 100)} %), so some of them will be late or left out. `
+      + `${MODES[id].name} takes the most: ${m.seconds < 10 ? m.seconds.toFixed(1) : Math.round(m.seconds)} s every ${every(m.period)}. Make its interval longer.`;
   } else {
     const sent = schedule(modes, 0, 3600).reduce((sum, p) => sum + Math.min(3600, p.end) - Math.max(0, p.start), 0) / 36;
     note.textContent = `With these settings the sonde transmits ${sent < 10 ? sent.toFixed(1) : Math.round(sent)} % of the time.`;

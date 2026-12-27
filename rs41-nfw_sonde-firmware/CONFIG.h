@@ -242,11 +242,11 @@ constexpr uint8_t morseBeaconRepeat = 1;    // Times the text is repeated per TX
 /* ============================================================
    SECTION 9b - NFW SOUNDING PROTOCOL   (RSM4x4 / RSM4x5 only)
 
-   For atmospheric soundings: a digital signal like that of an
+   For atmospheric soundings: a digital signal like in an
    original radiosonde, GFSK at 4800 bit/s with Reed-Solomon error
    correction. One frame per second with all measurements, their raw
    values, position, velocity and state of the sonde. It is received
-   in the "Sounding" section of the Sounding Software with an RTL-SDR.
+   in the "Sounding Protocol" section of the Sounding Software with an RTL-SDR.
 
    It has no time slots. The frames are sent in the gaps between the
    other modes, which keep their slots. After landing the interval is
@@ -318,8 +318,8 @@ constexpr int8_t   foxHuntRadioPower        = 7;     // TX power (see Pip sectio
               humidity for 5.
    Calibration: use the factory one (Section 15b). With the NFW calibration run the automatic
               one once indoors, enter its three results by hand and switch it off (Sections 16
-              and 17). It takes the air at power-on for environmentStartupAirTemperature, and a
-              station restarts by itself after a power cut.
+              and 17). Otherwise the station would calibrate again after every power cut and
+              assume that the air has the temperature environmentStartupAirTemperature.
 
    Set your callsign and frequency in Section 7. The usual SSID of a weather station is 13.
 
@@ -414,7 +414,7 @@ float batteryCutOffVoltage = 0;
 
 constexpr bool ultraPowerSaveAfterLanding = false;
 // RSM4x4/4x5 only. 20 min after landing: GPS, sensors and heaters off, TX every 3 min (Horus+APRS only).
-// Useful for maximising battery life before recovery. As there is no way back, it waits while the GPS position
+// Useful for maximising battery life before recovery. It ends only at power-off, so it waits while the GPS position
 // is doubtful (Section 14) or the air is colder than -40 C: the sonde may still be in the air then.
 
 
@@ -518,9 +518,9 @@ constexpr bool gpsSpoofingDetection      = true;  // RSM4x4/4x5: ask the receive
 constexpr bool gpsHardwareJammingMonitor = true;  // RSM4x4/4x5: read the interference level, 0..255 (UBX-MON-RF). It is only
                                                   // reported, a high level does not raise the warning
 
-/* GPS interference. A jammed receiver has no fix, a deceived one (spoofing) has a wrong one, usually
-   on the ground. On all boards the firmware compares each fix with the ones before and doubts it after
-   a step that no sonde can make: over 2 km plus 25 m/s up or 200 m/s down since the last good altitude,
+/* GPS interference. A jammed receiver has no fix. A deceived receiver (spoofing) has a wrong fix, usually
+   on the ground. On all boards the firmware compares each fix with the previous ones and treats it as
+   doubtful after a jump that is impossible for a sonde: over 2 km plus 25 m/s up or 200 m/s down since the last good altitude,
    or over 10 km plus 150 m/s to the side. The first fix has to agree roughly with an RPM411, if there is one.
    The position is transmitted as it is, but with the integrity warning (J1 in APRS). Until the track is
    back where the sonde can be, or moves like one, it does not count for launch, burst, landing, the
@@ -589,9 +589,9 @@ unsigned long     gpsPowerSaveDebounce = 60000;  // Min interval before climbing
 
 bool sensorBoomEnable      = true;   // Enable sensor boom measurements and diagnostics
 constexpr bool sensorBoomPowerSaving = false;  // Power saving: read the boom right before every transmission, and in between only when
-                                               // the data is older than the interval below. With an interval not shorter than that of
-                                               // your transmissions this is one reading per packet: with a packet every 10 s, 6 instead
-                                               // of 36 readings per minute, and the packets are just as accurate.
+                                               // the data is older than the interval below. If you set it to your transmission interval or
+                                               // longer, there is one reading per packet: with a packet every 10 s, 6 instead of 36
+                                               // readings per minute, and the packets are just as accurate.
 unsigned long sensorBoomPowerSavingInterval = 10000; // Longest time between readings in power-saving mode (ms), default 10 s. While the
                                                      // humidity module is heated it is at most 30 s, its heater is regulated by them.
 
@@ -599,17 +599,17 @@ unsigned long sensorBoomPowerSavingInterval = 10000; // Longest time between rea
 /* ============================================================
    SECTION 15b - SENSOR CALIBRATION MODE
 
-   Selects where the numbers that belong to your sonde come from. The calculation is the
+   Selects where the calibration values of your sonde come from. The calculation is the
    same in both modes, and both work on all boards.
 
      1 - NFW calibration, for a sonde whose factory data cannot be found. The curves of the
-         sensors are the same in every RS41 (compared in 434 sondes made from 2016 to 2026), and
-         three numbers make most of the difference between one sonde and another: the scale of
+         sensors are the same in every RS41 (checked on 434 sondes made from 2016 to 2026).
+         Sondes differ mainly in three numbers: the scale of
          each of the two temperature sensors and the capacitance of the dry humidity sensor.
          The firmware measures them at the start-up (Sections 16 and 17).
 
      2 - Factory (Vaisala) calibration (default, the most accurate). Uses the coefficients
-         that Vaisala measured for this very sonde and stored in its memory. The Sounding
+         that Vaisala measured for this sonde and stored in its memory. The Sounding
          Software fetches them from SondeHub by the serial number and fills them in below.
 
    NOTE: The zeros below mean "not loaded" and give a sensor error in mode 2. Mode 1 needs
@@ -756,7 +756,7 @@ constexpr uint8_t reconditioningTemperature = 140; // °C
         If the sonde will be powered on outdoors in winter, use method 2 instead.
      2. Read drySensorCapacitance from the Sounding Software or the serial port after the
         calibration, enter it here and disable zeroHumidityCalibration.
-   With neither (0 and no calibration) the average of all sondes is used, typically 10 %RH off.
+   If it is 0 and the calibration is off, the average of all sondes is used (typically 10 %RH off).
 
    Environment: indoors, 5-40 °C, 0-60 %RH, still air. */
 bool  zeroHumidityCalibration = true;

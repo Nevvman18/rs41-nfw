@@ -152,7 +152,7 @@ The Vaisala **RPM411** is the original BARO-CAP pressure add-on board (as fitted
 </tr>
 </table>
 
-**How it works.** The big round can on the rear is the pressure sensor (BAROCAP): a capacitor that changes with the air pressure. Three analog switches connect it, a 15 pF reference capacitor (the smaller can) and an empty position in turn to a ring oscillator, the same idea as in the sensor boom. The microcontroller under the shield, an STM32F100C8, counts the oscillations, measures the temperature and hands everything over by SPI, together with a pressure of its own (better not to be used, see below). The schematic was drawn by TjarkG: [RPM411](https://github.com/TjarkG/RPM411).
+**How it works.** The big round can on the rear is the pressure sensor (BAROCAP): a capacitor that changes with the air pressure. Three analog switches connect it, a 15 pF reference capacitor (the smaller can) and an empty position in turn to a ring oscillator, the same idea as in the sensor boom. The microcontroller under the shield, an STM32F100C8, counts the oscillations, measures the temperature and sends everything over SPI. It also sends a pressure value that it has calculated itself, but this value is not accurate (see below). The schematic was drawn by TjarkG: [RPM411](https://github.com/TjarkG/RPM411).
 
 **The clock comes from the sonde.** The module counts against a clock that the sonde puts out on `PA8` (MCO). The factory firmware supplies the external 24 MHz clock of the board, and so does RS41-NFW. With the internal RC oscillator of the sonde's MCU instead, the readings scatter by about 1 hPa and a measurement takes longer.
 
@@ -197,24 +197,24 @@ This polynomial is known from the open-source decoders of the RS41 ([rs1729/RS](
 
 RS41-NFW computes the pressure from the counts. It repeats the calculation of the module as well, to be sure that the coefficients have been read correctly.
 
-**In flight it reads a little too low.** The factor of the ground check is right near 1000 hPa. In thin air the official pressure of RS41-SGP sondes (module times factor) falls behind the one that follows from the GPS altitude and the measured temperature. In 23 flights every module did that, while 17 sondes without the module, treated the same way, show no difference (0.002 hPa on average):
+**In flight the module reads a little too low.** The factor of the ground check is right near 1000 hPa. In thin air the official pressure of RS41-SGP sondes (module times factor) falls behind the one that follows from the GPS altitude and the measured temperature. This happened with every module in 23 flights. 17 sondes without the module, analysed in the same way, show no difference (0.002 hPa on average):
 
 | Altitude | 5 km | 10 km | 15 km | 20 km | 24 km | 28 km | 32 km |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Too low by | 0.17 hPa | 0.29 hPa | 0.35 hPa | 0.36 hPa | 0.37 hPa | 0.38 hPa | 0.40 hPa |
 
-It behaves like a zero error of the sensor, `c * (1 - p / 1000 hPa)`, and follows the factor: `c` is about 0.23 hPa for every 0.001 of the factor above 1 (correlation 0.75, 0.07 hPa left over). This is within the specification of the RS41-SGP, but at 10 hPa it is 4 % of the pressure. On the way down the module reads too high instead, because the airflow presses into the housing: by 0.72 of the dynamic pressure `rho * v^2 / 2`, which is 1 hPa at 80 m/s and 10 hPa. Taking that from one half of the flights reduced the difference between the way up and down in the other half from 0.16-0.31 to 0.06-0.08 hPa (at pressures below 60 hPa). RS41-NFW corrects both.
+It behaves like a zero error of the sensor, `c * (1 - p / 1000 hPa)`, and follows the factor: `c` is about 0.23 hPa for every 0.001 of the factor above 1 (correlation 0.75, 0.07 hPa left over). This is within the specification of the RS41-SGP, but at 10 hPa it is 4 % of the pressure. On the way down the module reads too high instead, because the airflow raises the pressure in the housing. The error is 0.72 of the dynamic pressure `rho * v^2 / 2`, which is 1 hPa at 80 m/s and 10 hPa. This factor was determined from one half of the flights and tested on the other half. There it reduced the difference between the ascent and the descent from 0.16-0.31 to 0.06-0.08 hPa (at pressures below 60 hPa). RS41-NFW corrects both.
 
 ### NFC interface
 Besides the lack of the `C604` capacitor (but the footprint is still there?) the circuit looks the same as the one before. <br>
-There is no NFC chip on the board. What it has is the bare minimum around the coil at the lower edge:
+There is no NFC chip on the board. The coil at the lower edge is connected only to a few simple parts:
 * the rectified field of the phone switches the sonde on, through the gate of `Q502`,
-* a detector turns the short gaps, with which the phone sends its data, into pulses on `PA11`,
+* a detector converts the signal of the phone, which sends data as short gaps in its field, into pulses on `PA11`,
 * a transistor on `PA10` loads the coil. The phone notices that in its own field, and this is how the sonde answers.
 
-Everything else is up to the firmware. On RSM4x4 and RSM4x5 RS41-NFW works as a read-only NFC Forum Type 5 tag (ISO/IEC 15693) with a web address in it, see [NFC in the Operation Manual](../fw/OPERATION_MANUAL.md#nfc-rsm4x4--rsm4x5) and `nfc.h`:
-* the phone sends 2 bits every 75.5 μs, as the place of one 9.4 μs gap. An interrupt on `PA11` notes the time of each. The pulse there begins late, the later the stronger the field: with different phones it was 3.8 to 9.1 μs long. Its end is sharp,
-* the answer has to begin 320.9 μs after the end of the last gap, give or take 2.3 μs. It switches the load at 423.75 kHz, 26.5 kbit/s. `TIM1` with two DMA channels does that, so the rest of the firmware goes on meanwhile.
+The firmware does everything else. On RSM4x4 and RSM4x5 RS41-NFW works as a read-only NFC Forum Type 5 tag (ISO/IEC 15693) with a web address in it, see [NFC in the Operation Manual](../fw/OPERATION_MANUAL.md#nfc-rsm4x4--rsm4x5) and `nfc.h`:
+* the phone sends 2 bits every 75.5 μs, encoded in the position of one 9.4 μs gap. An interrupt on `PA11` stores the time of each gap. The beginning of the pulse is delayed, and the delay grows with the strength of the field: with different phones the pulse was 3.8 to 9.1 μs long. The end of the pulse is exact, so the firmware uses the end,
+* the answer has to begin 320.9 μs after the end of the last gap, give or take 2.3 μs. It switches the load at 423.75 kHz, 26.5 kbit/s. `TIM1` with two DMA channels generates it, so the rest of the firmware keeps running.
 
 While a phone is near, `PA6` reads as if the button were pressed: the field and the button bring up the same gate.
 

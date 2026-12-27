@@ -95,7 +95,7 @@ the measurement chain.
   `lib/dbg.js`. These stay under MPL-2.0.
 - **webrtlsdr** 3.0.7 under `rs41-nfw_souding-software/backend/static/vendor/rtlsdr/` -
   RTL-SDR driver for WebUSB by Jacobo Tarrio, based on work by Google Inc., Apache-2.0,
-  used by the *Sounding* section. Only the driver is included, without changes.
+  used by the *Sounding Protocol* section. Only the driver is included, without changes.
 - **librtlsdr** (osmocom.org) - the drivers of the FC0013 and E4000 tuners, ported to
   JavaScript in `rs41-nfw_souding-software/backend/static/ui/sounding/tuners.js`,
   GPL-2.0-or-later, by Hans-Frieder Vogt, Steve Markgraf, Harald Welte, Sylvain Munaut and

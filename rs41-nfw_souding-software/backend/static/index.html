@@ -74,7 +74,7 @@ keepSonde();
   <section class="h-hero" data-scene="hero">
     <div>
       <h1>The most advanced Vaisala RS41 sounding firmware</h1>
-      <p class="h-lead">Atmospheric soundings with factory-calibrated temperature, humidity and pressure, multi-constellation GNSS and a radio protocol of its own, with one frame per second. Horus Binary, APRS, RTTY, Morse and Pip for tracking. Configure, compile, flash and receive in the browser.</p>
+      <p class="h-lead">Atmospheric soundings with factory-calibrated temperature, humidity and pressure, multi-constellation GNSS and a dedicated radio protocol with one frame per second. Horus Binary, APRS, RTTY, Morse and Pip for tracking. Configure, compile, flash and receive in the browser.</p>
       <div class="h-cta">
         <button class="cta" data-on-click="switchApp('fw')">Build firmware</button>
         <button class="cta quiet" data-on-click="openGuide('sonde')">Look inside the sonde</button>
@@ -93,11 +93,11 @@ keepSonde();
     </article>
     <article data-scene="humidity" class="low">
       <h2>Humidity</h2>
-      <p>The capacitive sensor is kept 5 °C warmer than the air, so that no ice forms on it in clouds. Corrections cover this heating, the air pressure and the slow response in the cold. Uncertainty against the true humidity: 5 %RH. 95 % of the readings are within 2.4 %RH of the official sounding.</p>
+      <p>The capacitive sensor is kept 5 °C warmer than the air, so that no ice forms on it in clouds. The firmware corrects the readings for this heating, the air pressure and the slow response in the cold. Uncertainty against the true humidity: 5 %RH. 95 % of the readings are within 2.4 %RH of the official sounding.</p>
     </article>
     <article data-scene="pressure" class="low">
       <h2>Pressure</h2>
-      <p>Measured precisely by the RPM411 module, from its raw readings and calibration matrices.</p>
+      <p>Calculated from the raw readings of the RPM411 module and its calibration coefficients.</p>
     </article>
     <article data-scene="radio" class="low">
       <h2>Radio</h2>
@@ -171,7 +171,7 @@ keepSonde();
         <li><h3>Pick your board</h3><p>Open the Firmware Builder and choose the model printed on the board.</p><button class="link-btn" data-on-click="openGuide('board')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z" /><circle cx="12" cy="12" r="10" /></svg>Show me</button></li>
         <li><h3>Enter your callsign</h3><p>Then choose the modes and frequencies. Horus V3 decodes the weakest signals, APRS has the densest network of receivers.</p><button class="link-btn" data-on-click="openGuide('slots')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z" /><circle cx="12" cy="12" r="10" /></svg>Show me</button></li>
         <li><h3>Enter the serial number of the boom</h3><p>It is printed on the silver strip that holds the sensors. The builder downloads the factory calibration of that sonde from SondeHub.</p><button class="link-btn" data-on-click="openGuide('serial')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z" /><circle cx="12" cy="12" r="10" /></svg>Show me</button></li>
-        <li><h3>Compile and flash</h3><p>Connect an ST-Link and flash the sonde from the browser. The protection of the factory firmware is removed on the way.</p><button class="link-btn" data-on-click="openGuide('stlink')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z" /><circle cx="12" cy="12" r="10" /></svg>Show me</button></li>
+        <li><h3>Compile and flash</h3><p>Connect an ST-Link and flash the sonde from the browser. The protection of the factory firmware is removed automatically.</p><button class="link-btn" data-on-click="openGuide('stlink')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z" /><circle cx="12" cy="12" r="10" /></svg>Show me</button></li>
         <li><h3>Fly</h3><p>Switch the sonde on outdoors, check the readings in Ground Control and launch when the LED is green.</p><button class="link-btn" data-on-click="openGuide('launch')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z" /><circle cx="12" cy="12" r="10" /></svg>Show me</button></li>
       </ol>
     </div>
@@ -183,7 +183,7 @@ keepSonde();
       <h3>Uncertainty of the measurements</h3>
       <p>Against the true value, on the way up, for 95 % of the readings (k = 2).</p>
       <div class="h-table"><table><thead><tr><th scope="col"></th><th scope="col">Vaisala sounding</th><th scope="col">RS41-NFW using factory calibrations</th><th scope="col">RS41-NFW using fallback calibration method (old)</th></tr></thead><tbody><tr><th scope="row">Temperature, up to 16 km</th><td>0.3 °C</td><td>0.3 °C</td><td>0.6 °C</td></tr><tr><th scope="row">Temperature, above 16 km</th><td>0.4 °C</td><td>0.5 °C</td><td>0.8 °C</td></tr><tr><th scope="row">Humidity, air above −60 °C</th><td>4 %RH</td><td>5 %RH</td><td>6 %RH</td></tr><tr><th scope="row">Pressure with RPM411, up to 16 km</th><td>1.0 hPa</td><td>1.0 hPa</td><td>1.0 hPa</td></tr><tr><th scope="row">Pressure with RPM411, above 16 km</th><td>0.6 hPa</td><td>0.6 hPa</td><td>0.6 hPa</td></tr></tbody></table></div>
-      <p class="h-note">Vaisala: data sheet of the RS41-SGP. RS41-NFW: from simulations. The complete firmware processed the raw sensor data of 40 real RS41 flights from December 2026, and what its readings differ from the official soundings was added to the uncertainty of the sensors. The fallback method needs no calibration data, only the air temperature at the start. <a href="https://github.com/Nevvman18/rs41-nfw/blob/main/fw/OPERATION_MANUAL.md#accuracy" target="_blank" rel="noopener">How the numbers were made</a></p>
+      <p class="h-note">Vaisala: data sheet of the RS41-SGP. RS41-NFW: from simulations. The complete firmware processed the raw sensor data of 40 real RS41 flights from December 2026, and the difference between its readings and the official soundings was added to the uncertainty of the sensors. The fallback method needs no calibration data, only the air temperature at the start. <a href="https://github.com/Nevvman18/rs41-nfw/blob/main/fw/OPERATION_MANUAL.md#accuracy" target="_blank" rel="noopener">How these numbers were calculated</a></p>
       <div class="h-cols">
         <div><h3>Radio</h3><dl><div><dt>Modes</dt><dd>NFW Sounding Protocol, Horus Binary V3 and V2, APRS, RTTY, Morse, Pip</dd></div><div><dt>Power</dt><dd>0.8 to 100 mW, set for each mode</dd></div><div><dt>Transmitter</dt><dd>Si4032, 70 cm band</dd></div><div><dt>Timing</dt><dd>Slots synchronised to GNSS time, within 0.2 s</dd></div></dl></div>
         <div><h3>GNSS</h3><dl><div><dt>RSM4x4, RSM4x5</dt><dd>u-blox M10: GPS, Galileo, BeiDou, GLONASS, SBAS</dd></div><div><dt>RSM4x2, RSM4x1</dt><dd>u-blox 6: GPS</dd></div><div><dt>Protection</dt><dd>Detects jamming and false positions</dd></div></dl></div>
@@ -442,7 +442,7 @@ keepSonde();
   <main class="gc-main">
     <p class="card sd-trouble" id="sd-trouble" role="alert" hidden></p>
     <section class="card sd-ask" id="sd-ask" hidden>
-      <div><h2>Session: verification required</h2><p>Received frames are stored on this server under a session code. With the code the flight can be followed live on other devices and opened again later. The session starts as soon as the characters are entered, frames received before that are included.</p></div>
+      <div><h2>Session: verification required</h2><p>Received frames are stored on this server under a session code. With this code you can follow the flight live on other devices and open it again later. The session starts when you enter the characters. Frames received before that are included.</p></div>
       <div id="sd-ask-form"></div>
       <button type="button" class="link-btn" data-do="no-copy">Receive without a session</button>
     </section>
@@ -602,7 +602,7 @@ keepSonde();
           <div id="sd-verify"></div>
         </section>
         <section class="card"><header><h2>Open a session or a file</h2></header>
-          <p class="gc-none">With the session code of another device its flight can be followed live, or opened as a recording. Frames of the same radiosonde are merged, so parts received separately can be combined.</p>
+          <p class="gc-none">Enter the session code of another device to follow its flight live or to open the recording. Frames of the same radiosonde are merged, so you can combine parts received at different places.</p>
           <form class="sd-open" id="sd-by-code"><input class="input-base" id="sd-code-input" placeholder="Session code" aria-label="Session code" autocomplete="off" spellcheck="false"><button class="btn btn-slate"><svg class="ico" aria-hidden="true"><use href="#i-cloud-download"/></svg>Open session</button></form>
           <div class="sd-open"><button type="button" class="btn btn-slate" data-do="open"><svg class="ico" aria-hidden="true"><use href="#i-folder-open"/></svg>Open file</button><button type="button" class="btn btn-slate" id="sd-clear" data-do="clear" disabled><svg class="ico" aria-hidden="true"><use href="#i-trash-2"/></svg>Clear data</button></div>
           <p class="gc-none" id="sd-data-note" aria-live="polite"></p>
@@ -753,7 +753,7 @@ keepSonde();
   <div class="p-5">
     <p class="fw-prompt mb-1">Which board is in your sonde?</p>
     <p class="field-desc mb-1">The model is printed on the back of the board, inside the coil at its lower end.</p>
-    <p class="field-desc mb-4">Go by the printed model, not by the serial number of the sonde: RSM4x2 boards still turn up with <strong>W</strong> and <strong>X</strong> serials.</p>
+    <p class="field-desc mb-4">Use the printed model and not the serial number of the sonde to choose the board. RSM4x2 boards were also used in sondes with <strong>W</strong> and <strong>X</strong> serials.</p>
     <div class="boards">
       <button type="button" class="platform-btn active-4x4" id="plat-4x4" data-on-click="selectPlatform('RSM4x4')">
         <svg class="coil" viewBox="0 0 132 84" aria-hidden="true"><rect class="pcb" x="1" y="1" width="130" height="82" rx="7"/><rect class="trace" x="8.0" y="8.0" width="116" height="68" rx="9.0"/><rect class="trace" x="12.5" y="12.5" width="107" height="59" rx="7.5"/><rect class="trace" x="17.0" y="17.0" width="98" height="50" rx="6.0"/><rect class="trace" x="21.5" y="21.5" width="89" height="41" rx="4.5"/><text x="66" y="47" text-anchor="middle">RSM4x4</text></svg>
@@ -871,7 +871,7 @@ keepSonde();
     <div class="flex items-start gap-3">
       <label class="toggle mt-1"><input type="checkbox" id="cfg-radioEnablePA" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
       <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-radioEnablePA')">Transmitter on</span>
-      <p class="field-desc">Main switch of the transmitter. Off = no mode transmits, for tests on the bench.</p></div>
+      <p class="field-desc">Main switch of the transmitter. When it is off, no mode transmits, which is useful for tests on the bench.</p></div>
     </div>
   </div>
 </div>
@@ -915,10 +915,10 @@ keepSonde();
     <div class="flex items-start gap-3 md:col-span-2">
       <label class="toggle mt-1"><input type="checkbox" id="cfg-horusV3Enable" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
       <div><span class="font-bold cursor-pointer" data-on-click="toggleCheck('cfg-horusV3Enable')">Enable Horus V3</span>
-      <p class="field-desc">4FSK mode by Project Horus, encoder by Mark Jessop VK5QI. The callsign is sent in the packet, no ID has to be requested. Decoded down to a very low signal level. <a href="https://github.com/xssfox/horusbinaryv3" target="_blank" rel="noopener">Specification</a></p></div>
+      <p class="field-desc">4FSK mode by Project Horus, encoder by Mark Jessop VK5QI. The callsign is sent in the packet, so you don't have to request an ID. It can be decoded even when the signal is very weak. <a href="https://github.com/xssfox/horusbinaryv3" target="_blank" rel="noopener">Specification</a></p></div>
     </div>
     <div><label class="field-label">Frequencies (MHz)</label><input type="text" class="input-base font-mono" id="cfg-horusV3FreqTable" value="437.6" data-on-change="cfgChanged()" placeholder="437.6, 434.714">
-      <p class="field-desc">Up to several, separated by commas; every packet is sent on each of them. 437.6 and 434.714 are used in Poland and most of Europe. The data recorder and low-altitude fast transmission use the first one.</p></div>
+      <p class="field-desc">One or more frequencies, separated by commas. Every packet is sent on each of them. 437.6 and 434.714 are used in Poland and most of Europe. The data recorder and low-altitude fast transmission use the first one.</p></div>
     <div><label class="field-label">Payload callsign</label><input type="text" class="input-base font-mono" id="cfg-HORUS_V3_CALLSIGN" value="4FSKTEST-V3" maxlength="15" data-on-input="horusCallInput(this)" data-on-change="cfgChanged()">
       <p class="field-desc">Up to 15 letters, digits, <span class="font-mono">-</span> and <span class="font-mono">/</span>. Every character lengthens the packet by 6 bits.</p></div>
     <div><label class="field-label">Power</label><select class="input-base" id="cfg-horusV3RadioPower" data-on-change="horusPowerChanged('cfg-horusV3RadioPower')">
@@ -1004,7 +1004,7 @@ keepSonde();
       </select>
       <input type="text" class="input-base font-mono mt-2 hidden" id="cfg-aprsSymbolOverlay" value="O" maxlength="1" data-on-change="cfgChanged()" placeholder="symbol code">
       <p class="field-desc">Balloon = O, weather station = _. “Custom” accepts any APRS symbol code.</p></div>
-    <div class="flight-only"><label class="field-label">Symbol table</label><input type="text" class="input-base font-mono" id="cfg-aprsSymTable" value="/" maxlength="1" data-on-input="aprsTableInput(this)" data-on-change="cfgChanged()"><p class="field-desc">/ is the standard table with the balloon, the weather station and most other icons. A digit or a letter picks the other table and is drawn on the icon.</p></div>
+    <div class="flight-only"><label class="field-label">Symbol table</label><input type="text" class="input-base font-mono" id="cfg-aprsSymTable" value="/" maxlength="1" data-on-input="aprsTableInput(this)" data-on-change="cfgChanged()"><p class="field-desc">/ is the standard table with the balloon, the weather station and most other icons. A digit or a letter selects the alternate table and is drawn on the icon.</p></div>
     <div><label class="field-label">Digipeater path</label><input type="text" class="input-base font-mono" id="cfg-aprsDigi" value="WIDE2" maxlength="6" data-on-input="aprsCallInput(this)" data-on-change="cfgChanged()"><p class="field-desc">WIDE2 with SSID 1 is usual for flights. Empty = no relaying.</p></div>
     <div><label class="field-label">Digipeater SSID</label><input type="number" class="input-base" id="cfg-aprsDigiSsid" value="1" min="0" max="15" data-on-change="cfgChanged()"><p class="field-desc">Number of hops, the n in WIDE2-n.</p></div>
     <div class="md:col-span-2 flight-only"><label class="field-label">Operation mode</label>
@@ -1115,10 +1115,10 @@ keepSonde();
     <div class="flex items-start gap-3 md:col-span-2">
       <label class="toggle mt-1"><input type="checkbox" id="cfg-soundingEnable" data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
       <div><span class="font-bold cursor-pointer" data-on-click="toggleCheck('cfg-soundingEnable')">Enable the NFW Sounding Protocol</span>
-      <p class="field-desc">For atmospheric soundings. One frame per second with all measurements, their raw values, position, velocity and state of the sonde: GFSK, 4800 bit/s, Reed-Solomon error correction. Received in the <a href="#sounding">Sounding</a> section with an RTL-SDR. It transmits 37 % of the time, which takes about 28 mA on average at 100 mW.</p></div>
+      <p class="field-desc">For atmospheric soundings. One frame per second with all measurements, their raw values, position, velocity and state of the sonde: GFSK, 4800 bit/s, Reed-Solomon error correction. Received in the <a href="#sounding">Sounding Protocol</a> section with an RTL-SDR. It transmits 37 % of the time, which takes about 28 mA on average at 100 mW.</p></div>
     </div>
     <div><label class="field-label">Frequency</label><div class="unit-wrap"><input type="number" step="0.001" class="input-base font-mono" id="cfg-soundingFrequencyMhz" value="437.7" data-on-change="cfgChanged()"><span class="unit-label">MHz</span></div>
-      <p class="field-desc">The signal is 5.3 kHz wide (99 % of its power). Keep at least 15 kHz of distance from the other modes and from other sondes.</p></div>
+      <p class="field-desc">The signal is 5.3 kHz wide (99 % of its power). Keep a distance of at least 15 kHz from the other modes and from other sondes.</p></div>
     <div><label class="field-label">Callsign</label><input type="text" class="input-base font-mono" id="cfg-soundingCallsign" value="N0CALL" maxlength="10" data-on-input="soundingCallInput(this)" data-on-change="cfgChanged()">
       <p class="field-desc">Up to 10 letters, digits and <span class="font-mono">-</span>. Sent in every frame.</p></div>
     <div><label class="field-label">Power</label><select class="input-base" id="cfg-soundingRadioPower" data-on-change="cfgChanged()">
@@ -1131,8 +1131,8 @@ keepSonde();
             <option value="6">50 mW (17 dBm)</option>
             <option value="7" selected>100 mW (20 dBm)</option>
           </select>
-      <p class="field-desc">100 mW is recommended: the bit rate is 24 times that of Horus V3, so the receiver needs a considerably stronger signal.</p></div>
-    <p class="note md:col-span-2">The protocol has no time slots. Its frames are sent in the gaps between the other modes, which keep their schedule. With Horus V3 and APRS enabled at the default intervals the frames pause for 7 to 14 s at a time, so for a complete profile use it alone or with long intervals of the other modes. After landing one frame is sent every 10 s.</p>
+      <p class="field-desc">100 mW is recommended. The protocol is 24 times faster than Horus V3, so the receiver needs a much stronger signal.</p></div>
+    <p class="note md:col-span-2">The protocol has no time slots. Its frames are sent in the gaps between the other modes, which keep their schedule. With Horus V3 and APRS enabled at the default intervals there are pauses of 7 to 11 s between the frames. For a complete profile use the protocol alone or set long intervals for the other modes. After landing one frame is sent every 10 s.</p>
   </div>
 </div>
 
@@ -1182,8 +1182,8 @@ keepSonde();
     <div class="flex items-start gap-3 md:col-span-2">
       <label class="toggle mt-1"><input type="checkbox" id="cfg-weatherStationMode" data-on-change="exclusiveModeChanged(this)"><span class="toggle-slider"></span></label>
       <div><span class="font-bold cursor-pointer" data-on-click="toggleCheck('cfg-weatherStationMode')">Enable weather station mode</span>
-      <p class="field-desc">For a sonde that stays in one place. It sends an APRS weather report at a fixed interval, or only prints the values on the cable. The other radio modes and everything that belongs to a flight are off.</p>
-      <p class="field-desc station-only">What only matters in flight is hidden while this is on.</p></div>
+      <p class="field-desc">For a sonde that stays in one place. It sends an APRS weather report at a fixed interval, or only writes the values to the cable port. The other radio modes and all flight functions are off.</p>
+      <p class="field-desc station-only">Settings that are only used in flight are hidden while this is on.</p></div>
     </div>
     <div class="station-only md:col-span-2 mode-box">
       <div class="mode-head">What this station will do</div>
@@ -1192,13 +1192,13 @@ keepSonde();
     <div class="station-only"><label class="field-label">Time between reports</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-stationReportInterval" value="600" min="60" max="65535" data-on-change="limitedChanged(this)"><span class="unit-label">s</span></div>
       <p class="field-desc">10 minutes is usual. Reports more often than every 5 minutes only fill the shared channel. At least 60 s.</p></div>
     <div class="station-only"><label class="field-label">Random part</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-stationReportSpread" value="30" min="0" max="32767" data-on-change="limitedChanged(this)"><span class="unit-label">s</span></div>
-      <p class="field-desc">Each interval gets longer or shorter by a random time of up to this many seconds, so that two stations do not keep talking over each other. At most half of the time between reports.</p></div>
+      <p class="field-desc">Each interval gets longer or shorter by a random time of up to this many seconds, so that two stations do not transmit at the same time again and again. At most half of the time between reports.</p></div>
     <div class="station-only"><label class="field-label">Clean the humidity sensor at least every</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-stationReconditioningHours" value="24" min="0" max="65535" data-on-change="limitedChanged(this)"><span class="unit-label">h</span></div>
       <p class="field-desc">The station heats the sensor to about 138 °C for 30 s, which drives out water and dirt. It also does so when the sensor stays wet. 0 = never.</p></div>
     <div class="station-only md:col-span-2">
       <ul class="help-list">
         <li><strong>Mounting:</strong> outdoors in a ventilated radiation shield, out of the rain and the sun, with the boom hanging free. Keep the boom away from anything that burns: it gets hot when the sensor is cleaned.</li>
-        <li><strong>After a cleaning</strong> the temperature is left out for 3 minutes and the humidity for 5, until the boom has cooled down.</li>
+        <li><strong>After a cleaning</strong> the temperature is not reported for 3 minutes and the humidity for 5 minutes, until the boom has cooled down.</li>
         <li><strong>Status LED:</strong> a short flash every 5 s. Green: all is well. Orange: the position is not known yet. Red: a fault.</li>
       </ul>
     </div>
@@ -1259,7 +1259,7 @@ keepSonde();
       <option value="4">4 - List of values</option>
     </select>
     <div id="list-interval-row" class="mt-4 md:w-1/3"><label class="field-label">Time between two lines</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-xdataListInterval" value="1000" min="100" max="65535" data-on-change="limitedChanged(this)"><span class="unit-label">ms</span></div>
-      <p class="field-desc">A measurement takes 0.4 s, with an RPM411 0.6 s. In flight, where the radio comes first, a line comes about every 3 s.</p></div>
+      <p class="field-desc">A measurement takes 0.4 s, with an RPM411 0.6 s. In flight the transmissions have priority, so there is a line about every 3 s.</p></div>
     <div class="mt-3 space-y-2 text-xs">
       <div class="flex gap-2 items-baseline"><span class="font-mono w-16 shrink-0 font-bold">Mode 0</span><span>Nothing is sent or received. <span class="sonde-only">It can only be compiled in: without the port there would be no way back to these settings.</span></span></div>
       <div class="flex gap-2 items-baseline"><span class="font-mono w-16 shrink-0 font-bold">Mode 1</span><span><strong>115200 baud.</strong> Diagnostic messages in plain text and telemetry frames for Ground Control, which can also send commands to the sonde. Choose this for checks before the flight.</span></div>
@@ -1292,7 +1292,7 @@ keepSonde();
         <input type="number" step="0.1" class="input-base" id="cfg-ozonePumpTime" value="28.5" min="1" max="120" data-on-change="cfgChanged()">
         <span class="unit-label">s</span>
       </div>
-      <p class="field-desc">An error of 1 % makes 1 % error in the ozone.</p>
+      <p class="field-desc">An error of 1 % here causes an error of 1 % in the ozone.</p>
     </div>
     <div>
       <label class="field-label">Background current I₀ <span class="font-normal">(with O₃ destruction filter)</span></label>
@@ -1315,7 +1315,7 @@ keepSonde();
     <div><label class="field-label">Battery warning voltage</label><div class="unit-wrap"><input type="number" step="0.01" class="input-base" id="cfg-vBatWarnValue" value="0" min="0" data-on-change="cfgChanged()"><span class="unit-label">V</span></div>
       <p class="field-desc">0 = disabled.</p></div>
     <div><label class="field-label">Battery cut-off voltage</label><div class="unit-wrap"><input type="number" step="0.01" class="input-base" id="cfg-batteryCutOffVoltage" value="0" min="0" data-on-change="cfgChanged()"><span class="unit-label">V</span></div>
-      <p class="field-desc">The sonde switches off when the voltage stays below this value for 10 s. For NiMH cells, which a deep discharge damages (0.8 V per cell). 0 = off.</p></div>
+      <p class="field-desc">The sonde switches off when the voltage stays below this value for 10 s. Use it with NiMH cells, which are damaged by a deep discharge (below 0.8 V per cell). 0 = off.</p></div>
     <div class="flex items-start gap-3 md:col-span-2 rsm4x4-only flight-only">
       <label class="toggle mt-1"><input type="checkbox" id="cfg-ultraPowerSaveAfterLanding" data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
       <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-ultraPowerSaveAfterLanding')">Ultra power save after landing</span>
@@ -1349,7 +1349,7 @@ keepSonde();
         <div class="text-right whitespace-nowrap"><span id="power-hours" class="font-mono font-bold">-- h</span></div>
       </div>
 
-      <p class="field-desc mt-2">A transmission at 100 mW adds about <strong>75 mA</strong> while it lasts. The average includes only the NFW Sounding Protocol: with a frame every second it transmits 37 % of the time and takes about 28 mA on average at 100 mW, more than any other mode. A lower power or the default modes alone extend the operating time.</p>
+      <p class="field-desc mt-2">Every transmission at 100 mW takes about <strong>75 mA</strong>. The average above includes the transmissions of the NFW Sounding Protocol, but not of the other modes. The protocol transmits 37 % of the time and takes about 28 mA on average at 100 mW, more than any other mode. To extend the operating time, set a lower power or use only the other modes.</p>
     </div>
   </div>
 </div>
@@ -1381,7 +1381,7 @@ keepSonde();
   </div>
   <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-5">
     <div><label class="field-label">Receiver timeout watchdog</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-gpsTimeoutWatchdog" value="900000" data-on-change="cfgChanged()"><span class="unit-label">ms</span></div>
-      <p class="field-desc">Restarts the receiver after this time without a fix. 0 = never. Default 900000 (15 min). A receiver that has gone silent is restarted after 5 minutes.</p></div>
+      <p class="field-desc">Restarts the receiver after this time without a fix. 0 = never. Default 900000 (15 min). A receiver that stops responding is restarted after 5 minutes.</p></div>
     <div><label class="field-label">GNSS update rate</label>
       <select class="input-base" id="cfg-gpsUpdateRateHz" data-on-change="cfgChanged()">
         <option value="1">1 Hz, lowest power</option>
@@ -1444,7 +1444,7 @@ keepSonde();
         <div class="flex items-start gap-3">
           <label class="toggle mt-1"><input type="checkbox" id="cfg-gpsQzssEnable" data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
           <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-gpsQzssEnable')">Enable QZSS</span>
-          <p class="field-desc">Regional system over Japan, East and South-East Asia, Australia and the western Pacific. Elsewhere it brings nothing.</p></div>
+          <p class="field-desc">Regional system over Japan, East and South-East Asia, Australia and the western Pacific. It has no effect in other regions.</p></div>
         </div>
       </div>
     </div>
@@ -1456,7 +1456,7 @@ keepSonde();
         <div class="flex items-start gap-3">
           <label class="toggle mt-1"><input type="checkbox" id="cfg-gpsSbasEnable" checked data-on-change="sbasToggle()"><span class="toggle-slider"></span></label>
           <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-gpsSbasEnable')">SBAS (EGNOS / WAAS / MSAS)</span>
-          <p class="field-desc">Corrections from geostationary satellites (EGNOS, WAAS, MSAS) improve the accuracy. Costs a little power.</p></div>
+          <p class="field-desc">Corrections from geostationary satellites (EGNOS, WAAS, MSAS) improve the accuracy. Takes slightly more power.</p></div>
         </div>
         <div class="flex items-start gap-3">
           <label class="toggle mt-1"><input type="checkbox" id="cfg-gpsAssistNowAutonomous" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
@@ -1466,7 +1466,7 @@ keepSonde();
         <div class="flex items-start gap-3 rsm4x4-only">
           <label class="toggle mt-1"><input type="checkbox" id="cfg-gpsSpoofingDetection" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
           <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-gpsSpoofingDetection')">Spoofing detection</span>
-          <p class="field-desc">Raises the integrity warning in the telemetry when the receiver suspects a forged signal. A position the sonde cannot have reached raises it on all boards, also with this switch off.</p></div>
+          <p class="field-desc">Raises the integrity warning in the telemetry when the receiver suspects a forged signal. An impossible position raises the warning on all boards, even when this switch is off.</p></div>
         </div>
         <div class="flex items-start gap-3 rsm4x4-only">
           <label class="toggle mt-1"><input type="checkbox" id="cfg-gpsHardwareJammingMonitor" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
@@ -1497,7 +1497,7 @@ keepSonde();
         <div class="flight-only md:col-span-2">
           <label class="field-label">Extra quiet hold after fix</label>
           <div class="unit-wrap"><input type="number" class="input-base md:w-1/3" id="cfg-improvedGpsHoldAfterFix" value="20000" min="0" data-on-change="cfgChanged()"><span class="unit-label">ms</span></div>
-          <p class="field-desc">After the first fix the radio stays quiet this much longer, so that the receiver finds more satellites. Default 20000 (20 s), 0 = transmit at once.</p>
+          <p class="field-desc">How long the radio stays quiet after the first fix, so that the receiver can find more satellites. Default 20000 (20 s), 0 = transmit at once.</p>
         </div>
       </div>
     </div>
@@ -1539,7 +1539,7 @@ keepSonde();
     <div class="flex items-start gap-3">
       <label class="toggle mt-1"><input type="checkbox" id="cfg-sensorBoomEnable" checked data-on-change="sensorBoomToggle()"><span class="toggle-slider"></span></label>
       <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-sensorBoomEnable')">Enable sensor boom</span>
-      <p class="field-desc">Measures air temperature and humidity. Switch it off for a tracker without a boom. Pressure has a section of its own.</p></div>
+      <p class="field-desc">Measures air temperature and humidity. Switch it off for a tracker without a boom. The pressure has its own section.</p></div>
     </div>
     <div class="flight-only flex items-start gap-3">
       <label class="toggle mt-1"><input type="checkbox" id="cfg-sensorBoomPowerSaving" data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
@@ -1551,7 +1551,7 @@ keepSonde();
 
     <div id="sensorcal-mode-wrap" class="md:col-span-2 mode-box">
       <div class="mode-head">Sensor calibration mode</div>
-      <p class="field-desc mb-2">The calculation is the same in both modes. They differ in where the numbers that belong to your boom come from.</p>
+      <p class="field-desc mb-2">The calculation is the same in both modes. The difference is where the calibration values of your boom come from.</p>
       <div class="text-xs leading-relaxed space-y-1.5 mb-3">
         <div><strong>Factory:</strong> the coefficients that Vaisala determined for this boom, downloaded from SondeHub by serial number. The most accurate choice.</div>
         <div><strong>NFW:</strong> for a boom that SondeHub does not know. The curves of the sensors are the same in every RS41, and the sonde measures the three numbers that differ most at every start: it compares its thermometers with the temperature that you enter and heats the humidity sensor to find its zero.</div>
@@ -1627,7 +1627,7 @@ keepSonde();
     <div class="flex items-start gap-3 md:col-span-2">
       <label class="toggle mt-1"><input type="checkbox" id="cfg-autoTemperatureCalibration" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
       <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-autoTemperatureCalibration')">Auto temperature calibration</span>
-      <p class="field-desc">Determines the scale at every start. Ground Control shows it; enter it below to skip this step from then on.</p></div>
+      <p class="field-desc">Determines the scale at every start. Ground Control shows the result. Enter it below to skip this step at the next starts.</p></div>
     </div>
     <div id="set-measured" class="sonde-only md:col-span-2 note" hidden>
       <div>Found at this start: scales <strong id="set-found"></strong>. Entered as fixed values, they save the sonde the calibration at every start. They belong to this boom only.</div>
@@ -1641,7 +1641,7 @@ keepSonde();
             <option value="1" selected>1 - Known air temperature</option>
             <option value="2">2 - Temperature of the board, 5 to 32 °C</option>
           </select>
-          <p class="field-desc">Method 1 needs the sonde switched on at exactly the temperature given on the right. Method 2 uses the temperature of the board.</p></div>
+          <p class="field-desc">For method 1 the sonde has to be switched on at exactly the temperature given on the right. Method 2 uses the temperature of the board.</p></div>
         <div><label class="field-label">Known ambient temperature</label><div class="unit-wrap"><input type="number" step="0.1" class="input-base" id="cfg-environmentStartupAirTemperature" value="24" data-on-change="cfgChanged()"><span class="unit-label">°C</span></div>
           <p class="field-desc">Air temperature at the moment of switching on, for method 1.</p></div>
       </div>
@@ -1700,7 +1700,7 @@ keepSonde();
       <ul class="help-list">
         <li>Switch the sonde on and wait until the zero-humidity calibration has finished.</li>
         <li>Hold the sensor in saturated air, for example over hot water without touching it, with the sensor on the upper side, so that no drops form on it.</li>
-        <li>Wait until the scale stops changing. Sensors in order give 0.97 to 1.02; anything else usually means that the air was not saturated.</li>
+        <li>Wait until the scale stops changing. A good sensor gives 0.97 to 1.02. Any other value usually means that the air was not saturated.</li>
       </ul></div>
     </div>
   </div>
@@ -1720,7 +1720,7 @@ keepSonde();
         <option value="1" selected>1 - RPM411 module (RS41-SGP)</option>
         <option value="2" id="pressmode-opt-2">2 - Calculated from the altitude</option>
       </select>
-      <p class="field-desc">Mode 1 reads the RPM411 in the black connector in the middle of the board. Mode 2 starts from the sea-level pressure and follows the climb with the measured temperature and humidity; on 40 real flights the error was typically 0.2 hPa near the ground and 0.04 hPa in the stratosphere. On the way down it uses the pressures noted at every full km of the climb, there the error grows to about 2 hPa near the ground.</p></div>
+      <p class="field-desc">Mode 1 reads the RPM411 in the black connector in the middle of the board. Mode 2 starts from the sea-level pressure and follows the climb with the measured temperature and humidity; on 40 real flights the error was typically 0.2 hPa near the ground and 0.04 hPa in the stratosphere. On the way down it uses the pressures stored at every full km of the climb. The error then grows to about 2 hPa near the ground.</p></div>
     <div><label class="field-label">Sea-level pressure, QNH (mode 2)</label><div class="unit-wrap"><input type="number" step="0.01" class="input-base" id="cfg-seaLevelPressure" value="1013.25" data-on-change="cfgChanged()"><span class="unit-label">hPa</span></div>
       <p class="field-desc">Current QNH of your region. An error of 1 % here stays 1 % all the way up.</p></div>
     <div class="md:col-span-2"><label class="field-label">Correction factor of the RPM411 (mode 1)</label><div class="md:w-1/2"><input type="number" step="0.00001" min="0.95" max="1.05" class="input-base" id="cfg-rpm411PressureFactor" value="1.0014" data-on-change="rpm411FactorEdited()"></div>
@@ -1790,7 +1790,7 @@ keepSonde();
     <div class="flex items-start gap-3 mb-4">
       <label class="toggle mt-1"><input type="checkbox" id="cfg-privateLandingModeEnable" data-on-change="privateLandingToggle()"><span class="toggle-slider"></span></label>
       <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-privateLandingModeEnable')">Enable private landing</span>
-      <p class="field-desc">After the burst, below the altitude set here, the sonde transmits only on the private frequencies until it is switched off (or climbs on, because then the burst was a GPS error). It must have been above that altitude before.</p></div>
+      <p class="field-desc">After the burst, below the altitude set here, the sonde transmits only on the private frequencies until it is switched off. If it climbs again, the burst was a GPS error and the normal frequencies return. This works only if the sonde has been above that altitude before.</p></div>
     </div>
     <div id="private-landing-fields" class="grid grid-cols-1 md:grid-cols-2 gap-5">
       <div class="md:col-span-2"><label class="field-label">Switch-to-private altitude threshold</label>
@@ -1870,10 +1870,10 @@ keepSonde();
     <div class="flex items-start gap-3">
       <label class="toggle mt-1"><input type="checkbox" id="cfg-nfcEnable" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
       <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-nfcEnable')">Enable NFC</span>
-      <p class="field-desc">Without it a phone still switches the sonde on, but cannot read it.</p></div>
+      <p class="field-desc">When this is off, a phone can still switch the sonde on, but cannot read it.</p></div>
     </div>
     <div class="build-only"><label class="field-label" for="finder-message">Message for the finder</label><input type="text" class="input-base" id="finder-message" value="" maxlength="200" placeholder="If you have found this sonde, please call ..." data-on-change="cfgChanged()">
-      <p class="field-desc">Whoever finds the sonde and scans it sees this first. A phone number or an e-mail address is a good idea. The message is kept on the server together with the build, not in the sonde, and anyone who scans the sonde can read it.</p></div>
+      <p class="field-desc">This is the first thing that a person who finds and scans the sonde will see. Add a phone number or an e-mail address. The message is kept on the server together with the build, not in the sonde, and anyone who scans the sonde can read it.</p></div>
   </div>
 </div>
 
@@ -2067,7 +2067,7 @@ PAY ATTENTION TO THE CUT-OUT</pre>
 </div><!-- /fw-cards -->
 
 <footer class="fw-foot build-only">
-  <p><strong>Privacy.</strong> The configuration is processed on this server and on your device and is not shared with third parties. Visitors and IP addresses are not tracked. Every build is kept on the server of the author with its log, configuration and message for the finder, to run the service, to find errors, and so that a phone held to the sonde can look it up. Soundings received on the Sounding page are kept there under a session code, with callsign and position, unless this is switched off; anyone with the code can open them.</p>
+  <p><strong>Privacy.</strong> The configuration is processed on this server and on your device and is not shared with third parties. Visitors and IP addresses are not tracked. Every build is kept on the server of the author with its log, configuration and message for the finder, to run the service, to find errors, and so that a phone held to the sonde can look it up. Soundings received on the Sounding Protocol page are kept there under a session code, with callsign and position, unless this is switched off; anyone with the code can open them.</p>
   <p><strong>Disclaimer.</strong> The author (Franek SP5FRA, Nevvman18) accepts no liability for flights and transmissions made with this firmware or software. You alone are responsible for following the rules for unmanned balloons and for radio transmissions in your country.</p>
   <p>GPL-3.0</p>
 </footer>

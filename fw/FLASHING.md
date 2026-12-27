@@ -119,7 +119,7 @@ Wire it as follows:
 
 Open **Ground Control**, press **Connect** and choose the port of the adapter. The speed is found automatically. The guide *Connect the serial cable* on the same page shows the wiring step by step.
 
-With an OIF411 plugged in (`xdataPortMode = 3`) connect only GND and the RX pin of the adapter: two transmitters on the XDATA_RX line disturb each other.
+With an OIF411 plugged in (`xdataPortMode = 3`) connect only GND and the RX pin of the adapter, because two transmitters on the XDATA_RX line would disturb each other.
 
 
 ## Method A - OpenOCD (terminal, cross-platform)
@@ -145,7 +145,7 @@ openocd -f interface/stlink.cfg -f target/stm32f1x.cfg \
 ```
 
 **Newer boards (`RSM4x4` / `RSM4x5`, STM32L412):**
-On the L412, `stm32l4x unlock 0` drops read-out protection to level 0, which mass-erases a factory-locked chip. `stm32l4x option_load 0` restarts the chip with the new settings, which would otherwise wait for the next power-on. OpenOCD may report an error at this moment, because the chip resets under it.
+On the L412, `stm32l4x unlock 0` drops read-out protection to level 0, which mass-erases a factory-locked chip. `stm32l4x option_load 0` restarts the chip, so that the new protection settings are used immediately and not only after the next power-on. OpenOCD may report an error at this moment, because the chip restarts while it is connected.
 ```bash
 # 1. Remove the read-out protection (this erases a locked chip)
 openocd -f interface/stlink.cfg -f target/stm32l4x.cfg \
@@ -164,9 +164,9 @@ Notes:
 * `interface/stlink.cfg` selects an ST-Link programmer; `target/stm32f1x.cfg` / `target/stm32l4x.cfg` select the MCU family. These config files ship with OpenOCD.
 * `program ... verify reset exit 0x08000000` writes the `.bin`, verifies it, resets the chip so the firmware starts, then exits OpenOCD.
 * The protection-clearing steps are the one-time unlock. Once a sonde is unlocked you only need the final `program` step for future updates.
-* If the chip still counts as protected after the unlock, take its power away for half a minute (batteries out, ST-Link unplugged) and run the commands again.
+* If the chip is still reported as protected after the unlock, disconnect the power for half a minute (remove the batteries and unplug the ST-Link) and run the commands again.
 * If OpenOCD cannot attach because the chip is running or protected, add `-c "reset_config srst_only srst_nogate"` before the action, or briefly hold the sonde in reset while it connects.
-* RS41-NFW lets the processor sleep whenever it waits. A programmer can still reach it during the first 15 minutes after power-on. If it cannot attach later, switch the sonde off and on, or connect under reset.
+* RS41-NFW puts the processor to sleep whenever it has nothing to do. A programmer can still connect during the first 15 minutes after power-on. If it cannot connect later, switch the sonde off and on again, or connect under reset.
 
 
 ## Method B - STM32CubeProgrammer (GUI, Windows / Linux)
