@@ -51,7 +51,7 @@ You need an RS41, an ST-Link and Chrome or Edge on a computer. The rest of this 
         * Received in the browser with an RTL-SDR, see [Sounding Protocol](https://nfw.flada.ovh/#sounding)
 * Thorough support of RS41 hardware, including GPS, radio, power circuitry, heaters etc., timers ...and:
 * **Precise atmospheric measurements from the original silver sensor boom** - external air **temperature** and **relative humidity**, read through hardware timers with custom correction algorithms, using **factory calibration** data, for fast, low-noise output!
-* **Usage of original Vaisala sensor stalk calibration data** - allows to reproduce readings 1:1 of what you see when you receive one! If you don't have the data of your boom, the sonde can calibrate itself at the start (NFW calibration, on all boards)
+* **Usage of original Vaisala sensor stalk calibration data** - allows to reproduce readings 1:1 of what you see when you receive one! This is the default and recommended mode. Only if SondeHub has no data for your boom, let the sonde calibrate itself at the start (NFW calibration, less accurate, on all boards)
 * **Corrections known from professional soundings** - heating of the temperature sensor by sunlight and by the airflow, slow response of the humidity sensor in the cold, dependence of the humidity sensor on air pressure, the ground-check factor of the RPM411 and its error in thin air
 * **Simple usage** of sensor boom - just type in the serial number in the sounding software and the firmware will be compiled ready-to-launch, without the need for any hard calibration procedures!
 * Automatic calibration modes - **temperature check**, **humidity check** and reconditioning - all automatic to ensure best accuracy

@@ -1297,7 +1297,7 @@ function formProblem() {
   // The factory calibration needs the coefficients of the sonde, unless the boom is off: then nothing is measured
   if (cfgOn('sensorBoomEnable') && cfgField('sensorCalibrationMode').value === '2' && !(factoryCal && factoryCal.cal)) {
     updateSensorCalVisibility();
-    setFactoryCalStatus('Download the calibration of your sonde first, or choose the NFW calibration.', false);
+    setFactoryCalStatus('Download the calibration of your sonde first. Choose the NFW calibration only if SondeHub has no data for it.', false);
     document.getElementById('sensorcal-mode-wrap').scrollIntoView({behavior:'smooth', block:'center'});
     return true;
   }

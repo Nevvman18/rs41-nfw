@@ -602,21 +602,21 @@ unsigned long sensorBoomPowerSavingInterval = 10000; // Longest time between rea
    Selects where the calibration values of your sonde come from. The calculation is the
    same in both modes, and both work on all boards.
 
-     1 - NFW calibration, for a sonde whose factory data cannot be found. The curves of the
-         sensors are the same in every RS41 (checked on 434 sondes made from 2016 to 2026).
-         Sondes differ mainly in three numbers: the scale of
-         each of the two temperature sensors and the capacitance of the dry humidity sensor.
-         The firmware measures them at the start-up (Sections 16 and 17).
-
-     2 - Factory (Vaisala) calibration (default, the most accurate). Uses the coefficients
-         that Vaisala measured for this sonde and stored in its memory. The Sounding
+     2 - Factory (Vaisala) calibration (default, RECOMMENDED, the most accurate). Uses the
+         coefficients that Vaisala measured for this sonde and stored in its memory. The Sounding
          Software fetches them from SondeHub by the serial number and fills them in below.
+
+     1 - NFW calibration (fallback, less accurate). Only for a sonde whose factory data cannot
+         be found. The curves of the sensors are the same in every RS41 (checked on 434 sondes
+         made from 2016 to 2026). Sondes differ mainly in three numbers: the scale of each of the
+         two temperature sensors and the capacitance of the dry humidity sensor. The firmware
+         measures them at the start-up (Sections 16 and 17).
 
    NOTE: The zeros below mean "not loaded" and give a sensor error in mode 2. Mode 1 needs
    nothing here.
    ============================================================ */
 #if defined(RSM4x4) || defined(RSM4x2)
-constexpr uint8_t sensorCalibrationMode = 2;   // 1 = NFW, 2 = factory (Vaisala)
+constexpr uint8_t sensorCalibrationMode = 2;   // 2 = factory (Vaisala, recommended), 1 = NFW (fallback)
 
 // --- Factory calibration coefficients (filled per-serial from SondeHub) ---
 // Reference resistors (Ohm) / capacitors (pF):

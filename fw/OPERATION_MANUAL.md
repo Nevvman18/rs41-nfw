@@ -337,8 +337,10 @@ The firmware also reads the **MCU's own internal temperature sensor** (both boar
 
 A master switch, `sensorCalibrationMode` (Section 15b), chooses where the numbers that belong to your sonde come from. The calculation and the corrections are the same in both modes, and both work on all boards.
 
-* **`1` - NFW calibration.** For a boom whose factory data was never received. The curves of the sensors are the same in every RS41 (checked on 434 sondes made from 2016 to 2026). Sondes differ mainly in three numbers: the scale of each of the two temperature sensors and the capacitance of the dry humidity sensor. The firmware measures them at every start-up, see [Temperature calibration](#temperature-calibration) and [Humidity calibration](#humidity-calibration).
-* **`2` - Vaisala factory (default).** Reproduces the boom's **original Vaisala factory calibration**, using the per-boom coefficients (temperature polynomials, the full humidity `matrixU` surface and its dependence on air pressure) downloaded from SondeHub by serial number. **Expected accuracy is the same you get from a normally received factory sonde.** The factory data belongs to one specific boom, so coefficients are never interchangeable between serials.
+**Use the factory calibration whenever SondeHub has the data for your boom.** It is more accurate, and nothing has to be measured at the start.
+
+* **`2` - Vaisala factory (default, recommended).** Reproduces the boom's **original Vaisala factory calibration**, using the per-boom coefficients (temperature polynomials, the full humidity `matrixU` surface and its dependence on air pressure) downloaded from SondeHub by serial number. **Expected accuracy is the same you get from a normally received factory sonde.** The factory data belongs to one specific boom, so coefficients are never interchangeable between serials.
+* **`1` - NFW calibration (fallback).** Only for a boom whose factory data was never received by SondeHub. It is less accurate: up to 16 km the uncertainty of the temperature is 0.6 °C instead of 0.3 °C, and it depends on the air temperature entered for the start. The curves of the sensors are the same in every RS41 (checked on 434 sondes made from 2016 to 2026). Sondes differ mainly in three numbers: the scale of each of the two temperature sensors and the capacitance of the dry humidity sensor. The firmware measures them at every start-up, see [Temperature calibration](#temperature-calibration) and [Humidity calibration](#humidity-calibration).
 
 > [!NOTE]
 > Factory mode is set up in the Sounding Software's sensor-boom section: choose *Factory (Vaisala)* and enter the serial **engraved on the silver measurement boom** (the central part of its structure, not the mainboard). For best results use a matching boom + sonde pair that share the same serial (printed on the styrofoam packaging and on the boom). You may also pair the boom with any mainboard and enter only the boom serial, but because the factory data also captures the original mainboard's small imperfections, expect a deviation of readings with a mismatched board (from empirical home testing) - it may equally well read perfectly, this is just the worst case to be aware of.
@@ -367,7 +369,7 @@ Sources: [Lee et al. 2022](https://doi.org/10.5194/amt-15-1107-2022) and [von Ro
 ### Temperature calibration
 
 > [!NOTE]
-> **NFW calibration** only. With the factory calibration nothing has to be measured.
+> **NFW calibration** only. With the factory calibration, which is recommended, nothing has to be measured.
 
 The resistance of the platinum sensors differs from sonde to sonde by up to 25 %. This difference is described by one number, the scale (Section 16). The firmware determines the scale of the air temperature sensor at power-on, for which it has to know the temperature of the air. There are three ways:
 1. **Temperature you enter** (`autoTemperatureCalibration = true`, `autoTemperatureCalibrationMethod = 1`): read a good thermometer, set `environmentStartupAirTemperature`, leave the sonde next to the thermometer for about 15 minutes and switch it on there. This is the most accurate way. An error in the entered value stays in all later readings: 1 C at the start becomes 0.7 C at -60 C.
@@ -381,7 +383,7 @@ A sonde that restarts by itself (watchdog, a dip of the battery voltage, `autoRe
 ### Humidity calibration
 
 > [!NOTE]
-> **NFW calibration** only. With the factory calibration none of the routines below are run.
+> **NFW calibration** only. With the factory calibration, which is recommended, none of the routines below are run.
 
 The humidity follows from the **capacitance** of the sensor and its temperature, with the same curves as in factory mode. Only the capacitance of the dry sensor is different in every sonde (Section 17). Enable the module with `humidityModuleEnable`.
 

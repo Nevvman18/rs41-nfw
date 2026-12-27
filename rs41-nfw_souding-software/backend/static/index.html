@@ -1553,14 +1553,14 @@ keepSonde();
       <div class="mode-head">Sensor calibration mode</div>
       <p class="field-desc mb-2">The calculation is the same in both modes. The difference is where the calibration values of your boom come from.</p>
       <div class="text-xs leading-relaxed space-y-1.5 mb-3">
-        <div><strong>Factory:</strong> the coefficients that Vaisala determined for this boom, downloaded from SondeHub by serial number. The most accurate choice.</div>
-        <div><strong>NFW:</strong> for a boom that SondeHub does not know. The curves of the sensors are the same in every RS41, and the sonde measures the three numbers that differ most at every start: it compares its thermometers with the temperature that you enter and heats the humidity sensor to find its zero.</div>
+        <div><strong>Factory (recommended):</strong> the coefficients that Vaisala determined for this boom, downloaded from SondeHub by serial number. This is the most accurate mode.</div>
+        <div><strong>NFW:</strong> less accurate, only for a boom that SondeHub does not know. The curves of the sensors are the same in every RS41, and the sonde measures the three numbers that differ most at every start: it compares its thermometers with the temperature that you enter and heats the humidity sensor to find its zero.</div>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div><label class="field-label">Calibration mode</label>
           <select class="input-base" id="cfg-sensorCalibrationMode" data-on-change="sensorCalModeChanged()">
-            <option value="1">1 - NFW calibration</option>
-            <option value="2" selected>2 - Factory (Vaisala, from SondeHub) (default)</option>
+            <option value="2" selected>2 - Factory (Vaisala, from SondeHub) (default, recommended)</option>
+            <option value="1">1 - NFW calibration (only without factory data)</option>
           </select>
         </div>
       </div>
