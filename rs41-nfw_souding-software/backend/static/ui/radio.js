@@ -260,12 +260,12 @@ export class RadioView {
           if (t + step < p.start || t >= p.end) continue;
           const left = channels.indexOf(s.modes[p.mode].mhz) * col;
           for (let k = 0; k < 2; k++) {                       // two looks at the signal per line
-            const power = spectrum(p.mode, t + k * step / 2 - p.start, p.end - p.start);
+            const power = spectrum(p.mode, t + k * step / 2 - p.start, p.end - p.start), share = p.mode === 'sounding' ? .1 : .5;   // as strong as the others, its faint edges would look like twice the bandwidth
             for (let x = Math.ceil(left); x < Math.min(W, left + col); x++) {
               const bin = f => Math.floor((f * SPAN - SPAN / 2) * N / RATE), to = Math.max(bin((x + 1 - left) / col), bin((x - left) / col) + 1);
               let best = 0;
               for (let i = bin((x - left) / col); i < to; i++) best = Math.max(best, power[(i + N) % N]);
-              line[x] += best / 2;
+              line[x] += best * share;
             }
           }
         }

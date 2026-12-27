@@ -83,7 +83,7 @@ The Firmware Builder has three **profiles** to start from: a flight with the bes
 
 ### Settings kept in the sonde (RSM4x4 / RSM4x5)
 
-On the newer boards the settings can be changed without compiling and flashing again. Connect the sonde [over the cable](./FLASHING.md#connecting-the-serial-interface-to-the-sonde) and open the **Settings** tab of Ground Control. It appears by itself when the sonde can do it, and shows the settings of this sonde in the same form as the Firmware Builder. *Save in the sonde* lists the changes, writes them into the memory of the processor and restarts the sonde, which then works with them. They stay there without power as well.
+On the newer boards the settings can be changed without compiling and flashing again. Connect the sonde [over the cable](./FLASHING.md#connecting-the-serial-interface-to-the-sonde) and open the **Firmware settings** tab of Ground Control. It appears by itself when the sonde can do it, and shows the settings of this sonde in the same form as the Firmware Builder. *Save in the sonde* lists the changes, writes them into the memory of the processor and restarts the sonde, which then works with them. They stay there without power as well.
 
 * **What can be changed.** Every setting of the Firmware Builder: callsigns, frequencies, intervals, power, sensors, pressure, heating, GNSS, the profiles. The factory calibration too: enter the serial number of the sonde, download its data and save. So one `.bin` fits every RSM4x4, and what makes the sondes different is entered over the cable.
 * **NFW calibration.** After the sonde has calibrated itself, the tab offers to keep the measured scales. The next start is then shorter and does not depend on the surroundings.
@@ -147,7 +147,7 @@ The button only acts after start-up has fully completed. Hold time may vary roug
 
 ### NFC (RSM4x4 / RSM4x5)
 
-Hold a phone to the sonde and it shows how the sonde is doing. No app, no cable, nothing to set up. Switch NFC on, hold the phone against the lower end of the sonde, near the button, and tap the notification. The antenna of an iPhone is at its upper edge (XS and newer read tags without an app), that of most Android phones in the middle of the back.
+Hold a phone to the sonde and it shows how the sonde is doing. No app, no cable, nothing to set up. Switch NFC on, hold the phone flat against the lower part of the back of the sonde, where its coil is, and tap the notification. The antenna of an iPhone is at its upper edge (XS and newer read tags without an app), that of most Android phones in the middle of the back. The guide *Read the sonde with a phone* on the page shows it. Tested with an iPhone 18 Pro, a Samsung Galaxy S26 and a Xiaomi 12 Pro.
 
 The page has:
 * what the sonde is doing now, *Ready for launch* for example, and what to check when something is wrong,
@@ -499,7 +499,7 @@ The pump efficiency table is the one of Komhyr (1986) for the SPC-6A with 3.0 cm
 
 An ECC sensor has two chambers. The **cathode** gets a weak solution of potassium iodide (KI) with potassium bromide and a phosphate buffer, which keeps it neutral. The **anode** gets the same solution saturated with KI. If the manual of your sensor gives other amounts, follow the manual.
 
-**What you need:** the salts below in reagent grade, water distilled at least twice, a scale that shows 0.01 g, a measuring flask, two clean dark bottles, and two syringes of 5 ml: one is only for the cathode, the other only for the anode.
+**What you need:** the salts below in reagent grade (about 150 g of KI in all), water distilled at least twice, a scale that shows 0.01 g, a measuring flask of 1 litre, a dark bottle of 1 litre, a bottle of 100 ml, and two syringes of 5 ml: one is only for the cathode, the other only for the anode. The recipe is the one of Komhyr (NOAA Technical Memorandum ERL ARL-149, 1986) and of WMO/GAW report 201, table 2-2.
 
 **Cathode solution**, amounts for 1 litre:
 
@@ -511,13 +511,13 @@ An ECC sensor has two chambers. The **cathode** gets a weak solution of potassiu
 
 The phosphates are sold with different amounts of crystal water, so read the label. For the same effect replace
 
-* 5.0 g of Na2HPO4 · 12 H2O with 3.73 g of Na2HPO4 · 7 H2O or 1.98 g of the anhydrous salt,
+* 5.0 g of Na2HPO4 · 12 H2O with 3.74 g of Na2HPO4 · 7 H2O, 2.49 g of Na2HPO4 · 2 H2O or 1.98 g of the anhydrous salt,
 * 1.25 g of NaH2PO4 · H2O with 1.41 g of NaH2PO4 · 2 H2O or 1.09 g of the anhydrous salt.
 
-1. Fill the flask halfway with the water, 500 ml for 1 litre.
-2. Add the four salts one after another and shake until each is dissolved completely.
-3. Fill up with water to the final volume and shake again.
-4. Write the type and the date on the bottle.
+1. Pour 500 ml of the water into the measuring flask.
+2. Add the salts in the order of the table. Shake after each one until it is dissolved completely.
+3. Fill up with water to exactly 1000 ml and shake again.
+4. Pour the solution into the dark bottle and write the type and the date on it.
 
 One flight takes about 15 ml of it: 3 ml and 2 ml more for storage a few days before, 5 ml for rinsing and 3 ml on the day of the flight. If you make less than a litre, the buffer salts are the difficult part: 250 ml of the half buffer need only 0.16 g of NaH2PO4 · H2O.
 
@@ -525,17 +525,25 @@ One flight takes about 15 ml of it: 3 ml and 2 ml more for storage a few days be
 
 1. Pour 50 ml of the finished cathode solution into a bottle of 100 ml.
 2. Add 125 g of KI and shake for a few minutes. The bottle gets cold while the salt dissolves.
-3. Let it warm up to room temperature and shake once more. Undissolved crystals have to remain at the bottom: they show that the solution is saturated.
+3. Let it warm up to room temperature and shake once more. Undissolved crystals have to remain at the bottom: they show that the solution is saturated. If none are left, add more KI.
 4. For filling take only the clear liquid above the crystals. A flight needs about 3 ml.
 
-**Filling the sensor**, 3 to 7 days before the flight:
+**First filling, 3 to 7 days before the flight** (up to 3 weeks is fine):
 
-1. Put 3.0 ml of the cathode solution into the cathode chamber.
-2. Wait 2 minutes, so that the bridge between the chambers soaks it up.
-3. Put 1.5 ml of the anode solution into the anode chamber.
-4. After the first run with clean and with ozonised air add 2 ml to the cathode, connect the two wires of the cell with each other and keep the sensor in a dark, clean place.
+1. Run the sensor for 10 minutes on air without ozone. The motor should take less than 115 mA (SPC-6A) or 100 mA (EN-SCI).
+2. Lead air with much ozone, more than 10 ppm, through the tubes, the pump and the empty cathode chamber for 30 minutes, then air without ozone for 5 minutes.
+3. Put 3.0 ml of the cathode solution into the cathode chamber.
+4. Wait 2 minutes, so that the bridge between the chambers soaks it up. Then put 1.5 ml of the anode solution into the anode chamber.
+5. Run 10 minutes on air without ozone, 10 minutes with so much ozone that the cell gives 5 μA, and 10 minutes without ozone again.
+6. Add 2 ml to the cathode, connect the two wires of the cell with each other and keep the sensor in a dark, cool place.
 
-On the day of the flight pour both chambers out, rinse the cathode with 5 ml of fresh cathode solution and fill in 3.0 ml and 1.5 ml of fresh solutions. Now measure the background current and the pump.
+**On the day of the flight:**
+
+1. Pour both chambers out. Rinse the cathode with 5 ml of fresh cathode solution and pour that out, too.
+2. Put in 3.0 ml of fresh cathode solution and 1.5 ml of fresh anode solution, and disconnect the wires from each other.
+3. Run 10 minutes on air without ozone. The current should be below 0.05 μA now.
+4. Run 5 minutes at 5 μA, then on air without ozone again. Within the first minute the current has to fall by at least 80 %. After 10 minutes note it: this is the `ozoneBackgroundCurrent`.
+5. Measure the time for 100 ml of air five times. The mean is the `ozonePumpTime`.
 
 **Keeping and handling:**
 
@@ -656,20 +664,20 @@ The Data Recorder runs on **both** board revisions (the older RSM4x2 fits it bec
 
 ## Receiving a sounding
 
-The *Sounding* section of the Sounding Software receives the [NFW Sounding Protocol](#nfw-sounding-protocol-rsm4x4--rsm4x5), shows the flight live and calculates what weather services calculate from a sounding. No program has to be installed: the page works the RTL-SDR over WebUSB, and the signal is decoded in the browser.
+The *Sounding Protocol* section of the Sounding Software receives the [NFW Sounding Protocol](#nfw-sounding-protocol-rsm4x4--rsm4x5), shows the flight live and calculates what weather services calculate from a sounding. No program has to be installed: the page works the RTL-SDR over WebUSB, and the signal is decoded in the browser.
 
 ### What you need
 
 * **RTL-SDR** with an R820T, R828D, R860, FC0013 or E4000 tuner, for example an RTL-SDR Blog V3 or V4.
 * **Chrome or Edge** on a computer or an Android phone. Saved soundings and sessions of others open in every browser.
-* **An antenna** for 437 MHz in the open, a quarter-wave ground plane (element 16.3 cm) for example, and a preamplifier next to it when the cable is long.
+* **A vertical antenna for the 70 cm band** (430-440 MHz) in the open. A quarter-wave ground plane with an element of 16.4 cm and four radials of 17.2 cm covers the whole band, so the frequency of the sonde can be chosen freely. Add a preamplifier next to it when the cable is long.
 * **A driver that lets the browser in.** Windows needs WinUSB (with [Zadig](https://zadig.akeo.ie)). On Linux the TV driver has to release the stick, the rules of the package `rtl-sdr` do that. macOS and Android need nothing.
 
 The guide *Set up the receiver* shows it step by step.
 
 ### From the ground check to the landing
 
-1. Compile the firmware with the protocol enabled, open *Sounding* and set the same frequency under *Receiver*.
+1. Compile the firmware with the protocol enabled, open *Sounding Protocol* and set the same frequency under *Receiver*.
 2. *Connect receiver* and choose the RTL-SDR. When the carrier is off, by the oscillators of the sonde and of the stick, the page finds it within ±40 kHz.
 3. Enter the characters of the verification. The [session](#sessions) starts and its code appears.
 4. Switch the sonde on and wait for the green light. The launch is recognised automatically, and so are the burst and the landing.
@@ -679,8 +687,8 @@ The guide *Set up the receiver* shows it step by step.
 | Tab | Shows |
 | --- | --- |
 | Overview | present values, skew-T log-p diagram, hodograph, flight data, and the analysis: parcels, indices, wind and shear, characteristic levels, inversions, standard pressure levels |
-| Profiles | temperature, dew point, humidity, wind, vertical speed and ozone against the altitude, ascent or descent |
-| Time series | the same quantities, the battery, the satellites and others against the time |
+| Plots and numbers | temperature, humidity, pressure, altitude, speed, ozone, the battery, the satellites and others against the time |
+| Vertical profiles | temperature, dew point, humidity, wind, vertical speed and ozone against the altitude, ascent or descent |
 | Map | track with launch, burst and landing, quality of the position |
 | Receiver | spectrogram, frequency, gain, correction, bias tee, signal-to-noise ratio, repaired bytes, statistics |
 | Radiosonde | state of the sonde, raw readings of the sensors, its settings |

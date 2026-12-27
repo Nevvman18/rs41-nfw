@@ -213,8 +213,8 @@ There is no NFC chip on the board. What it has is the bare minimum around the co
 * a transistor on `PA10` loads the coil. The phone notices that in its own field, and this is how the sonde answers.
 
 Everything else is up to the firmware. On RSM4x4 and RSM4x5 RS41-NFW works as a read-only NFC Forum Type 5 tag (ISO/IEC 15693) with a web address in it, see [NFC in the Operation Manual](../fw/OPERATION_MANUAL.md#nfc-rsm4x4--rsm4x5) and `nfc.h`:
-* the phone sends 2 bits every 75.5 μs, as the place of one 9.4 μs gap. An interrupt on `PA11` notes the time of each,
-* the answer has to begin 320.9 μs after the request, give or take 2.3 μs. It switches the load at 423.75 kHz, 26.5 kbit/s. `TIM1` with two DMA channels does that, so the rest of the firmware goes on meanwhile.
+* the phone sends 2 bits every 75.5 μs, as the place of one 9.4 μs gap. An interrupt on `PA11` notes the time of each. The pulse there begins late, the later the stronger the field: with different phones it was 3.8 to 9.1 μs long. Its end is sharp,
+* the answer has to begin 320.9 μs after the end of the last gap, give or take 2.3 μs. It switches the load at 423.75 kHz, 26.5 kbit/s. `TIM1` with two DMA channels does that, so the rest of the firmware goes on meanwhile.
 
 While a phone is near, `PA6` reads as if the button were pressed: the field and the button bring up the same gate.
 

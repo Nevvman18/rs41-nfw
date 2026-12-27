@@ -12,7 +12,9 @@
 // The answer has to begin 320.9 us after the request, at most 2.3 us off. Interrupts take the request
 // apart, and a timer with two DMA channels sends the answer, so the rest of the firmware goes on.
 //
-// All the times below are in ticks of a timer with 10 MHz.
+// All the times below are in ticks of a timer with 10 MHz. The clock of the processor is off by up to 1 %,
+// which adds up to a whole bit within an answer. So every request also tells how fast the clock runs: its
+// length is known exactly, and the answer follows the rhythm of the phone.
 
 #ifndef NFW_NFC_H
 #define NFW_NFC_H
@@ -27,7 +29,7 @@ static uint8_t          nfcMemory[nfcBlocks * nfcBlockBytes];
 static uint8_t          nfcUid[8];                      // the last byte first, as it is sent
 static uint8_t          nfcWave[8 + 16 * nfcMaxAnswer + 7];   // the load in every half of a bit: on (nfcLoad) or off
 static volatile uint32_t nfcGapAt = 0, nfcRequestAt = 0;      // millis() of the last gap and of the last valid request
-static volatile uint32_t nfcGaps = 0, nfcFrames = 0, nfcBadFrames = 0, nfcAnswers = 0;   // since the start, for the log
+static volatile uint32_t nfcGaps = 0, nfcFrames = 0, nfcBadFrames = 0, nfcAnswers = 0, nfcEchoes = 0;   // since the start, for the log
 
 // CRC of ISO/IEC 13239: with the CRC of a frame included it gives 0xF0B8
 static uint16_t nfcCrc(const uint8_t* data, uint8_t size) {
@@ -179,10 +181,33 @@ static uint16_t nfcEncode(uint8_t* answer, uint8_t size) {
 
 /* ---- The timers ---------------------------------------------------------------------------------
    TIM15 measures the time between the gaps. TIM1 makes the 423.75 kHz: every 8 periods, which is half of
-   a bit, one DMA channel gives it the next load and another the next length of a period (188.8 periods of
-   the processor clock on average). TIM1 also heats the humidity module at more than half power: the
+   a bit, one DMA channel gives it the next load and another the next length of a period (about 188.8 periods
+   of the processor clock). TIM1 also heats the humidity module at more than half power: the
    answer takes it over and gives it back. */
-static const uint8_t nfcPeriods[19] = { 188, 188, 188, 188, 187, 188, 188, 188, 188, 187, 188, 188, 188, 188, 187, 188, 188, 188, 187 };   // one less, as the timer wants it
+static uint8_t  nfcPeriods[128];                        // one less, as the timer wants it. After the last one it starts over
+static int32_t  nfcAnswerAfter = 3204;                  // from the end of the last gap of the request to the answer
+static uint32_t nfcTook = 0, nfcSlots = 0;              // of the latest requests together: ticks, and slots of 9.44 us
+
+// A request with this many slots took so many ticks. A period of the load is a quarter of a slot. From the end of the last gap
+// to the answer it is 34 slots, and the detector notices the end about 0.5 us late. The gaps are known to 0.1 us or so, which
+// is little for a request and much for an answer that is ten times longer: hence the average.
+static void nfcFollow(uint32_t took, uint32_t slots, bool afresh) {
+  if (afresh) nfcTook = nfcSlots = 0;
+  nfcTook  += took;
+  nfcSlots += slots;
+  if (nfcSlots > 8192) {
+    if (nfcSlots & 1) { nfcTook -= nfcTook / nfcSlots; nfcSlots--; }   // half a slot lost would already be too much
+    nfcTook /= 2; nfcSlots /= 2;
+  }
+  nfcAnswerAfter = nfcTook * 34 / nfcSlots - 5;
+  const uint32_t steps = nfcTook * 2, whole = steps / nfcSlots, rest = steps % nfcSlots;
+  uint32_t part = nfcSlots / 2;
+  for (uint8_t& period : nfcPeriods) {
+    period = whole - 1;
+    part += rest;
+    if (part >= nfcSlots) { part -= nfcSlots; period++; }
+  }
+}
 
 // Ticks since the start. TIM15 has 16 bits: 6.5 ms, a request is shorter
 static uint32_t nfcTime() {
@@ -269,7 +294,7 @@ static void nfcSend(uint16_t halves, uint32_t from) {
   TIM1->ARR  = wait * 8 - 50;                           // the first period is the wait. What follows here takes about 50 steps of the clock
   TIM1->EGR  = TIM_EGR_UG;
   TIM1->SR   = 0;
-  TIM1->ARR  = nfcPeriods[18];                          // these come after it, the DMA brings the rest
+  TIM1->ARR  = nfcPeriods[sizeof(nfcPeriods) - 1];      // these come after it, the DMA brings the rest
   TIM1->RCR  = 7;
   TIM1->CCR3 = nfcWave[0];
   TIM1->DIER = TIM_DIER_UDE | TIM_DIER_CC1DE;
@@ -281,25 +306,40 @@ extern "C" void DMA1_Channel6_IRQHandler(void) { nfcStop(); }
 
 /* ---- The request -------------------------------------------------------------------------------- */
 static uint8_t  nfcData[nfcMaxRequest];
-static uint32_t nfcFirst   = 0;                         // the first gap of the frame
+static uint32_t nfcFirst   = 0, nfcFirstEnd = 0;        // the first gap of the frame
+static uint32_t nfcLast    = 0, nfcLastPlace = 0;       // the latest one, and in which 9.44 us of the frame it was
 static uint8_t  nfcSymbols = 0;
 static enum : uint8_t { NFC_IDLE, NFC_START, NFC_DATA } nfcState = NFC_IDLE;
 
-// The answer starts 4352 periods of 13.56 MHz after the last gap of the request, which is 9.44 us long
-static void nfcReply(uint32_t gap, uint8_t* answer, uint8_t size) {
-  if (size) nfcSend(nfcEncode(answer, size), gap + 94 + 3209 - 8);           // the detector and the interrupt are about 0.8 us late
+// The end of the gap that began just now. The stronger the field, the later the detector notices the beginning: 2 us with one
+// phone, 6 us with another. The end is always sharp, and the phone counts from it as well.
+static uint32_t nfcGapEnd(uint32_t now) {
+  uint32_t end;
+  do end = nfcTime(); while (!(GPIOA->IDR & GPIO_IDR_ID11) && end - now < 130);
+  return end;
+}
+
+static void nfcReply(uint32_t end, uint8_t* answer, uint8_t size) {
+  if (size) nfcSend(nfcEncode(answer, size), end + nfcAnswerAfter);
 }
 
 // A gap in the field of the phone
 static void nfcGap(uint32_t now) {
   uint8_t answer[nfcMaxAnswer];
   if (nfcSending) {
-    if ((int32_t)(now - nfcSendFrom) > 500) { nfcMask(true); return; }       // that is the load of the sonde itself. Not until it is done
+    if ((int32_t)(now - nfcSendFrom) > 500) {           // that is the load of the sonde itself. Not until it is done
+      nfcMask(true);
+      nfcEchoes++;
+      return;
+    }
     nfcStop();                                          // it was not the last gap yet
   }
 
-  const uint32_t passed = now - nfcFirst;
-  const uint32_t slot   = passed < 125000UL ? (passed * 1000 + nfcSlotTime / 2) / nfcSlotTime : 0xFFFF;   // which 9.44 us of the frame
+  // Counted from gap to gap. From the start of the frame, the error of the clock would add up
+  const uint32_t passed = now - nfcFirst, since = now - nfcLast;
+  const uint32_t slot   = since < 125000UL ? nfcLastPlace + (since * 1000 + nfcSlotTime / 2) / nfcSlotTime : 0xFFFF;
+  nfcLast      = now;
+  nfcLastPlace = slot;
   if (nfcState == NFC_START && slot == 5) {             // a frame starts with gaps in the slots 0 and 5
     nfcState   = NFC_DATA;
     nfcSymbols = 0;
@@ -314,25 +354,31 @@ static void nfcGap(uint32_t now) {
       return;
     }
     if (place == 2 && nfcSymbols && nfcSymbols % 4 == 0) {      // the end
+      const uint32_t end = nfcGapEnd(now);
       const uint8_t size = nfcSymbols / 4;
       nfcState = NFC_IDLE;
       if (size < 3 || nfcCrc(nfcData, size) != 0xF0B8) { nfcBadFrames++; return; }
+      const uint32_t ms = HAL_GetTick();
+      nfcFollow(end - nfcFirstEnd, slot, !nfcFrames || ms - nfcRequestAt > 10000);      // the clock changes with the temperature, slowly
       nfcFrames++;
-      nfcRequestAt = HAL_GetTick();
-      nfcReply(now, answer, nfcRequest(nfcData, size - 2, answer));
+      nfcRequestAt = ms;
+      nfcReply(end, answer, nfcRequest(nfcData, size - 2, answer));
       return;
     }
     if (nfcSymbols > 8) nfcBadFrames++;
   }
 
   // The first gap of a frame. Alone after an inventory it means the next of the 16 steps.
+  const uint32_t end = nfcGapEnd(now);
   if (nfcSlot < 15 && passed > 4000 && passed < 125000UL) {
-    if (++nfcSlot == nfcOwnSlot) nfcReply(now, answer, nfcInventory(answer));
+    if (++nfcSlot == nfcOwnSlot) nfcReply(end, answer, nfcInventory(answer));
   } else {
     nfcSlot = 0xFF;
   }
-  nfcFirst = now;
-  nfcState = NFC_START;
+  nfcFirst     = now;
+  nfcFirstEnd  = end;
+  nfcLastPlace = 0;
+  nfcState     = NFC_START;
 }
 
 static void nfcInterrupt() {
@@ -362,15 +408,23 @@ constexpr char nfcPage[] = "nfw.flada.ovh/#sonde/";     // of the Sounding Softw
 static void nfcStore(const uint8_t* data, uint16_t size) {
   static uint8_t tag[sizeof(nfcMemory)];
   uint8_t* p = tag;
-  const uint16_t letters = (size * 8 + 5) / 6, payload = 1 + sizeof(nfcPage) - 1 + letters, record = 7 + payload;
-  if (8 + record + 1 > (int)sizeof(tag)) return;
-  const uint8_t head[] = {
-    0xE1, 0x43, sizeof(nfcMemory) / 8 - 1, 0,           // NFC Forum Type 5, version 1, never writable, size of the memory after these 4 bytes
-    0x03, 0xFF, (uint8_t)(record >> 8), (uint8_t)record,                     // an NDEF message
-    0xC1, 1, 0, 0, (uint8_t)(payload >> 8), (uint8_t)payload, 'U', 4         // with one address, "https://" in front
-  };
-  memcpy(p, head, sizeof(head));
-  p += sizeof(head);
+  const uint16_t letters = (size * 8 + 5) / 6, payload = 1 + sizeof(nfcPage) - 1 + letters;
+  // Both lengths have a short form, and it is the only one allowed for what fits into it. An iPhone is strict about that
+  const bool brief = payload < 256;
+  const uint16_t record = (brief ? 4 : 7) + payload;
+  if (4 + 4 + record + 1 > (int)sizeof(tag)) return;
+  const uint8_t about[] = { 0xE1, 0x43, sizeof(nfcMemory) / 8 - 1, 0 };      // NFC Forum Type 5, version 1, never writable, size of the memory after these 4 bytes
+  memcpy(p, about, sizeof(about));
+  p += sizeof(about);
+  *p++ = 0x03;                                          // an NDEF message
+  if (record >= 255) { *p++ = 0xFF; *p++ = record >> 8; }
+  *p++ = record;
+  *p++ = brief ? 0xD1 : 0xC1;                           // with one record, whose type has one letter
+  *p++ = 1;
+  if (!brief) { *p++ = 0; *p++ = 0; *p++ = payload >> 8; }
+  *p++ = payload;
+  *p++ = 'U';                                           // an address
+  *p++ = 4;                                             // with "https://" in front
   memcpy(p, nfcPage, sizeof(nfcPage) - 1);
   p += sizeof(nfcPage) - 1;
   for (uint16_t i = 0; i < letters; i++) {

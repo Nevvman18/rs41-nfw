@@ -107,7 +107,7 @@ async function connect() {
     worker = new Worker(new URL('./sounding/worker.js', import.meta.url), { type: 'module' });
     worker.onmessage = ({ data }) => heard(data);
     worker.postMessage({ frequency: radio.frequency * 1e6 });
-    const next = new Stick(samples => worker?.postMessage({ samples }, [samples]), stickChanged);
+    const next = new Stick(samples => worker?.postMessage({ samples, at: Date.now() }, [samples]), stickChanged);
     if (await next.open({ frequency: radio.frequency * 1e6, gain: radio.gain, ppm: radio.ppm, bias: $('bias').checked })) { stick = next; return; }
   } catch (e) { trouble = e.message; }
   port = 'closed'; worker?.terminate(); worker = null;
@@ -306,7 +306,7 @@ const TABLES = {
   ],
   place: [
     ['Latitude', last(d => coordinate(d.lat, 'N', 'S'))], ['Longitude', last(d => coordinate(d.lon, 'E', 'W'))], ['Altitude (MSL)', last((d, x) => height(x.z)), 'Altitude above mean sea level, extrapolated from the time of the GNSS solution to that of the measurement.'],
-    ['Ground speed and course', last(d => d.lat === null ? DASH : `${unit(d.speed, 1, 'm/s')}, ${Math.round(d.heading)}°`), 'Motion of the radiosonde itself, including its swinging under the balloon. The wind is calculated from it, see “Profiles”.'], ['Vertical speed', last(d => d.lat === null ? DASH : unit(d.climb, 1, 'm/s'))],
+    ['Ground speed and course', last(d => d.lat === null ? DASH : `${unit(d.speed, 1, 'm/s')}, ${Math.round(d.heading)}°`), 'Motion of the radiosonde itself, including its swinging under the balloon. The wind is calculated from it, see “Vertical profiles”.'], ['Vertical speed', last(d => d.lat === null ? DASH : unit(d.climb, 1, 'm/s'))],
     ['Distance from launch site', phase('release', site), 'Great-circle distance and direction from the launch site to the latest position.'],
     ['Horizontal accuracy', last(d => d.lat === null ? DASH : `± ${unit(d.accuracy.place, 1, 'm')}`), 'Estimate of the GNSS receiver (one standard deviation).'], ['Vertical accuracy', last(d => d.lat === null ? DASH : `± ${unit(d.accuracy.altitude, 1, 'm')}`), 'Estimate of the GNSS receiver (one standard deviation).'],
     ['PDOP', last(d => d.dop ? decimal(d.dop, 1) : DASH), 'Position dilution of precision: how much the geometry of the satellites increases the position error.\nBelow 2 very good, 2 to 5 good, above 5 poor.'],

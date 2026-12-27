@@ -820,7 +820,7 @@ export function createUart() {
 }
 
 // ── The receiver for Sounding: antenna, RTL-SDR stick, computer ──────────────────────────────────
-export const ELEMENT = 16.3, RADIAL = 17;              // cm, a quarter of the wavelength at 437.7 MHz; the thicker element is 5 % shorter
+export const ELEMENT = 16.4, RADIAL = 17.2;            // cm, a quarter of the wavelength at 435 MHz; the thicker element is 5 % shorter
 export function createAntenna() {
   const g = new Group(), rod = (length, radius = .11) => mesh(new CapsuleGeometry(radius, length - 2 * radius, 6, 16), M.silver);
   const element = rod(ELEMENT);
@@ -870,13 +870,13 @@ export function createLaptop() {
   const screen = drawn(1024, 640, (c, w, h) => {
     const noise = (() => { let x = 7; return () => (x = x * 16807 % 2147483647) / 2147483647; })();
     c.fillStyle = '#0b1017'; c.fillRect(0, 0, w, h);
-    c.fillStyle = '#f2f5f9'; c.font = '700 38px Inter, sans-serif'; c.fillText('Sounding', 44, 66);
-    c.fillStyle = '#98a3b3'; c.font = '500 26px Inter, sans-serif'; c.fillText('437.700 MHz', 232, 65);
+    c.fillStyle = '#f2f5f9'; c.font = '700 38px Inter, sans-serif'; c.fillText('Sounding Protocol', 44, 66);
+    c.fillStyle = '#98a3b3'; c.font = '500 26px Inter, sans-serif'; c.fillText('437.700 MHz', 408, 65);
     c.beginPath();
-    for (let x = 0; x <= 936; x += 3) { const y = 214 - 12 * noise() - 104 * Math.exp(-(((x - 468) / 26) ** 4)); x ? c.lineTo(44 + x, y) : c.moveTo(44, y); }
+    for (let x = 0; x <= 936; x += 3) { const y = 214 - 12 * noise() - 104 * Math.exp(-(((x - 468) / 21) ** 4)); x ? c.lineTo(44 + x, y) : c.moveTo(44, y); }
     c.strokeStyle = '#4da3ff'; c.lineWidth = 3; c.stroke();
     for (let y = 244; y < 600; y += 6) for (let x = 0; x < 936; x += 6) {
-      const on = (y - 244) % 60 < 18 && Math.abs(x - 468) < 30, v = on ? .62 + .38 * noise() : .16 * noise();
+      const from = Math.abs(x - 465), on = (y - 244) % 60 < 18 && from < 24, v = on ? (from < 16 ? .66 : .3) + .34 * noise() : .16 * noise();
       c.fillStyle = on ? `rgb(${255 * v},${190 * v},${70 * v})` : `rgb(${12 + 60 * v},${22 + 110 * v},${64 + 260 * v})`; c.fillRect(44 + x, y, 6, 6);
     }
   });
@@ -885,6 +885,68 @@ export function createLaptop() {
   lid.add(box(31, 20.4, .6, shell, 0, 10.2, 0, .25), box(30.2, 19.6, .1, dark, 0, 10.1, .26, .04), shown);
   lid.position.set(0, .7, -10.2); lid.rotation.x = -.3;
   g.add(lid);
+  return g;
+}
+
+// A phone, its screen towards +z. userData.screen(x): 0 = nothing yet, 1 = the message after reading a sonde, 2 = the page of the sonde
+const PHONE = [7.2, 14.8, .8];
+export function createPhone() {
+  const g = new Group(), [W, H, D] = PHONE, R = 1.15;
+  const outline = (w, h, r) => { const s = new Shape(), x = w / 2, y = h / 2; s.moveTo(r - x, -y); s.lineTo(x - r, -y); s.absarc(x - r, r - y, r, -Math.PI / 2, 0); s.lineTo(x, y - r); s.absarc(x - r, y - r, r, 0, Math.PI / 2); s.lineTo(r - x, y); s.absarc(r - x, y - r, r, Math.PI / 2, Math.PI); s.lineTo(-x, r - y); s.absarc(r - x, r - y, r, Math.PI, Math.PI * 1.5); return s; };
+  const slab = (w, h, d, r, material, z, bevel) => { const m = mesh(new ExtrudeGeometry(outline(w - 2 * bevel, h - 2 * bevel, r - bevel), { depth: d - 2 * bevel, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 5, curveSegments: 20 }), material, 0, 0, z - d / 2 + bevel); g.add(m); return m; };
+  slab(W, H, D, R, plain(0x8f959e, .32, .85), 0, .16);
+  slab(W - .2, H - .2, .06, R - .1, plain(0x07090c, .12, .2), D / 2, .02);
+  slab(W - .3, H - .3, .06, R - .15, plain(0x3a4049, .35, .3), -D / 2, .02);
+  slab(3.2, 3.3, .24, .8, plain(0x31363e, .3, .4), -D / 2 - .1, .06).position.add(new Vector3(1.6, 5.3, 0));
+  for (const [x, y] of [[.85, 6.05], [.85, 4.55], [2.35, 5.3]]) { const lens = mesh(new CylinderGeometry(.62, .62, .16, 32), plain(0x0d1014, .1, .5), x, y, -D / 2 - .26); lens.rotation.x = Math.PI / 2; g.add(lens); }
+  for (const [x, y, h] of [[1, 2.4, 1.7], [-1, 3.2, 1], [-1, 1.8, 1]]) g.add(box(.08, h, .26, M.silver, x * W / 2, y, 0, .03));
+
+  const font = (c, weight, size) => { c.font = `${weight} ${size}px Inter, sans-serif`; };
+  const screen = (z, paint) => {
+    const w = 780, h = 1644, map = drawn(w, h, c => {
+      c.beginPath(); c.roundRect(0, 0, w, h, 108); c.clip(); paint(c, w, h);
+      if (z !== 1) { c.fillStyle = '#000'; c.beginPath(); c.roundRect(w / 2 - 105, 28, 210, 58, 29); c.fill(); }
+    });
+    const m = mesh(new PlaneGeometry(W - .5, H - .5), new MeshBasicMaterial({ map, transparent: true, toneMapped: false }), 0, 0, D / 2 + .045 + z * .004);
+    m.renderOrder = z; m.castShadow = false; g.add(m); return m;
+  };
+  const time = (c, color) => { c.fillStyle = color; font(c, 650, 30); c.textAlign = 'left'; c.fillText('10:24', 86, 68); };
+  const card = (c, y, h) => { c.beginPath(); c.roundRect(34, y, 712, h, 34); c.fillStyle = '#fff'; c.fill(); c.strokeStyle = '#d9e0e9'; c.lineWidth = 2; c.stroke(); };
+  const home = screen(0, (c, w, h) => {
+    const sky = c.createLinearGradient(0, 0, w * .4, h);
+    sky.addColorStop(0, '#0d2747'); sky.addColorStop(.55, '#2f74b8'); sky.addColorStop(1, '#a8d0ee');
+    c.fillStyle = sky; c.fillRect(0, 0, w, h); time(c, '#fff');
+    c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,.92)'; font(c, 700, 168); c.fillText('10:24', w / 2, 560);
+  });
+  const message = screen(1, (c, w) => {
+    c.beginPath(); c.roundRect(28, 116, w - 56, 168, 48); c.fillStyle = 'rgba(247,249,252,.96)'; c.fill();
+    c.beginPath(); c.roundRect(58, 148, 104, 104, 26); c.fillStyle = '#1462d8'; c.fill();
+    c.strokeStyle = '#fff'; c.lineWidth = 7; c.lineCap = 'round';
+    for (const [r, x] of [[16, 92], [32, 92], [48, 92]]) { c.beginPath(); c.arc(x, 200, r, -.75, .75); c.stroke(); }
+    c.textAlign = 'left'; c.fillStyle = '#10161f'; font(c, 700, 36); c.fillText('Website NFC tag', 190, 190);
+    c.fillStyle = '#3b4654'; font(c, 500, 33); c.fillText('Open “nfw.flada.ovh”', 190, 238);
+  });
+  const page = screen(2, (c, w, h) => {
+    c.fillStyle = '#eff3f8'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.fillRect(0, 0, w, 206); c.fillStyle = '#d9e0e9'; c.fillRect(0, 204, w, 2); time(c, '#10161f');
+    c.fillStyle = '#10161f'; font(c, 800, 36); c.fillText('RS41-NFW', 92, 168);
+    c.beginPath(); c.arc(52, 146, 14, 0, 7); c.fill(); c.fillStyle = '#ff6b2c'; c.fillRect(47, 168, 10, 12);
+    c.fillStyle = '#5a6675'; font(c, 500, 27); c.fillText('X1234567, RS41-NFW v78', 34, 268);
+    c.beginPath(); c.arc(64, 328, 30, 0, 7); c.fillStyle = '#dff3e6'; c.fill();
+    c.beginPath(); c.moveTo(51, 329); c.lineTo(61, 339); c.lineTo(78, 318); c.strokeStyle = '#12804a'; c.lineWidth = 6; c.lineCap = c.lineJoin = 'round'; c.stroke();
+    c.fillStyle = '#10161f'; font(c, 800, 54); c.fillText('Ready for launch', 116, 347);
+    card(c, 398, 700); c.fillStyle = '#10161f'; font(c, 700, 31); c.fillText('Position', 68, 452);
+    c.save(); c.beginPath(); c.roundRect(68, 476, 644, 380, 24); c.clip(); c.fillStyle = '#e6ecd9'; c.fillRect(68, 476, 644, 380);
+    c.fillStyle = '#c9dfb4'; c.beginPath(); c.ellipse(190, 560, 190, 100, .3, 0, 7); c.fill(); c.beginPath(); c.ellipse(640, 830, 210, 120, -.4, 0, 7); c.fill();
+    c.strokeStyle = '#9cc9e4'; c.lineWidth = 26; c.beginPath(); c.moveTo(40, 800); c.bezierCurveTo(260, 690, 360, 860, 480, 700); c.bezierCurveTo(560, 600, 640, 640, 740, 520); c.stroke();
+    c.lineWidth = 11; for (const color of ['#d5b98c', '#fff']) { c.strokeStyle = color; c.beginPath(); c.moveTo(60, 640); c.lineTo(330, 690); c.lineTo(740, 740); c.moveTo(300, 470); c.lineTo(350, 690); c.lineTo(420, 870); c.stroke(); c.lineWidth = 7; }
+    c.restore(); c.beginPath(); c.arc(390, 666, 19, 0, 7); c.fillStyle = '#fff'; c.fill(); c.beginPath(); c.arc(390, 666, 14, 0, 7); c.fillStyle = '#ff6b2c'; c.fill();
+    const rows = (y, list) => list.forEach(([name, value], i) => { c.textAlign = 'left'; c.fillStyle = '#5a6675'; font(c, 500, 28); c.fillText(name, 68, y + i * 66); c.textAlign = 'right'; c.fillStyle = '#10161f'; font(c, 650, 28); c.fillText(value, 712, y + i * 66); if (i) { c.fillStyle = '#e2e7ee'; c.fillRect(68, y - 42 + i * 66, 644, 2); } });
+    rows(916, [['Altitude (MSL)', '219 m'], ['Satellites used', '14'], ['Coordinates', '50.0614, 19.9366']]);
+    card(c, 1126, 500); c.textAlign = 'left'; c.fillStyle = '#10161f'; font(c, 700, 31); c.fillText('Measurements', 68, 1180);
+    rows(1246, [['Air temperature', '18.4 °C'], ['Relative humidity', '46 %'], ['Pressure', '991.2 hPa'], ['Battery voltage', '3.02 V'], ['Sensor boom', 'Connected'], ['Pressure sensor', 'RPM411']]);
+  });
+  g.userData.screen = x => { message.material.opacity = Math.min(1, x); page.material.opacity = Math.max(0, x - 1); home.visible = x < 2; message.visible = x > 0 && x < 2; page.visible = x > 1; };
+  g.userData.screen(0);
   return g;
 }
 

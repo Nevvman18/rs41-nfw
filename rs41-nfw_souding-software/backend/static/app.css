@@ -28,6 +28,8 @@
 .gc-tabs button:hover, .gc-tabs button[aria-selected="true"] { color:var(--text-strong); }
 .gc-tabs button::after { content:''; position:absolute; inset:auto 13px 0; height:2px; border-radius:2px 2px 0 0; background:var(--signal); transform:scaleX(0); transition:transform .28s cubic-bezier(.2,.7,.2,1); }
 .gc-tabs button[aria-selected="true"]::after { transform:none; }
+#gc-settings-tab { margin-left:23px; overflow:visible; }                    /* the others show the sonde, this one changes it */
+#gc-settings-tab::before { content:''; position:absolute; left:-12px; top:11px; bottom:11px; width:1px; background:var(--border); }
 #gc-problems { min-width:19px; padding:1px 6px; border-radius:99px; background:var(--warn-weak); color:var(--warn); font-size:.76rem; font-weight:650; text-align:center; }
 .gc-main { padding-block:18px 40px; }
 .gc-playing .gc-main { padding-bottom:110px; }

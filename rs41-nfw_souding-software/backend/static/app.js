@@ -53,7 +53,7 @@ function scrollToVerify(e) {
 // Every page has an address, so that it can be linked to and the Back button works.
 const ASSETS = new URL(document.documentElement.dataset.assets, document.baseURI).href;   // the address of the static files, with their version
 const PAGES = { home: ['', 'RS41-NFW - Versatile Radiosonde Firmware'], fw: ['builder', 'Firmware Builder - RS41-NFW'],
-  gcs: ['ground-control', 'Ground Control - RS41-NFW'], guides: ['guides', 'Guides - RS41-NFW'], sounding: ['sounding', 'Sounding - RS41-NFW'],
+  gcs: ['ground-control', 'Ground Control - RS41-NFW'], guides: ['guides', 'Guides - RS41-NFW'], sounding: ['sounding', 'Sounding Protocol - RS41-NFW'],
   sonde: ['sonde', 'Your sonde - RS41-NFW'] };
 let currentPage = null, nextPage = null;   // the browser changes the page a moment later, with an effect
 

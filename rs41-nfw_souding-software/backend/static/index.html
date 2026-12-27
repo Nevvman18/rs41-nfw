@@ -54,7 +54,7 @@ keepSonde();
     <button id="sw-btn-home" class="sw-btn sw-active" data-on-click="switchApp('home')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg><span>Home</span></button>
     <button id="sw-btn-fw" class="sw-btn" data-on-click="switchApp('fw')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20v2" /><path d="M12 2v2" /><path d="M17 20v2" /><path d="M17 2v2" /><path d="M2 12h2" /><path d="M2 17h2" /><path d="M2 7h2" /><path d="M20 12h2" /><path d="M20 17h2" /><path d="M20 7h2" /><path d="M7 20v2" /><path d="M7 2v2" /><rect x="4" y="4" width="16" height="16" rx="2" /><rect x="8" y="8" width="8" height="8" rx="1" /></svg><span><i>Firmware </i>Builder</span></button>
     <button id="sw-btn-gcs" class="sw-btn" data-on-click="switchApp('gcs')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 12a6 6 0 0 0-6-6" /><path d="M2.824 10.459a8 8 0 0 0 10.717 10.717c.558-.276.623-1.012.183-1.452l-9.448-9.448c-.44-.44-1.176-.375-1.452.183" /><path d="M22 12A10 10 0 0 0 12 2" /><path d="m9 15 4-4" /></svg><span>Ground Control</span></button>
-    <button id="sw-btn-sounding" class="sw-btn" data-on-click="switchApp('sounding')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16" /><path d="M8 17c0-3 3-3.500 3-6s-2-2.500-2-5" /><path d="M13 17c2-3 5-4 5-7s-3-3-3-6" /></svg><span>Sounding</span></button>
+    <button id="sw-btn-sounding" class="sw-btn" data-on-click="switchApp('sounding')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16" /><path d="M8 17c0-3 3-3.500 3-6s-2-2.500-2-5" /><path d="M13 17c2-3 5-4 5-7s-3-3-3-6" /></svg><span>Sounding<i> Protocol</i></span></button>
     <button id="sw-btn-guides" class="sw-btn" data-on-click="switchApp('guides')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z" /><circle cx="12" cy="12" r="10" /></svg><span>Guides</span></button>
   </nav>
   <a class="sw-icon" href="https://github.com/Nevvman18/rs41-nfw" target="_blank" rel="noopener" aria-label="The project on GitHub" title="The project on GitHub"><svg class="ico fill" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
@@ -132,7 +132,7 @@ keepSonde();
           <div><dt>Export</dt><dd>WMO BUFR, CSV, SHARPpy, KML</dd></div>
         </dl>
         <div class="h-cta">
-          <button class="cta" data-on-click="switchApp('sounding')">Open Sounding</button>
+          <button class="cta" data-on-click="switchApp('sounding')">Open Sounding Protocol</button>
           <button class="cta quiet" data-on-click="openGuide('receiver')">Set up the receiver</button>
         </div>
       </div>
@@ -240,7 +240,7 @@ keepSonde();
       <button type="button" role="tab" id="gc-radio-tab" data-tab="radio" aria-controls="gc-radio-panel" aria-selected="false" tabindex="-1">Radio</button>
       <button type="button" role="tab" id="gc-log-tab" data-tab="log" aria-controls="gc-log-panel" aria-selected="false" tabindex="-1">Log <span id="gc-problems" hidden></span></button>
       <button type="button" role="tab" id="gc-all-tab" data-tab="all" aria-controls="gc-all-panel" aria-selected="false" tabindex="-1">All values</button>
-      <button type="button" role="tab" id="gc-settings-tab" data-tab="settings" aria-controls="gc-settings-panel" aria-selected="false" tabindex="-1" hidden>Settings</button>
+      <button type="button" role="tab" id="gc-settings-tab" data-tab="settings" aria-controls="gc-settings-panel" aria-selected="false" tabindex="-1" hidden>Firmware settings</button>
     </div>
   </div>
 
@@ -417,7 +417,7 @@ keepSonde();
   <div class="gc-bar">
     <div class="gc-bar-in">
       <i class="gc-lamp" id="sd-lamp" data-kind="idle"></i>
-      <p class="gc-title"><b id="sd-state">Sounding</b><span id="sd-source">No receiver connected</span></p>
+      <p class="gc-title"><b id="sd-state">Sounding Protocol</b><span id="sd-source">No receiver connected</span></p>
       <select class="input-base" id="sd-choice" aria-label="Radiosonde" hidden></select>
       <dl class="gc-vitals">
         <div><dt>UTC</dt><dd id="sd-utc">–</dd></div>
@@ -427,10 +427,10 @@ keepSonde();
       </dl>
       <button type="button" class="btn btn-green" data-do="connect"><svg class="ico" aria-hidden="true"><use href="#i-usb"/></svg><span>Connect</span></button>
     </div>
-    <div class="gc-tabs" id="sd-tabs" role="tablist" aria-label="Sounding">
+    <div class="gc-tabs" id="sd-tabs" role="tablist" aria-label="Sounding Protocol">
       <button type="button" role="tab" id="sd-now-tab" data-tab="now" aria-controls="sd-now-panel" aria-selected="true">Overview</button>
-      <button type="button" role="tab" id="sd-profile-tab" data-tab="profile" aria-controls="sd-profile-panel" aria-selected="false" tabindex="-1">Profiles</button>
-      <button type="button" role="tab" id="sd-charts-tab" data-tab="charts" aria-controls="sd-charts-panel" aria-selected="false" tabindex="-1">Time series</button>
+      <button type="button" role="tab" id="sd-charts-tab" data-tab="charts" aria-controls="sd-charts-panel" aria-selected="false" tabindex="-1">Plots and numbers</button>
+      <button type="button" role="tab" id="sd-profile-tab" data-tab="profile" aria-controls="sd-profile-panel" aria-selected="false" tabindex="-1">Vertical profiles</button>
       <button type="button" role="tab" id="sd-map-tab" data-tab="map" aria-controls="sd-map-panel" aria-selected="false" tabindex="-1">Map</button>
       <button type="button" role="tab" id="sd-receiver-tab" data-tab="receiver" aria-controls="sd-receiver-panel" aria-selected="false" tabindex="-1">Receiver</button>
       <button type="button" role="tab" id="sd-sonde-tab" data-tab="sonde" aria-controls="sd-sonde-panel" aria-selected="false" tabindex="-1">Radiosonde</button>
@@ -451,7 +451,7 @@ keepSonde();
         <canvas class="gc-sky" id="sd-sky" aria-hidden="true"></canvas>
         <div class="gc-stage" id="sd-stage" aria-hidden="true"></div>
         <div class="gc-words">
-          <h1 id="sd-title">Sounding</h1>
+          <h1 id="sd-title">Sounding Protocol</h1>
           <p id="sd-text" aria-live="polite"></p>
           <div class="gc-start" id="sd-start">
             <button type="button" class="cta" id="sd-start-connect" data-do="connect"><svg class="ico" aria-hidden="true"><use href="#i-usb"/></svg><span>Connect receiver</span></button>
@@ -1847,7 +1847,7 @@ keepSonde();
     <span class="tag">RSM4x4 only</span>
   </div>
   <div class="p-5 grid grid-cols-1 gap-5">
-    <div class="note">Hold a phone to the lower end of the sonde, and a page opens with its state, position, measurements and settings. No app and no cable. In flight the NFC is off.</div>
+    <div class="note">Hold a phone to the lower part of the back of the sonde, and a page opens with its state, position, measurements and settings. No app and no cable. In flight the NFC is off.</div>
     <div class="flex items-start gap-3">
       <label class="toggle mt-1"><input type="checkbox" id="cfg-nfcEnable" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
       <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-nfcEnable')">Enable NFC</span>

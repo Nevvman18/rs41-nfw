@@ -240,11 +240,17 @@ html.guide-open { overflow:hidden; }
 #guide .top button { margin-left:auto; pointer-events:auto; width:44px; height:44px; border:0; border-radius:12px; display:grid; place-items:center; background:rgba(255,255,255,.12); color:#fff; cursor:pointer; }
 #guide .top button:hover { background:rgba(255,255,255,.22); }
 #guide .side { position:absolute; left:clamp(14px,3vw,36px); bottom:clamp(14px,4vh,40px); width:min(27rem,calc(100vw - 28px)); padding:22px 24px; border-radius:18px; background:rgba(9,14,23,.84); box-shadow:0 20px 60px rgba(0,0,0,.35); }
+#guide .side { max-height:calc(100dvh - 76px); overflow:auto; }
 #guide .side h3 { margin:0; font-size:1.42rem; font-weight:750; line-height:1.22; text-wrap:balance; }
 #guide .side p { margin:.6em 0 0; font-size:1.04rem; line-height:1.58; color:#d5deea; }
 #guide .side .warn { margin-top:.9em; padding:.6em .85em; border-radius:10px; background:#4a2412; color:#ffd9c5; font-size:.98rem; }
 #guide .side ul { margin:.6em 0 0; padding:0; list-style:none; font-size:1.02rem; line-height:1.5; color:#d5deea; }
-#guide .side li { display:flex; gap:10px; align-items:center; padding:5px 0; }
+#guide .side ul li { display:flex; gap:10px; align-items:center; padding:5px 0; }
+#guide .side ol { margin:.6em 0 0; padding:0 0 0 1.5em; list-style:decimal; font-size:1.02rem; line-height:1.5; color:#d5deea; }
+#guide .side ol li { padding:3px 0 3px 4px; } #guide .side ol li::marker { color:#8fa1b8; font-weight:700; }
+#guide .side table { width:100%; margin:.7em 0 0; border-collapse:collapse; font-size:1rem; font-variant-numeric:tabular-nums; color:#eef3f9; }
+#guide .side th, #guide .side td { padding:6px 0 6px 12px; text-align:right; font-weight:600; border-top:1px solid rgba(255,255,255,.12); }
+#guide .side tr:first-child th { border-top:0; padding-top:0; color:#8fa1b8; font-size:.9rem; } #guide .side th[scope=row] { padding-left:0; text-align:left; font-weight:500; color:#d5deea; }
 #guide .side li i { flex:none; width:12px; height:12px; border-radius:50%; background:var(--c); }
 #guide .steps { display:flex; gap:5px; margin-bottom:14px; }
 #guide .steps button { flex:1; height:22px; padding:9px 0; border:0; background:none; cursor:pointer; }

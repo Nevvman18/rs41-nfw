@@ -5,7 +5,7 @@
 import { demo } from './radio.js';
 import { calm, Stage } from './stage.js';
 import {
-  createAntenna, createBalloon, createCoax, createDriver, createJumper, createLaptop, createParachute, createReceiver, createRing, createSonde, createStlink, createTweezers, createUart, FLIGHT_BEND, LATCHES, LOOSE_BEND, onBoard, pinPosition, PINS, STICK_END,
+  createAntenna, createBalloon, createCoax, createDriver, createJumper, createLaptop, createParachute, createPhone, createReceiver, createRing, createSonde, createStlink, createTweezers, createUart, FLIGHT_BEND, LATCHES, LOOSE_BEND, onBoard, pinPosition, PINS, STICK_END,
 } from './models.js';
 import { Color, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, TextureLoader, Vector3 } from '../vendor/three/three.js';
 
@@ -163,7 +163,7 @@ function bench(stage, { rpm411 = true, tool = null, wires = [], train = false, s
 }
 
 // ── The guides ─────────────────────────────────────────────────────────────────────────────────
-// steps: { title, text, more: [[colour, text]], warn, eye, look, set, labels: scene => [[place, text, dx, dy]] }
+// steps: { title, text, steps: [text], table: [[...]] (the first row is the head), after: more steps, more: [[colour, text]], note, warn, eye, look, set, labels: scene => [[place, text, dx, dy]] }
 const pinLabel = n => s => [n].flat().map((k, i) => [() => s.parts.board.localToWorld(pinPosition(k)), `${k}  ${PINS[k]}`, i % 2 ? -50 : 64, i % 2 ? 70 : 30]);
 const onPart = (s, at) => () => s.parts.board.localToWorld(at.clone());
 
@@ -276,7 +276,7 @@ const GUIDES = {
     title: 'Start and LED signals', about: 'What the LED shows during start-up and before the launch.',
     build: stage => bench(stage),
     steps: [
-      { title: 'Switch it on', text: 'Press the button under the power symbol briefly, or hold a phone with NFC against the lower end of the sonde. The LED lights up red.', eye: [5, -6, 24], look: [0, -4.6, 1], set: { ...CLOSED, led: 'red' } },
+      { title: 'Switch it on', text: 'Press the button under the power symbol briefly, or hold a phone with NFC against the lower part of its back. The LED lights up red.', eye: [5, -6, 24], look: [0, -4.6, 1], set: { ...CLOSED, led: 'red' } },
       { title: 'Blinking orange: calibration', text: 'The sonde cleans the humidity sensor at 140 °C and measures its zero.', eye: [15, 10, 40], look: [-.6, 4, 2], set: { ...CLOSED, led: 'wait', heat: 1 },
         warn: 'Do not touch the sensors until a minute after the blinking has stopped.', labels: s => [[s.sonde.getObjectByName('humidity'), 'Very hot', 70, -20]] },
       { title: 'Five green blinks: ready', text: 'The start-up is finished and transmission begins.', eye: [5, -6, 24], look: [0, -4.6, 1], set: { ...CLOSED, led: 'five' } },
@@ -310,19 +310,19 @@ const GUIDES = {
     ],
   },
   receiver: {
-    title: 'Set up the receiver', about: 'RTL-SDR, antenna and driver for the page Sounding.',
+    title: 'Set up the receiver', about: 'RTL-SDR, antenna and driver for the page Sounding Protocol.',
     build: receiverScene, away: 1.15,
     steps: [
-      { title: 'Receiver and antenna', text: 'The NFW Sounding Protocol is received with an RTL-SDR stick (RTL2832U with an R820T, R828D, R860, FC0013 or E4000 tuner) and a vertically polarised antenna for 437 MHz. The browser needs WebUSB: Chrome or Edge on Windows, macOS, Linux and Android.', eye: [34, 4, 74], look: [6, -4, 0], set: { laptop: 0 },
+      { title: 'Receiver and antenna', text: 'The NFW Sounding Protocol is received with an RTL-SDR stick (RTL2832U with an R820T, R828D, R860, FC0013 or E4000 tuner) and a vertically polarised antenna for the 70 cm band, 430 to 440 MHz. The browser needs WebUSB: Chrome or Edge on Windows, macOS, Linux and Android.', eye: [34, 4, 74], look: [6, -4, 0], set: { laptop: 0 },
         labels: s => [[() => s.antenna.localToWorld(new Vector3(0, 12, 0)), 'Antenna', 80, -10], [() => s.stick.localToWorld(new Vector3(0, .6, 0)), 'RTL-SDR stick', 60, -70]] },
-      { title: 'Antenna for 437.7 MHz', text: 'Quarter-wave ground plane antenna: a vertical element of 16.3 cm and four radials of 17 cm, inclined downwards by 45°. The cable has its inner conductor on the element and its screen on the radials.', eye: [30, 16, 56], look: [0, 6, 0], set: { laptop: 0 },
-        note: 'With a telescopic dipole set both arms to 16 cm and mount it vertically.',
-        labels: s => [[() => s.antenna.localToWorld(new Vector3(0, 13, 0)), '16.3 cm', 80, -10], [() => s.antenna.localToWorld(new Vector3(6.5, -6.6, 6.5)), '17 cm', 80, 20]] },
+      { title: 'Antenna for the 70 cm band', text: 'Any vertical antenna for 430 to 440 MHz is suitable, also one for 2 m and 70 cm. A quarter-wave ground plane antenna is easy to build: a vertical element of 16.4 cm and four radials of 17.2 cm, inclined downwards by 45°. The inner conductor of the cable goes to the element, its screen to the radials.', eye: [30, 16, 56], look: [0, 6, 0], set: { laptop: 0 },
+        note: 'It covers the whole band, so the frequency of the radiosonde can be chosen freely. With a telescopic dipole set both arms to 16 cm and mount it vertically.',
+        labels: s => [[() => s.antenna.localToWorld(new Vector3(0, 13, 0)), '16.4 cm', 80, -10], [() => s.antenna.localToWorld(new Vector3(6.5, -6.6, 6.5)), '17.2 cm', 80, 20]] },
       { title: 'Location of the antenna', text: 'Mount it outdoors, as high as possible and with a free view to the horizon: at a distance of 200 km a radiosonde at 20 km altitude is only 5° above it. Buildings, trees and closed windows attenuate the signal.', eye: [-26, -26, 66], look: [0, 2, 0], set: { laptop: 0 },
         note: 'With more than about 10 m of cable, use a preamplifier at the antenna. The bias tee in the receiver settings can supply it.' },
       { title: 'Driver', text: 'Required once per computer:', more: [['#4da3ff', 'Windows: open Zadig, select “Bulk-In, Interface (Interface 0)” and replace its driver with WinUSB'], ['#35c06a', 'Linux: install the package rtl-sdr (sudo apt install rtl-sdr), which grants access and disables the TV driver, then restart'], ['#f0b429', 'macOS and Android: no driver required']],
         eye: [22, -9, 27], look: [11, -20, 5], set: { laptop: 0 } },
-      { title: 'Connect', text: 'Plug in the stick, open Sounding, click “Connect receiver” and select the stick in the window of the browser. It is usually listed as RTL2838UHIDIR or Bulk-In, Interface.', eye: [20, 6, 66], look: [24, -12, 0], set: { laptop: 1 },
+      { title: 'Connect', text: 'Plug in the stick, open Sounding Protocol, click “Connect receiver” and select the stick in the window of the browser. It is usually listed as RTL2838UHIDIR or Bulk-In, Interface.', eye: [20, 6, 66], look: [24, -12, 0], set: { laptop: 1 },
         warn: 'Close other programs that use the stick, only one can use it at a time.' },
       { title: 'Frequency and gain', text: 'Set the frequency from the Firmware Builder, 437.700 MHz by default. Deviations of up to ±40 kHz are corrected automatically. The tab Receiver shows the spectrum, the signal-to-noise ratio and the corrected bytes of each frame.', eye: [31, -4, 44], look: [31, -11, 0], set: { laptop: 1 },
         note: 'If a strong transmitter is nearby, or during tests next to the radiosonde, set a fixed low gain.' },
@@ -335,8 +335,19 @@ const GUIDES = {
       { title: 'What flies', text: 'A foam box with the pump, the ozone cell and the OIF411. The radiosonde is mounted on its side and connected with the XDATA cable.', eye: [-56, 14, 44], look: [-1, 3, 0], set: { ghost: 0, run: 0, fill: 0 } },
       { title: 'Settings', text: 'In the builder set the cable port to mode 3 and the pressure to mode 1, the RPM411. The pump efficiency depends on the pressure, so the pressure has to be right.', eye: [-46, 6, 52], look: [-1, -1, 4], set: { ghost: .35, run: 0, fill: 0 },
         labels: s => [[s.at(9, 0, 113), 'XDATA cable', 90, 40]] },
-      { title: 'Prepare the solutions', text: 'For 1 litre of cathode solution dissolve in distilled water:', more: [['#4da3ff', 'SPC-6A: 10 g KI, 25 g KBr, 1.25 g NaH₂PO₄·H₂O, 5 g Na₂HPO₄·12H₂O'], ['#35c06a', 'EN-SCI: half of each'], ['#f0b429', 'Anode: add 125 g KI to 50 ml of it, some crystals must remain']],
-        note: 'The Operation Manual describes every step, other hydrates and the storage.', eye: [-44, 12, 24], look: [-3, 2, 1], set: { ghost: 1, run: 0 } },
+      { title: 'Solutions: what you need', text: 'The four salts in reagent grade: potassium iodide KI (about 150 g), potassium bromide KBr, sodium dihydrogen phosphate NaH₂PO₄·H₂O and disodium hydrogen phosphate Na₂HPO₄·12H₂O. Also double-distilled water, a scale that shows 0.01 g, a 1 litre measuring flask, a dark 1 litre bottle, a 100 ml bottle and two 5 ml syringes, marked “cathode” and “anode”.',
+        note: 'Wear gloves and safety glasses.', eye: [-44, 12, 24], look: [-3, 2, 1], set: { ghost: 1, run: 0 } },
+      { title: 'Cathode solution, 1 litre', steps: ['Pour 500 ml of distilled water into the measuring flask.', 'Add the salts in this order. Shake after each one until it is completely dissolved:'],
+        table: [['', 'SPC-6A', 'EN-SCI'], ['KI', '10.00 g', '5.00 g'], ['KBr', '25.00 g', '12.50 g'], ['NaH₂PO₄·H₂O', '1.25 g', '0.63 g'], ['Na₂HPO₄·12H₂O', '5.00 g', '2.50 g']],
+        after: ['Fill up with distilled water to exactly 1000 ml and shake again.', 'Pour the solution into the dark bottle. Write the type and the date on it.'],
+        note: 'SPC-6A: 1 % KI, full buffer. EN-SCI: 0.5 % KI, half buffer. For less, divide everything by the same number.', eye: [-44, 12, 24], look: [-3, 2, 1], set: { ghost: 1, run: 0 } },
+      { title: 'If the label names another hydrate', text: 'The phosphates are sold with different amounts of crystal water. Weigh out this instead:',
+        table: [['', 'SPC-6A', 'EN-SCI'], ['NaH₂PO₄·2H₂O', '1.41 g', '0.71 g'], ['NaH₂PO₄, anhydrous', '1.09 g', '0.54 g'], ['Na₂HPO₄·7H₂O', '3.74 g', '1.87 g'], ['Na₂HPO₄·2H₂O', '2.49 g', '1.24 g'], ['Na₂HPO₄, anhydrous', '1.98 g', '0.99 g']],
+        note: 'One of the first two and one of the last three, for 1 litre.', eye: [-44, 12, 24], look: [-3, 2, 1], set: { ghost: 1, run: 0 } },
+      { title: 'Anode solution, 50 ml', steps: ['Pour 50 ml of the finished cathode solution into the 100 ml bottle.', 'Add 125 g of KI, close the bottle and shake it for several minutes. It gets cold.', 'Let it warm up to room temperature and shake once more.', 'Crystals must remain at the bottom: only then is the solution saturated. If none are left, add more KI.'],
+        note: 'For the sensor use the clear liquid above the crystals.', eye: [-44, 12, 24], look: [-3, 2, 1], set: { ghost: 1, run: 0 } },
+      { title: 'Storage', text: 'Keep both bottles closed, in the dark and at 20 to 25 °C. Prepare new solutions after a few months, and at once if one turns yellow: that is iodine. A flight needs about 15 ml of the cathode solution and 3 ml of the anode solution.',
+        warn: 'Never use one syringe for both solutions. A trace of the anode solution in the cathode spoils the measurement.', eye: [-44, 12, 24], look: [-3, 2, 1], set: { ghost: 1, run: 0 } },
       { title: 'Fill the cathode', text: '3.0 cm³ of cathode solution, then wait 2 minutes, so that the bridge between the two chambers soaks it up.', eye: [-40, 9, 16], look: [-3, 2, 1], set: { ghost: 1, run: 0 }, labels: s => [[s.at(-44, 34, 17), 'Ozone cell', 90, 70]] },
       { title: 'Fill the anode', text: '1.5 cm³ of the same solution, saturated with KI.', eye: [-40, 9, 16], look: [-3, 2, 1], set: { ghost: 1, run: 0 }, labels: s => [[s.at(-44, 34, 17), 'Ozone cell', 90, 70]] },
       { title: 'Measure the pump', text: 'Take the time the pump needs for 100 ml of air with a soap bubble flow meter. Enter it in seconds in the builder.', eye: [-30, 14, 30], look: [-1, 6, 0], set: { ghost: 1, run: 1 }, labels: s => [[s.at(-4, 122, 14), 'Pump', 80, -70]] },
@@ -345,7 +356,50 @@ const GUIDES = {
     ],
   },
 };
-const ORDER = ['sonde', 'open', 'board', 'serial', 'slots', 'stlink', 'cable', 'start', 'launch', 'receiver', 'rpm411', 'ozone'];
+Object.assign(GUIDES, {
+  nfc: {
+    title: 'Read the sonde with a phone', about: 'State, position, measurements and settings over NFC, without an app.',
+    build: phoneScene,
+    steps: [
+      { title: 'The coil', text: 'The board has a coil for the 13.56 MHz field of a phone, at its lower end. The firmware answers there like an NFC tag and hands over a web address that contains the current data of the sonde.', eye: [6, -4, -32], look: [0, -2.4, 0], set: OPEN,
+        note: 'With the boards RSM4x4 and RSM4x5. On an RSM4x2 a phone can only switch the sonde on.', labels: s => [[onPart(s, behind(1150, 420, -.06)), 'NFC coil', 90, 40]] },
+      { title: 'Prepare the phone', text: 'Switch the sonde on, and unlock the screen of the phone. An iPhone XS, XR or newer reads tags at any time. On Android, NFC has to be switched on in the settings.', eye: [-24, 2, -52], look: [0, -5, -2], set: { ...CLOSED, lean: 0, led: 'green', phone: .55 },
+        note: 'Remove thick or metal cases.' },
+      { title: 'iPhone: the top edge', text: 'Hold the upper end of the phone flat against the lower part of the back of the sonde. Keep it still for two or three seconds.', eye: [-22, -3, -50], look: [0, -6.5, -2], set: { ...CLOSED, lean: 0, led: 'green', phone: 1, page: 1, field: 1 },
+        labels: s => [[s.coil, 'NFC coil', 100, -70]] },
+      { title: 'Android: the middle of the back', text: 'Most Android phones have their antenna in the middle of the back, some closer to the camera. Place this spot on the lower part of the sonde. If nothing happens, move the phone slowly by a centimetre or two.', eye: [-22, 0, -50], look: [0, -4.5, -2], set: { ...CLOSED, lean: 0, led: 'green', phone: 1, higher: 1, page: 1, field: 1 },
+        labels: s => [[s.coil, 'NFC coil', 120, -60]] },
+      { title: 'Open the page', text: 'An iPhone shows a message at the top: tap it. Android opens the browser. The page shows the state of the sonde, its position on a map, the measurements, faults, transmissions and settings. Read the sonde again to update it.', eye: [-10, -8, -38], look: [0, -10, -4], set: { ...CLOSED, lean: 0, led: 'green', phone: .9, page: 2 },
+        note: 'The data are in the address behind the #. The browser does not send this part to the server.' },
+      { title: 'When it works', text: 'Before the launch and after the landing, for as long as the sonde is switched on. It is off in flight. A phone can also switch the sonde on, like the button.', eye: [-26, 4, -50], look: [0, -4, -1], set: { ...CLOSED, lean: 0, led: 'green', phone: .55, page: 2 },
+        note: 'In the Firmware Builder, section NFC, you can add a message for whoever finds the sonde.' },
+    ],
+  },
+});
+const ORDER = ['sonde', 'open', 'board', 'serial', 'slots', 'stlink', 'cable', 'start', 'nfc', 'launch', 'receiver', 'rpm411', 'ozone'];
+
+// The phone comes from behind, where the coil is. phone: 1 = it touches the case, higher: 0 = with its top edge at the coil, 1 = with its middle, field: 1 = they talk
+const COIL = new Vector3(0, -4.3, -1), TOUCH = -2.78;
+function phoneScene(stage) {
+  const s = bench(stage), phone = Stage.solid(createPhone()), waves = [0, 1, 2].map(() => { const w = createRing(0x6db4ff, 1); s.rig.add(w); return w; }), { apply } = s;
+  phone.rotation.y = Math.PI;
+  s.rig.add(phone);
+  s.defaults = { ...s.defaults, phone: 0, higher: 0, page: 0, field: 0 };
+  s.coil = () => new Vector3(COIL.x, COIL.y, TOUCH - .5);
+  s.apply = (p, time) => {
+    apply(p, time);
+    const away = 1 - p.phone;
+    phone.visible = p.phone > .01;
+    phone.position.set(-20 * away, mix(-10.2, -4.3, p.higher) - 3 * away, TOUCH - 16 * away);
+    phone.rotation.set(0, Math.PI - .5 * away, 0);
+    phone.userData.screen(clamp(p.page, 0, 2));
+    waves.forEach((w, i) => {
+      const k = calm.matches ? (i + .5) / 3 : (time * .55 + i / 3) % 1;
+      w.visible = p.field > .5; w.position.set(COIL.x, COIL.y, TOUCH - .46); w.scale.setScalar(.7 + 2.6 * k); w.material.opacity = .85 * (1 - k) * smooth(.5, 1, p.field);
+    });
+  };
+  return s;
+}
 
 // The antenna on its mast, the stick beside it, the computer comes from the right until its socket holds the stick
 function receiverScene(stage) {
@@ -454,7 +508,10 @@ class Player {
     const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text, className: cls ?? '' }), words = this.root.querySelector('.words');
     const list = document.createElement('ul');
     for (const [color, text] of s.more ?? []) { const li = document.createElement('li'), i = document.createElement('i'); i.style.setProperty('--c', color); li.append(i, text); list.append(li); }
-    words.replaceChildren(el('h3', s.title), el('p', s.text), ...(s.more ? [list] : []), ...(s.note ? [el('p', s.note)] : []), ...(s.warn ? [el('p', s.warn, 'warn')] : []));
+    const doing = (items = [], start = 1) => { if (!items.length) return []; const ol = Object.assign(document.createElement('ol'), { start }); ol.append(...items.map(t => el('li', t))); return [ol]; };
+    const table = document.createElement('table');
+    (s.table ?? []).forEach((row, i) => { const tr = document.createElement('tr'); tr.append(...row.map((t, k) => { const cell = el(i && k ? 'td' : 'th', t); if (!i || !k) cell.scope = i ? 'row' : 'col'; return cell; })); table.append(tr); });
+    words.replaceChildren(el('h3', s.title), ...(s.text ? [el('p', s.text)] : []), ...doing(s.steps), ...(s.table ? [table] : []), ...doing(s.after, (s.steps?.length ?? 0) + 1), ...(s.more ? [list] : []), ...(s.note ? [el('p', s.note)] : []), ...(s.warn ? [el('p', s.warn, 'warn')] : []));
     if (!calm.matches && !first) words.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.7,.2,1)' });
 
     if (flat) return this.flat(s);

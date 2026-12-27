@@ -6593,7 +6593,9 @@ void nfcHandler() {
     xdataSerial.print(F(" damaged "));
     xdataSerial.print(nfcBadFrames);
     xdataSerial.print(F(" answers "));
-    xdataSerial.println(nfcAnswers);
+    xdataSerial.print(nfcAnswers);
+    xdataSerial.print(F(" heard itself "));             // the load works: the detector sees it, too
+    xdataSerial.println(nfcEchoes);
   }
 }
 

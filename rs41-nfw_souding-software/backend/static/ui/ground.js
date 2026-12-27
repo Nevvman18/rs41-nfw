@@ -378,7 +378,7 @@ const FAULTS = [
   { on: () => yes('temperatureCheckError'), title: 'Temperature sensor check failed', hint: 'At start-up the two temperature sensors of the boom must agree within 3 °C. If the boom is still warm from heating, let it cool down and restart the radiosonde.' },
   { on: () => yes('humidityCheckError'), title: 'Humidity sensor check failed', hint: 'The sensor must exceed 115 °C and then read below 3 %RH. Repeat the check sheltered from the wind. If it fails again, replace the boom.' },
   { on: () => yes('calibrationError') && !yes('temperatureCheckError') && !yes('humidityCheckError'), title: 'Calibration failed', hint: 'The log shows the step that failed. Repeat the calibration or restart the radiosonde.' },
-  { on: settings.damaged, title: 'Stored settings corrupted', hint: 'The radiosonde uses the settings of its firmware build instead. Open “Settings” to view them and to store your changes again.' },
+  { on: settings.damaged, title: 'Stored settings corrupted', hint: 'The radiosonde uses the settings of its firmware build instead. Open “Firmware settings” to view them and to store your changes again.' },
   { on: () => yes('rpm411Error'), title: 'Pressure sensor RPM411: no response', hint: 'Switch the radiosonde off and check the connector of the module.', guide: 'rpm411' },
   { on: () => value('gpsCfgNak') > 0, dark: true, title: 'Setting rejected by the GPS receiver', hint: 'Restart the radiosonde. If the fault persists, return to the default GPS settings in the Firmware Builder.' },
   { on: () => value('batV') > .5 && value('batV') < POOR_BATTERY && !HOT.has(tel.stage), dark: true, title: 'Low battery voltage', hint: 'Use new lithium cells for the flight.' },

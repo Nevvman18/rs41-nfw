@@ -79,8 +79,10 @@ export class Demodulator {
     this.tail = new Float32Array(2 * (HALF.length - 1)); this.turn = 0;
     this.power = new Float32Array(FFT); this.blocks = [];                  // spectra of the last blocks
     this.fftRe = new Float32Array(FFT); this.fftIm = new Float32Array(FFT);
-    this.heard = null;                                                    // where and when the last frame was
+    this.heard = [];                                                      // where frames came from in the last minute, and when: { offset, at }
     this.taken = [];                                                      // beginning and frequency of the frames in the last second
+    this.tries = 4; this.spare = 4;                                       // how often it may still look at something new, and how often closely
+    this.behind = 0;                                                      // s, told by whoever brings the samples
   }
 
   // The samples of the stick: I, Q, I, Q... from 0 to 255
@@ -136,9 +138,12 @@ export class Demodulator {
     let s = 0;
     for (let i = 0; i < n; i++) { s += sum[i]; if (i > 2 * w) s -= sum[i - 2 * w - 1]; if (i >= 2 * w) band[i - 2 * w] = s; }
     const floor = middle(band), found = [], left = band.slice();
+    this.heard = this.heard.filter(h => this.count - h.at < 60 * WIDE);
+    // As long as frames arrive, one more place is enough
+    const most = this.heard.some(h => this.count - h.at < 3 * WIDE) ? 1 : 3;
     let edges = 0;
     this.floor = floor; this.band = band;
-    while (found.length < 3) {
+    while (found.length < most) {
       let at = 0;
       for (let i = 1; i < left.length; i++) if (left[i] > left[at]) at = i;
       if (left[at] < 1.25 * floor) break;
@@ -151,7 +156,7 @@ export class Demodulator {
       left.fill(0, Math.max(0, at - 2 * w), at + 2 * w + 1);
     }
     const offsets = found.map(f => f.offset);
-    if (this.heard && this.count - this.heard.at < 60 * WIDE && !offsets.some(f => Math.abs(f - this.heard.offset) < 500)) offsets.push(this.heard.offset);
+    for (const h of this.heard) if (!offsets.some(f => Math.abs(f - h.offset) < 500)) offsets.push(h.offset);
     return offsets;
   }
 
@@ -186,12 +191,16 @@ export class Demodulator {
       if (best.score < .2) continue;
       hits.push({ score: best.score, offset: offset + best.offset, start: from + best.s * STEP });
     }
-    hits.sort((a, b) => b.score - a.score);
+    // First where the last frames came from. Of the rest at most ten in a second, the best ones: a strong signal nearby, like
+    // another mode of the same sonde, makes dozens of false beginnings, and the receiver would be late, more so every minute
+    for (const h of hits) h.known = this.heard.some(k => Math.abs(k.offset - h.offset) < 500);
+    hits.sort((a, b) => b.known - a.known || b.score - a.score);
+    this.tries = Math.min(4, this.tries + BLOCK / WIDE * 10); this.spare = Math.min(4, this.spare + BLOCK / WIDE * 4);
     this.taken = this.taken.filter(t => t.start > from - WIDE);
-    for (const hit of hits) if (!this.taken.some(t => Math.abs(t.start - hit.start) < BITS * SYMBOL * .95 && Math.abs(t.offset - hit.offset) < 6000)) this.receive(hit);
+    for (const hit of hits) if (!this.taken.some(t => Math.abs(t.start - hit.start) < BITS * SYMBOL * .95 && Math.abs(t.offset - hit.offset) < 6000) && (hit.known || this.behind < .5 && this.tries >= 1 && this.tries--)) this.receive(hit);
   }
 
-  receive({ offset, start }) {
+  receive({ offset, start, known }) {
     // Closer: the beginning to a tenth of a bit, the frequency to a few hertz
     const n = HEAD * SAMPLES, re = new Float32Array(n), im = new Float32Array(n);
     let best = { score: 0 };
@@ -207,13 +216,18 @@ export class Demodulator {
     const symbol = SYMBOL * (1 - offset / this.frequency), all = BITS * SAMPLES, sRe = new Float32Array(all), sIm = new Float32Array(all);
     this.tune(offset);
     this.channel(offset, start + STEP / 2, symbol / SAMPLES, all, sRe, sIm);
-    const errors = new Float32Array(2);
-    const frame = decode(judge(sRe, sIm, 5)) ?? decode(judge(sRe, sIm, 9, errors)) ?? (Math.hypot(...errors) > 15 ? decode(judge(...straighten(sRe, sIm, errors), 9)) : null);
+    const errors = new Float32Array(2), first = judge(sRe, sIm, 5);
+    let frame = decode(first);
+    // The close look finds the weakest frames and takes ten times as long. So only for something that looks like data
+    if (!frame && (known || this.spare >= 1) && this.behind < .5 && random(first)) {
+      if (!known) this.spare--;
+      frame = decode(judge(sRe, sIm, 9, errors)) ?? (Math.hypot(...errors) > 15 ? decode(judge(...straighten(sRe, sIm, errors), 9)) : null);
+    }
     if (!frame) return;
     this.taken.push({ start, offset });
-    this.heard = { offset, at: this.count };
+    this.heard = [{ offset, at: this.count }, ...this.heard.filter(h => Math.abs(h.offset - offset) > 1000)].slice(0, 3);
     const bin = Math.round(offset / BIN) + REACH, ratio = Math.max(...this.band.slice(Math.max(0, bin - 5), bin + 6)) / this.floor - 1;
-    this.tell('frame', { ...frame, offset, snr: 10 * Math.log10(Math.max(ratio, .01) * 71 * BIN / BAUD), late: (this.count - start) / WIDE });
+    this.tell('frame', { ...frame, offset, snr: 10 * Math.log10(Math.max(ratio, .01) * 71 * BIN / BAUD), late: (this.count - start) / WIDE + this.behind });
   }
 }
 
@@ -297,6 +311,13 @@ function judge(re, im, GROUP, errors) {
   }
   if (errors) for (const side of [0, 1]) errors[side] = Math.atan2(halfIm[side], halfRe[side]) / Math.PI * BAUD / GROUP;      // Hz, the halves are half a group apart
   return soft;
+}
+
+// The data are scrambled: they change from one bit to the next in half of all cases. A carrier or a slow tone does not
+function random(soft) {
+  let turns = 0;
+  for (let k = 1; k < soft.length; k++) turns += soft[k] > 0 !== soft[k - 1] > 0;
+  return Math.abs(turns / soft.length - .5) < .07;
 }
 
 // Turns a frame straight whose frequency changes along the way: errors in Hz in the middle of its halves
