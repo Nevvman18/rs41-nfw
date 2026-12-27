@@ -412,6 +412,8 @@ The humidity follows from the **capacitance** of the sensor and its temperature,
 | Pressure with the RPM411, up to 16 km | 1.0 hPa | 1.0 hPa | 1.0 hPa |
 | Pressure with the RPM411, above 16 km | 0.6 hPa | 0.6 hPa | 0.6 hPa |
 
+These values are limits and not typical errors. They apply to 95 % of the readings on the way up, in warm and cold, dry and humid air. By the definition of k = 2, about two thirds of the readings are within half of them. Most of the uncertainty comes from the sensors themselves, so the Vaisala sounding has nearly the same. The typical difference between RS41-NFW with the factory calibration and the official sounding of the same flight is much smaller: 0.1 °C, 1.2 %RH, and 0.04 to 0.10 hPa with the RPM411 (rms of a flight, median of the flights).
+
 The first column is the data sheet of the RS41-SGP (B212710EN-C). The other two combine it with the difference between RS41-NFW and the official soundings of the same flights (root of the sum of squares). The fallback method is the NFW calibration (`sensorCalibrationMode` 1):
 
 | 95 % of the readings differ by less than | Factory calibrations | Fallback method |

@@ -89,11 +89,11 @@ keepSonde();
     </article>
     <article data-scene="temperature">
       <h2>Temperature</h2>
-      <p>The platinum sensor at the tip of the boom is read with the factory calibration of your sonde. Uncertainty against the true air temperature: 0.3 °C up to 16 km and 0.5 °C above. 95 % of the readings are within 0.12 °C of the official sounding up to 16 km, and within 0.36 °C above.</p>
+      <p>The platinum sensor at the tip of the boom is read with the factory calibration of your sonde. The typical difference from the official sounding is 0.1 °C. 95 % of the readings are within 0.3 °C of the true air temperature up to 16 km, and within 0.5 °C above.</p>
     </article>
     <article data-scene="humidity" class="low">
       <h2>Humidity</h2>
-      <p>The capacitive sensor is kept 5 °C warmer than the air, so that no ice forms on it in clouds. The firmware corrects the readings for this heating, the air pressure and the slow response in the cold. Uncertainty against the true humidity: 5 %RH. 95 % of the readings are within 2.4 %RH of the official sounding.</p>
+      <p>The capacitive sensor is kept 5 °C warmer than the air, so that no ice forms on it in clouds. The firmware corrects the readings for this heating, the air pressure and the slow response in the cold. The typical difference from the official sounding is 1.2 %RH. 95 % of the readings are within 5 %RH of the true humidity, compared with 4 %RH for the Vaisala sounding.</p>
     </article>
     <article data-scene="pressure" class="low">
       <h2>Pressure</h2>
@@ -181,8 +181,9 @@ keepSonde();
     <div class="h-panel h-specs">
       <h2>Specifications</h2>
       <h3>Uncertainty of the measurements</h3>
-      <p>Against the true value, on the way up, for 95 % of the readings (k = 2).</p>
+      <p>Limits for 95 % of the readings (k = 2) against the true value on the way up, in warm and cold, dry and humid air. <strong>The typical error is smaller:</strong> about two thirds of the readings are within half of these limits.</p>
       <div class="h-table"><table><thead><tr><th scope="col"></th><th scope="col">Vaisala sounding</th><th scope="col">RS41-NFW using factory calibrations</th><th scope="col">RS41-NFW using fallback calibration method (old)</th></tr></thead><tbody><tr><th scope="row">Temperature, up to 16 km</th><td>0.3 °C</td><td>0.3 °C</td><td>0.6 °C</td></tr><tr><th scope="row">Temperature, above 16 km</th><td>0.4 °C</td><td>0.5 °C</td><td>0.8 °C</td></tr><tr><th scope="row">Humidity, air above −60 °C</th><td>4 %RH</td><td>5 %RH</td><td>6 %RH</td></tr><tr><th scope="row">Pressure with RPM411, up to 16 km</th><td>1.0 hPa</td><td>1.0 hPa</td><td>1.0 hPa</td></tr><tr><th scope="row">Pressure with RPM411, above 16 km</th><td>0.6 hPa</td><td>0.6 hPa</td><td>0.6 hPa</td></tr></tbody></table></div>
+      <p class="h-note"><strong>Typical difference from the Vaisala sounding of the same flight,</strong> with the factory calibration: 0.1 °C, 1.2 %RH, and 0.04 to 0.10 hPa with the RPM411. Most of the uncertainty in the table comes from the sensors themselves, so the Vaisala sounding has nearly the same.</p>
       <p class="h-note">Vaisala: data sheet of the RS41-SGP. RS41-NFW: from simulations. The complete firmware processed the raw sensor data of 40 real RS41 flights from December 2026, and the difference between its readings and the official soundings was added to the uncertainty of the sensors. The fallback method needs no calibration data, only the air temperature at the start. <a href="https://github.com/Nevvman18/rs41-nfw/blob/main/fw/OPERATION_MANUAL.md#accuracy" target="_blank" rel="noopener">How these numbers were calculated</a></p>
       <div class="h-cols">
         <div><h3>Radio</h3><dl><div><dt>Modes</dt><dd>NFW Sounding Protocol, Horus Binary V3 and V2, APRS, RTTY, Morse, Pip</dd></div><div><dt>Power</dt><dd>0.8 to 100 mW, set for each mode</dd></div><div><dt>Transmitter</dt><dd>Si4032, 70 cm band</dd></div><div><dt>Timing</dt><dd>Slots synchronised to GNSS time, within 0.2 s</dd></div></dl></div>
