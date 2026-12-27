@@ -819,6 +819,75 @@ export function createUart() {
   return headerPins(g, [['GND', .381], ['RX', .127], ['TX', -.127], ['3V3', -.381]].map(([name, x]) => ({ name, x, y: .2 })), -1.62);
 }
 
+// ── The receiver for Sounding: antenna, RTL-SDR stick, computer ──────────────────────────────────
+export const ELEMENT = 16.3, RADIAL = 17;              // cm, a quarter of the wavelength at 437.7 MHz; the thicker element is 5 % shorter
+export function createAntenna() {
+  const g = new Group(), rod = (length, radius = .11) => mesh(new CapsuleGeometry(radius, length - 2 * radius, 6, 16), M.silver);
+  const element = rod(ELEMENT);
+  element.position.y = ELEMENT / 2 + .2;
+  g.add(element, box(2.6, .26, 2.6, M.steel, 0, 0, 0, .06), mesh(new CylinderGeometry(.42, .42, .5, 28), plain(0xf7f7f5, .5), 0, .3, 0), mesh(new CylinderGeometry(.78, .78, 1.5, 32), M.silver, 0, -.85, 0));
+  for (let i = 0; i < 4; i++) {
+    const arm = new Group(), r = rod(RADIAL);
+    r.position.y = -RADIAL / 2; arm.add(r);
+    arm.rotation.set(0, i * Math.PI / 2 + Math.PI / 4, Math.PI / 4, 'YXZ');
+    arm.position.set(1.05 * Math.cos(-arm.rotation.y), -.1, 1.05 * Math.sin(-arm.rotation.y));
+    g.add(arm);
+  }
+  g.add(mesh(new CylinderGeometry(1, 1, 30, 36), plain(0xe6e8ea, .55), 0, -16.4, 0));
+  return g;
+}
+
+// USB plug towards +z, antenna connector towards -z
+export function createReceiver() {
+  const g = new Group(), brass = plain(0xd8ae58, .28, .95);
+  g.add(box(1.2, .45, 1.9, M.steel, 0, 0, 3.3), box(.95, .16, 1.6, plain(0xf5f5f5, .5), 0, .06, 3.5), box(2.6, 1.25, 5.4, plain(0xb9bfc6, .38, .9), 0, 0, 0, .1));
+  for (const z of [-2.72, 2.72]) g.add(box(2.6, 1.25, .1, plain(0x2a2e34, .5, .4), 0, 0, z, .03));
+  for (const [r, l, z, sides] of [[.42, .22, -2.86, 6], [.31, .9, -3.3, 28]]) { const c = mesh(new CylinderGeometry(r, r, l, sides), brass, 0, 0, z); c.rotation.x = Math.PI / 2; g.add(c); }
+  const label = drawn(512, 220, (c, w, h) => {
+    c.clearRect(0, 0, w, h); c.fillStyle = '#1b2027'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = '800 84px Inter, sans-serif'; c.fillText('RTL-SDR', w / 2, h * .36);
+    c.font = '600 40px Inter, sans-serif'; c.fillText('RTL2832U', w / 2, h * .74);
+  });
+  const top = mesh(new PlaneGeometry(3.3, 1.42), new MeshStandardMaterial({ map: label, transparent: true, roughness: .5 }), 0, .631, 0);
+  top.rotation.set(-Math.PI / 2, 0, -Math.PI / 2);
+  g.add(top);
+  return g;
+}
+
+// The cable of the antenna, through the given points, with a plug at the end that faces the stick
+export function createCoax(points) {
+  const g = new Group(), last = new Vector3(...points.at(-1)), plug = mesh(new CylinderGeometry(.42, .42, 1.1, 6), plain(0xd8ae58, .28, .95));
+  plug.rotation.z = Math.PI / 2; plug.position.copy(last); plug.position.x += .1;
+  g.add(tube(points, .25, M.black, 160), plug);
+  return g;
+}
+
+export function createLaptop() {
+  const g = new Group(), shell = plain(0xaab1ba, .4, .8), dark = plain(0x15181d, .6), lid = new Group();
+  g.add(box(31, 1.5, 21, shell, 0, 0, 0, .3), box(26.5, .06, 9.4, dark, 0, .76, -3.2, .02), box(9.5, .1, 5.8, plain(0x959ca6, .45, .6), 0, .75, 6.2, .02), box(.12, .5, 1.36, dark, -15.47, 0, 0));
+  for (let row = 0; row < 5; row++) for (let i = 0; i < 14; i++) g.add(box(1.62, .1, 1.5, plain(0x2b3037, .7), (i - 6.5) * 1.86, .82, -7 + row * 1.86, .08));
+  // The screen shows the receiver: spectrum on top, one frame per second below
+  const screen = drawn(1024, 640, (c, w, h) => {
+    const noise = (() => { let x = 7; return () => (x = x * 16807 % 2147483647) / 2147483647; })();
+    c.fillStyle = '#0b1017'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#f2f5f9'; c.font = '700 38px Inter, sans-serif'; c.fillText('Sounding', 44, 66);
+    c.fillStyle = '#98a3b3'; c.font = '500 26px Inter, sans-serif'; c.fillText('437.700 MHz', 232, 65);
+    c.beginPath();
+    for (let x = 0; x <= 936; x += 3) { const y = 214 - 12 * noise() - 104 * Math.exp(-(((x - 468) / 26) ** 4)); x ? c.lineTo(44 + x, y) : c.moveTo(44, y); }
+    c.strokeStyle = '#4da3ff'; c.lineWidth = 3; c.stroke();
+    for (let y = 244; y < 600; y += 6) for (let x = 0; x < 936; x += 6) {
+      const on = (y - 244) % 60 < 18 && Math.abs(x - 468) < 30, v = on ? .62 + .38 * noise() : .16 * noise();
+      c.fillStyle = on ? `rgb(${255 * v},${190 * v},${70 * v})` : `rgb(${12 + 60 * v},${22 + 110 * v},${64 + 260 * v})`; c.fillRect(44 + x, y, 6, 6);
+    }
+  });
+  const shown = mesh(new PlaneGeometry(29, 18.1), new MeshBasicMaterial({ map: screen, toneMapped: false }), 0, 9.9, .32);
+  shown.castShadow = false;
+  lid.add(box(31, 20.4, .6, shell, 0, 10.2, 0, .25), box(30.2, 19.6, .1, dark, 0, 10.1, .26, .04), shown);
+  lid.position.set(0, .7, -10.2); lid.rotation.x = -.3;
+  g.add(lid);
+  return g;
+}
+
 // A jumper wire from a to b that leaves both ends along the given directions
 export function createJumper(a, dirA, b, dirB, color, sag = 1) {
   const mid = a.clone().add(b).multiplyScalar(.5).add(new Vector3(0, -sag, 0));

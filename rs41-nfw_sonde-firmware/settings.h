@@ -91,6 +91,10 @@ constexpr auto& HORUS_V3_CALLSIGN = horusV3CallsignText;
   SWITCH(morseBeaconMode) \
   TEXT(morseBeaconText, 201) \
   NUMBER(morseBeaconRepeat, 1, 255) \
+  SWITCH(soundingEnable) \
+  NUMBER(soundingFrequencyMhz, 240, 930) \
+  NUMBER(soundingRadioPower, 0, 7) \
+  TEXT(soundingCallsign, 11) \
   /* Sections 10 and 10b - fox hunt, weather station */ \
   SWITCH(foxHuntMode) \
   SWITCH(foxHuntFmMelody) \

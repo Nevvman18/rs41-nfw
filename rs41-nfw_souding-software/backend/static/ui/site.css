@@ -49,7 +49,7 @@ html[data-theme="dark"] {
 html { scroll-padding-top:calc(var(--bar) + 16px); }
 body { margin:0; min-height:100vh; background:var(--app-bg); color:var(--text); font-family:var(--sans); font-size:.875rem; line-height:1.25rem; font-variant-ligatures:no-contextual; -webkit-font-smoothing:antialiased; padding-bottom:var(--dock); }
 /* The builder and Ground Control are larger on a desktop screen */
-#app-gcs, #app-fw, #app-sonde, .zoomed { zoom:var(--zoom); }
+#app-gcs, #app-sounding, #app-fw, #app-sonde, .zoomed { zoom:var(--zoom); }
 button, input, select, textarea { font-variant-ligatures:inherit; }
 [hidden], .hidden { display:none !important; }
 :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
@@ -142,6 +142,11 @@ html[data-app="home"] { scroll-snap-type:y mandatory; scroll-padding:0; }
 .h-panel h3 { font-weight:620; font-size:1.3rem; letter-spacing:-.018em; margin:0 0 .35em; color:var(--text-strong); }
 .h-panel p { margin:.6em 0 0; line-height:1.52; font-size:1.08rem; letter-spacing:-.008em; color:var(--text-muted); }
 .h-panel .h-lead { font-size:1.2rem; color:var(--text-muted); max-width:44em; }
+.h-sounding { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.08fr); gap:24px clamp(24px,4vw,60px); align-items:center; }
+.h-sounding dl { margin:1.3rem 0 0; } .h-sounding dl div { padding:10px 0; border-top:1px solid var(--border); } .h-sounding dt { font-size:.95rem; color:var(--text-muted); } .h-sounding dd { margin:.1rem 0 0; line-height:1.45; }
+.h-sounding .h-cta { margin-top:1.4rem; } .h-sounding figure { margin:0; } .h-sounding .plot { height:clamp(340px,62vh,600px); } .h-sounding canvas { width:100%; height:100%; display:block; cursor:crosshair; }
+.h-sounding figcaption { display:flex; flex-wrap:wrap; gap:4px 18px; margin-top:10px; padding-left:38px; font-size:.88rem; color:var(--text-muted); } .h-sounding figcaption [data-c]::before { content:''; display:inline-block; width:14px; height:3px; border-radius:3px; margin-right:7px; vertical-align:middle; background:var(--c); }
+.h-sounding [data-c="temp"] { --c:var(--viz-temp); } .h-sounding [data-c="hum"] { --c:var(--viz-hum); }
 .h-boards { width:min(74rem,100%); margin:0 auto; display:grid; grid-template-columns:repeat(2,1fr); gap:16px; }
 .h-boards .h-panel:first-child { grid-column:1/-1; display:grid; grid-template-columns:1fr minmax(0,30rem); gap:24px clamp(24px,4vw,64px); align-items:center; }
 .h-boards .link-btn { margin-top:1.1rem; }
@@ -176,7 +181,11 @@ html[data-theme="dark"] .h-table table { --navy:#a9c1ff; --navy-2:rgba(92,132,23
 .h-hud .alt { font-size:1.2rem; } .h-hud .alt b { font-size:2.7rem; line-height:1.12; font-weight:600; letter-spacing:-.035em; }
 .h-hud i { display:inline-block; width:1px; height:.8em; margin:0 .55em -.06em; background:currentColor; opacity:.5; }
 .h-hud small { font-size:.8rem; color:var(--ink-2); }
-.h-hud.off { opacity:0; }
+.h-hud.off { opacity:0; transition-duration:.12s, .5s; }
+@media (min-width:721px) and (max-height:800px) {      /* a low window: the readings in one line */
+  .h-hud { bottom:18px; display:flex; align-items:baseline; gap:18px; } .h-hud small { display:none; } .h-hud .alt { font-size:1rem; } .h-hud .alt b { font-size:1.5rem; line-height:1.1; }
+  .h-hero { padding-bottom:calc(5vh + 30px); }
+}
 
 @media (max-width:720px) {            /* the model above, the text at the bottom */
   #home-stage { -webkit-mask-image:linear-gradient(#000 46%, transparent 58%); mask-image:linear-gradient(#000 46%, transparent 58%); }   /* no antenna across the words */
@@ -184,10 +193,11 @@ html[data-theme="dark"] .h-table table { --navy:#a9c1ff; --navy-2:rgba(92,132,23
   #app-home h1 { font-size:clamp(2.35rem,10.4vw,3.2rem); }
   .h-cta .cta { flex:1 1 100%; }
   .h-parts article { width:auto; margin:0; padding:0 20px calc(var(--dock) + 24px); justify-content:flex-end; min-height:100svh; }
-  .h-hud { inset:var(--bar) 20px auto 20px; display:flex; justify-content:space-between; align-items:baseline; }
+  .h-hud { inset:var(--bar) auto auto 20px; }      /* the string of the sonde is on the right */
   .h-hud small { display:none; } .h-hud .alt b { font-size:1.25rem; letter-spacing:-.02em; } .h-hud p, .h-hud .alt { font-size:.9rem; }
   .h-panel { border-radius:22px; }
   .h-boards, .h-boards .h-panel:first-child { grid-template-columns:minmax(0,1fr); }
+  .h-sounding { grid-template-columns:minmax(0,1fr); } .h-sounding .plot { height:380px; } .h-sounding figcaption { padding-left:0; }
   .h-cols { grid-template-columns:minmax(0,1fr); } .h-specs :is(th,td) { font-size:.95rem; padding-right:10px; }
   .h-table table { min-width:0; } .h-table :is(td,thead th + th) { width:21%; padding-left:9px; padding-right:6px; } .h-table thead th { font-size:.72rem; hyphens:auto; } .h-table tbody th { font-size:.86rem; line-height:1.35; }
   .h-steps li { grid-template-columns:1fr; } .h-steps .link-btn { grid-column:1; grid-row:auto; }
@@ -277,3 +287,10 @@ canvas[id^="chart-"] { display:block; width:100%; height:100%; }
 .chart-tip { position:absolute; top:0; z-index:5; transform:translateX(-50%); pointer-events:none; display:flex; flex-direction:column; padding:4px 9px; border-radius:7px; background:var(--surface); color:var(--text-muted); border:1px solid var(--border-strong); box-shadow:var(--shadow); font-size:.72rem; line-height:1.4; white-space:nowrap; }
 .chart-tip[hidden] { display:none; }
 .chart-tip b { color:var(--text-strong); font-variant-numeric:tabular-nums; }
+
+/* The question mark next to a name, ui/help.js */
+.help { position:relative; display:inline-grid; place-items:center; width:15px; height:15px; margin-left:6px; padding:0; border:0; border-radius:50%; background:var(--surface-3); color:var(--text-muted); font:600 10px/1 var(--sans); vertical-align:1px; cursor:help; }
+.help::after { content:''; position:absolute; inset:-9px -7px; }     /* large enough for a finger */
+.help:hover, .help[aria-describedby] { background:var(--text-muted); color:var(--surface); }
+.help-box { position:fixed; z-index:200; width:max-content; max-width:min(330px, calc(100vw - 20px)); padding:11px 14px 12px; border:1px solid var(--border-strong); border-radius:10px; background:var(--surface); box-shadow:var(--shadow); font-size:.84rem; line-height:1.45; color:var(--text); }
+.help-box b { display:block; color:var(--text-strong); font-weight:640; } .help-box p { margin:4px 0 0; }

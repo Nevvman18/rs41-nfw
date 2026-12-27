@@ -3,9 +3,13 @@
 // and the simulated flight. index.html holds the page, this file fills it in.
 
 import { showLast, TrendChart } from './charts.js';
+import { help } from './help.js';
+import { TrackMap } from './map.js';
+import { Player } from './player.js';
 import { MODES, RadioView } from './radio.js';
 import { SerialLink } from './serial.js';
 import * as settings from './settings.js';
+import { isHot } from './sonde.js';
 
 const $ = id => document.getElementById(id);
 const root = $('app-gcs');
@@ -192,6 +196,11 @@ const NFW_FIELDS = [
   "solarCorrection",                  // 166 - heating by the sun and the airflow (K), already subtracted from mainTemperatureValue
   "humidityRawValue",                 // 167 - %RH without the lag correction and limits
   "rpm411Pressure",                   // 168 - hPa from the RPM411 without the factor and the filter
+  // 18 - NFW Sounding Protocol, only from an RSM4x4
+  "soundingEnable",                   // 169
+  "soundingFrequencyMhz",             // 170
+  "soundingRadioPower",               // 171
+  "soundingCallsign",                 // 172
 ];
 const NOT_YET = v => v === undefined || v === '';
 const TEMP = [1, '°C'], ON = { 0: 'Off', 1: 'On' }, YES = { 0: 'No', 1: 'Yes' };
@@ -206,14 +215,14 @@ const LOOKS = {
   batV: [2, 'V'], gpsAlt: [0, 'm'], gpsSpeedKph: [1, 'km/h'], vVCalc: [1, 'm/s'], gpsHAcc: [1, 'm'], gpsVAcc: [1, 'm'], gpsSAcc: [2, 'm/s'], gpsHdop: [1, ''], gpsUpdateRate: [0, 'Hz'],
   maxAlt: [0, 'm'], maxSpeed: [0, 'km/h'], maxAscentRate: [1, 'm/s'], maxDescentRate: [1, 'm/s'], flightStartClimbThreshold: [0, 'm'], ledAutoDisableHeight: [0, 'm'],
   ozoneP3mPa: [3, 'mPa'], ozonePpb: [1, 'ppb'], ozoneCurrentUa: [3, 'µA'], ozonePumpTemperature: [1, '°C'], ozoneBatteryV: [2, 'V'], ozonePumpCurrentMa: [1, 'mA'], ozoneExtV: [2, 'V'],
-  pressureMode: { 0: 'Off', 1: 'RPM411', 2: 'GPS altitude' }, measurementMode: { 1: 'NFW algorithms', 2: 'Vaisala factory data' },
-  gpsOperationMode: { 0: 'Off', 1: 'Always at full power', 2: 'NFW Intelligent GNSS Algorithms' }, currentGPSPowerMode: { 0: 'Off', 1: 'Full power', 2: 'Power saving' },
-  gpsFixType: { 0: 'No fix', 1: 'Dead reckoning', 2: '2D fix', 3: '3D fix', 4: 'GNSS and dead reckoning', 5: 'Time only' }, gpsSpoofState: { 0: 'Not known', 1: 'None found', 2: 'Suspected', 3: 'Suspected, several signs' },
+  pressureMode: { 0: 'Off', 1: 'RPM411', 2: 'Derived from the altitude' }, measurementMode: { 1: 'NFW algorithms', 2: 'Vaisala factory data' },
+  gpsOperationMode: { 0: 'Off', 1: 'Continuous, full power', 2: 'NFW Intelligent GNSS Algorithms' }, currentGPSPowerMode: { 0: 'Off', 1: 'Full power', 2: 'Power saving' },
+  gpsFixType: { 0: 'No fix', 1: 'Dead reckoning', 2: '2D fix', 3: '3D fix', 4: 'GNSS and dead reckoning', 5: 'Time only' }, gpsSpoofState: { 0: 'Not available', 1: 'No spoofing', 2: 'Suspected', 3: 'Suspected, multiple indications' },
   gpsDynModel: { 0: 'Portable', 2: 'Stationary', 3: 'Pedestrian', 4: 'Automotive', 5: 'At sea', 6: 'Airborne, below 1 g', 7: 'Airborne, below 2 g', 8: 'Airborne, below 4 g' },
   gpsTrackProfile: { 0: 'Highest sensitivity', 1: 'Balanced', 2: 'Lowest power' }, gpsSecondaryGnss: { 0: 'BeiDou B1C and GLONASS', 1: 'BeiDou B1I', 2: 'GLONASS' },
   gpsPsmState: { 0: 'Off', 1: 'Allowed', 2: 'Acquiring', 3: 'Tracking', 4: 'Power optimized', 5: 'Inactive' },
-  autoTemperatureCalibrationMethod: { 1: 'Entered air temperature', 2: 'Temperature of the board' }, aprsOperationMode: { 1: 'Tracker', 2: 'Weather' },
-  buttonMode: { 0: 'Not used', 1: 'Hold to switch off', 2: 'Menu' }, rpm411Error: { 0: 'OK', 1: 'No answer' },
+  autoTemperatureCalibrationMethod: { 1: 'Entered air temperature', 2: 'Circuit board temperature' }, aprsOperationMode: { 1: 'Tracker', 2: 'Weather' },
+  buttonMode: { 0: 'Not used', 1: 'Hold to switch off', 2: 'Menu' }, rpm411Error: { 0: 'OK', 1: 'No response' },
   beganFlying: YES, burstDetected: YES, hasLanded: YES, gpsJamWarning: YES,
 };
 for (const f of ['ledStatusEnable', 'ubloxGpsAirborneMode', 'improvedGpsPerformance', 'disableGpsImprovementInFlight', 'ultraPowerSaveAfterLanding', 'sensorBoomEnable', 'autoTemperatureCalibration',
@@ -245,7 +254,7 @@ function show(key, unit = true) {
 let link = null;                    // the SerialLink while a port is in use
 let port = 'closed';                // what it reports: open, live (understands the sonde), lost, closed
 let speed = 0, openedAt = 0, lastAt = 0, frames = 0;
-let flight = null;                  // the simulated flight while it plays
+let flight = null;                  // the simulated flight while it plays, see player
 const now = () => performance.now() / 1000;
 const live = () => !!flight || port === 'open' || port === 'live';
 const quiet = () => !flight && frames > 0 && live() && now() - lastAt > 45;     // a transmission in Morse code takes half a minute
@@ -265,7 +274,7 @@ async function connect() {
     await next.open($('gc-speed').value);
     link = next;
   } catch (e) {
-    if (e.name !== 'NotFoundError') log('err', `The port could not be opened: ${e.message} Is it in use by another program?`);
+    if (e.name !== 'NotFoundError') log('err', `Port not opened: ${e.message} It may be in use by another program.`);
   }
   soon();
 }
@@ -277,8 +286,8 @@ function linkChanged(state, { speed: baud, error }) {
   if (state === 'closed') { link = null; openedAt = 0; }
   if (state === 'closed' || state === 'lost') settings.unplugged();
   if (state === 'live') log('info', `Receiving at ${baud} baud`);
-  if (state === 'lost') log('warn', 'The adapter was unplugged');
-  if (error) log('err', `The port could not be opened again: ${error.message}`);
+  if (state === 'lost') log('warn', 'Adapter disconnected');
+  if (error) log('err', `Port not reopened: ${error.message}`);
   soon();
 }
 
@@ -359,75 +368,77 @@ const has5 = () => value('gpsSats') >= 5 || tel.stage === '59';
 const factory = () => tel.measurementMode === '2';
 const STARTING = new Set(['00', '01', '02', '03', '04']), CHECKING = new Set(['11', '12', '13', '15', '20', '21', '22', '23', '25', '26', '27']), HOT = new Set(['20', '21', '22', '23']);
 
+const heated = () => isHot(value('extHeaterTemperatureValue'), Number.isFinite(SERIES['spark-air'][0]()) ? value('mainTemperatureValue') : null);
 const POOR_BATTERY = 2.75;          // V for two cells: lithium cells are nearly empty below it
 // What can be wrong. dark: the red lamp of the sonde does not come on for it
 const FAULTS = [
-  { on: () => yes('sensorBoomMainTempError') && yes('sensorBoomHumidityModuleError'), title: 'The sensor boom does not answer', hint: 'Switch the sonde off and check that the boom sits straight and all the way in its connector.' },
-  { on: () => yes('sensorBoomMainTempError') && !yes('sensorBoomHumidityModuleError'), title: 'The air temperature sensor does not answer', hint: 'Switch the sonde off and check that the boom sits straight and all the way in its connector.' },
-  { on: () => yes('sensorBoomHumidityModuleError') && !yes('sensorBoomMainTempError'), title: 'The humidity sensor does not answer', hint: 'Switch the sonde off and check that the boom sits straight and all the way in its connector.' },
-  { on: () => yes('temperatureCheckError'), title: 'The two temperature sensors do not agree', hint: 'At start-up they have to be within 3 °C of each other. If the boom is still warm from a heating, let it cool down and restart the sonde.' },
-  { on: () => yes('humidityCheckError'), title: 'The humidity sensor did not pass its check', hint: 'It has to get hotter than 115 °C and then read less than 3 %RH. Run the check again, out of the wind. If it fails again, try another boom.' },
-  { on: () => yes('calibrationError') && !yes('temperatureCheckError') && !yes('humidityCheckError'), title: 'The calibration failed', hint: 'The log says at which step. Run it again or restart the sonde.' },
-  { on: settings.damaged, title: 'The settings saved in the sonde are damaged', hint: 'It works with those it was compiled with. Open “Settings” to see them and to save yours again.' },
-  { on: () => yes('rpm411Error'), title: 'The pressure module does not answer', hint: 'Switch the sonde off and check how the RPM411 is plugged in.', guide: 'rpm411' },
-  { on: () => value('gpsCfgNak') > 0, dark: true, title: 'The GPS receiver refused a setting', hint: 'Restart the sonde. If it happens again, go back to the default GPS settings in the builder.' },
-  { on: () => value('batV') > .5 && value('batV') < POOR_BATTERY && !HOT.has(tel.stage), dark: true, title: 'The batteries are low', hint: 'Use fresh lithium cells for the flight.' },
-  { on: () => ozoneCode() & 4, title: 'The ozone pump is too cold', hint: 'Let the instrument warm up to at least 0 °C before the launch.' },
-  { on: () => ozoneCode() & 0x400, title: 'The ozone instrument has no battery voltage', hint: 'Check its batteries and their connector.' },
-  { on: () => ozoneCode() & ~0x404, title: () => `The ozone instrument reports the code 0x${ozoneCode().toString(16).toUpperCase().padStart(4, '0')}`, hint: 'The manual of the OIF411 explains it.' },
+  { on: () => yes('sensorBoomMainTempError') && yes('sensorBoomHumidityModuleError'), title: 'Sensor boom: no signal', hint: 'Switch the radiosonde off and check that the boom is fully seated in its connector.' },
+  { on: () => yes('sensorBoomMainTempError') && !yes('sensorBoomHumidityModuleError'), title: 'Air temperature sensor: no signal', hint: 'Switch the radiosonde off and check that the boom is fully seated in its connector.' },
+  { on: () => yes('sensorBoomHumidityModuleError') && !yes('sensorBoomMainTempError'), title: 'Humidity sensor: no signal', hint: 'Switch the radiosonde off and check that the boom is fully seated in its connector.' },
+  { on: () => yes('temperatureCheckError'), title: 'Temperature sensor check failed', hint: 'At start-up the two temperature sensors of the boom must agree within 3 °C. If the boom is still warm from heating, let it cool down and restart the radiosonde.' },
+  { on: () => yes('humidityCheckError'), title: 'Humidity sensor check failed', hint: 'The sensor must exceed 115 °C and then read below 3 %RH. Repeat the check sheltered from the wind. If it fails again, replace the boom.' },
+  { on: () => yes('calibrationError') && !yes('temperatureCheckError') && !yes('humidityCheckError'), title: 'Calibration failed', hint: 'The log shows the step that failed. Repeat the calibration or restart the radiosonde.' },
+  { on: settings.damaged, title: 'Stored settings corrupted', hint: 'The radiosonde uses the settings of its firmware build instead. Open “Settings” to view them and to store your changes again.' },
+  { on: () => yes('rpm411Error'), title: 'Pressure sensor RPM411: no response', hint: 'Switch the radiosonde off and check the connector of the module.', guide: 'rpm411' },
+  { on: () => value('gpsCfgNak') > 0, dark: true, title: 'Setting rejected by the GPS receiver', hint: 'Restart the radiosonde. If the fault persists, return to the default GPS settings in the Firmware Builder.' },
+  { on: () => value('batV') > .5 && value('batV') < POOR_BATTERY && !HOT.has(tel.stage), dark: true, title: 'Low battery voltage', hint: 'Use new lithium cells for the flight.' },
+  { on: () => ozoneCode() & 4, title: 'Ozone pump temperature too low', hint: 'Let the instrument warm up to at least 0 °C before launch.' },
+  { on: () => ozoneCode() & 0x400, title: 'Ozone instrument: no battery voltage', hint: 'Check the batteries of the instrument and their connector.' },
+  { on: () => ozoneCode() & ~0x404, title: () => `Ozone instrument: diagnostic code 0x${ozoneCode().toString(16).toUpperCase().padStart(4, '0')}`, hint: 'The codes are listed in the OIF411 manual.' },
 ];
 const ozoneCode = () => { const c = parseInt(tel.ozoneDiagnostics, 10); return tel.xdataPortMode !== '3' || !Number.isFinite(c) || c === 65535 ? 0 : c; };
 const text = t => typeof t === 'function' ? t() : t;
 
 function faults() {
   const list = FAULTS.filter(f => f.on());
-  return list.length || !yes('err') ? list : [{ title: 'The sonde reports a fault', hint: 'The log says more.' }];
+  return list.length || !yes('err') ? list : [{ title: 'Fault reported', hint: 'See the log for details.' }];
 }
 
 // kind: idle, wait, hot, good, bad or air. step: which of the steps is under way
 function situation() {
   const s = tel.stage ?? '', sats = value('gpsSats') ?? 0, bad = faults(), say = (kind, step, title, words, more) => ({ kind, step, title, text: words, ...more });
   if (!flight) {
-    if (!('serial' in navigator)) return say('idle', 0, 'This browser cannot read the cable', 'It takes a browser with Web Serial, such as Chrome, Edge or Opera on a computer. The simulated flight below works in any browser.', { offer: 1 });
-    if (port === 'closed') return say('idle', 0, 'Connect your sonde', 'Plug in a 3.3 V USB-serial adapter, click Connect and choose its port. Three wires are enough: GND, RX and TX.', { offer: 1 });
-    if (port === 'lost') return say('bad', 0, 'The adapter is unplugged', 'Plug it in again and the connection comes back by itself.');
+    if (!('serial' in navigator)) return say('idle', 0, 'Web Serial not supported', 'The cable connection requires a browser with Web Serial, such as Chrome, Edge or Opera on a computer. The simulated flight works in any browser.', { offer: 1 });
+    if (port === 'closed') return say('idle', 0, 'Radiosonde connection', 'Connect the radiosonde through a 3.3 V USB-serial adapter (GND, RX and TX), then select its port.', { offer: 1 });
+    if (port === 'lost') return say('bad', 0, 'Adapter disconnected', 'The connection resumes automatically when the adapter is plugged in again.');
     if (!frames && !s) return now() - openedAt < 12
-      ? say('wait', 1, 'Switch the sonde on', 'Hold its button for a moment. The first data arrive within a few seconds.')
-      : say('wait', 1, 'Nothing from the sonde yet', 'Is it on? If so, RX and TX are most often swapped: TX of the adapter belongs to RX of the sonde. The firmware also needs a cable mode, see “XDATA port” in the builder.', { wiring: 1 });
-    if (quiet()) return say('bad', 1, 'The sonde went silent', 'Nothing has arrived for a while. Is it still switched on, and is the cable in place?');
+      ? say('wait', 1, 'Waiting for data', 'Switch the radiosonde on with its button. The first data arrive within a few seconds.')
+      : say('wait', 1, 'No data received', 'Check that the radiosonde is on and that RX and TX are not swapped: TX of the adapter connects to RX of the radiosonde. The cable mode must be enabled in the firmware, see “XDATA port” in the Firmware Builder.', { wiring: 1 });
+    if (quiet()) return say('bad', 1, 'Data interrupted', 'No data received recently. Check that the radiosonde is on and that the cable is connected.');
   }
-  if (s === '71') return bad.length ? say('bad', 6, 'The weather station runs with a fault', `${text(bad[0].title)}. The affected values are left out of the reports.`, { faults: bad }) : say('good', 6, 'The weather station is running', 'It measures all the time and reports at the interval set in the builder.');
-  if (s === '70') return say('wait', 4, 'The station is finding its position', `Give it a clear view of the sky. After the fix it averages the altitude for two minutes, then the first report goes out. ${sats} of 5 satellites.`);
+  if (s === '71') return bad.length ? say('bad', 6, 'Weather station: fault detected', `${text(bad[0].title)}. The affected values are omitted from the reports.`, { faults: bad }) : say('good', 6, 'Weather station in operation', 'Continuous measurement. Reports are transmitted at the interval set in the Firmware Builder.');
+  if (s === '70') return say('wait', 4, 'Weather station: acquiring position', `The station needs an unobstructed view of the sky. The altitude is averaged for two minutes, then the first report is transmitted. ${sats} of 5 satellites.`);
   if (yes('beganFlying')) {
     const alt = show('gpsAlt'), rate = decimal(Math.abs(value('vVCalc') ?? 0), 1);
-    if (yes('hasLanded')) return say('good', 4, 'Landed', `The highest point was ${show('maxAlt')}. The heaters are off now, and the radio keeps sending the position.`);
-    if (yes('burstDetected')) return say('air', 3, `${alt}, falling at ${rate} m/s`, 'The balloon has burst and the sonde hangs on its parachute.');
-    return say('air', 2, `${alt}, climbing at ${rate} m/s`, 'Position, temperature, humidity and pressure go out over the radio.');
+    if (yes('hasLanded')) return say('good', 4, 'Landed', `Maximum altitude ${show('maxAlt')}. The heaters are off, transmission of the position continues.`);
+    if (yes('burstDetected')) return say('air', 3, 'Descent', `Altitude ${alt}, descent rate ${rate} m/s. Burst at ${show('maxAlt')}.`);
+    return say('air', 2, 'Ascent', `Altitude ${alt}, ascent rate ${rate} m/s.`);
   }
-  const hot = value('extHeaterTemperatureValue'), warm = hot > 45 ? `It is at ${decimal(hot, 0)} °C now. ` : '';
+  const hot = value('extHeaterTemperatureValue'), warm = heated() ? `Sensor temperature: ${decimal(hot, 0)} °C. ` : '';
   switch (s) {
-    case '11': return say('wait', 3, 'Calibrating the temperature', 'The sonde takes the air temperature you entered in the builder as the true one. Keep the boom in still air.');
-    case '12': return say('wait', 3, 'Calibrating the temperature', 'The correction follows from the temperature of the board. There is nothing to do.');
-    case '13': return say('wait', 3, 'Comparing the temperature sensors', 'The two sensors of the boom have to agree within 3 °C.');
-    case '15': return say('wait', 3, 'Matching the temperature sensors', 'The sonde corrects the thermometer of the humidity sensor. Keep the boom in still air.');
-    case '20': return say('hot', 3, 'Cleaning the humidity sensor', `The sensor is heated far above 100 °C. ${warm}Do not touch the boom, and keep it away from anything that melts or burns.`);
-    case '21': return say('hot', 3, 'Finding the dry point of the humidity sensor', `Above 100 °C the sensor holds no moisture. ${warm}Do not touch the boom. This works indoors, from 0 to 30 °C.`);
-    case '22': return say('hot', 3, 'Cleaning the humidity sensor', `The sensor is heated to 138 °C for half a minute. ${warm}Do not touch the boom, and keep it away from anything that melts or burns.`);
-    case '23': return say('hot', 3, 'Checking the humidity sensor', `Hot as it is, it has to read less than 3 %RH. ${warm}Do not touch the boom.`);
-    case '25': return say('wait', 3, 'Preparing the humidity calibration', 'The sensor has to cool down below 40 °C first.');
-    case '26': return say('wait', 3, 'Calibrating the humidity range', 'Hold the boom in air of 100 %RH, for example above boiling water.');
-    case '27': return say('good', 3, 'The humidity range is known', 'The sonde switches off. Enter the value in the builder for the next build.');
-    case '31': case '32': return bad.length ? say('bad', 4, ...heading(bad)) : sats >= 4 ? say('wait', 4, 'Position found', 'The radio stays quiet a little longer, until the receiver has gathered more satellites.')
-      : say('wait', 4, 'Looking for satellites', 'Put the sonde outdoors with a clear view of the sky. The radio pauses meanwhile, because it disturbs the GPS receiver.');
+    case '11': return say('wait', 3, 'Temperature calibration', 'Reference: the air temperature entered in the Firmware Builder. Keep the boom in still air.');
+    case '12': return say('wait', 3, 'Temperature calibration', 'Reference: the temperature of the circuit board. No action is required.');
+    case '13': return say('wait', 3, 'Temperature sensor check', 'The two temperature sensors of the boom must agree within 3 °C.');
+    case '15': return say('wait', 3, 'Temperature sensor calibration', 'The temperature sensor of the humidity module is matched to the air temperature sensor. Keep the boom in still air.');
+    case '20': return say('hot', 3, 'Humidity sensor reconditioning', `The sensor is heated far above 100 °C to remove contamination. ${warm}Do not touch the boom, and keep it away from flammable and heat-sensitive materials.`);
+    case '21': return say('hot', 3, 'Zero humidity calibration', `Above 100 °C the sensor holds no moisture, and its capacitance is taken as 0 %RH. ${warm}Do not touch the boom. Perform indoors at 0 to 30 °C.`);
+    case '22': return say('hot', 3, 'Humidity sensor reconditioning', `The sensor is heated to 138 °C for 30 seconds to remove contamination. ${warm}Do not touch the boom, and keep it away from flammable and heat-sensitive materials.`);
+    case '23': return say('hot', 3, 'Humidity sensor check', `The heated sensor must read below 3 %RH. ${warm}Do not touch the boom.`);
+    case '25': return say('wait', 3, 'Humidity range calibration', 'Waiting for the sensor to cool below 40 °C.');
+    case '26': return say('wait', 3, 'Humidity range calibration', 'Hold the boom in air at 100 %RH, for example above boiling water.');
+    case '27': return say('good', 3, 'Humidity range calibration complete', 'The radiosonde switches off. Enter the value in the Firmware Builder for the next build.');
+    case '31': case '32': return bad.length ? say('bad', 4, ...heading(bad)) : sats >= 4 ? say('wait', 4, 'Position acquired', 'Transmission starts as soon as the receiver tracks more satellites.')
+      : say('wait', 4, 'Acquiring position', 'The radiosonde needs an unobstructed view of the sky. Transmission is paused, because it interferes with the GPS receiver.');
   }
-  if (STARTING.has(s) || !s) return say('wait', 2, 'Starting up', 'The sonde sets up the GPS receiver, the radio and the sensor boom.');
+  if (STARTING.has(s) || !s) return say('wait', 2, 'Start-up', 'Initialization of the GPS receiver, the transmitter and the sensor boom.');
   if (bad.length) return say('bad', has5() ? 5 : 4, ...heading(bad));
-  if (!has5()) return say('wait', 4, 'Looking for satellites', `Put the sonde outdoors with a clear view of the sky. ${sats} of 5 satellites so far.`);
-  if (tel.xdataPortMode === '3' && yes('ozoneConnErr')) return say('good', 6, 'Ready for the ozone instrument', 'Unplug this cable and connect the OIF411 to the same socket before the launch.');
-  return say('good', 6, 'Ready to fly', 'Sensors, position and batteries are fine. Unplug the cable, close the case and launch.');
+  if (!has5()) return say('wait', 4, 'Acquiring position', `The radiosonde needs an unobstructed view of the sky. ${sats} of 5 satellites.`);
+  if (heated()) return say('wait', 5, 'Humidity sensor cooling', `The sensor is cooling down after the check. ${warm}Do not touch the boom.`);
+  if (tel.xdataPortMode === '3' && yes('ozoneConnErr')) return say('good', 6, 'Ready for the ozone instrument', 'Disconnect this cable and connect the OIF411 to the same socket before launch.');
+  return say('good', 6, 'Ready for launch', 'Ground check passed. Disconnect the cable and close the case.');
 
   function heading(list) {
-    return list.length === 1 ? [text(list[0].title), list[0].hint, { faults: list }] : [`${list.length} things need your attention`, list.map(f => text(f.title)).join('. ') + '.', { faults: list }];
+    return list.length === 1 ? [text(list[0].title), list[0].hint, { faults: list }] : [`${list.length} faults detected`, list.map(f => text(f.title)).join('. ') + '.', { faults: list }];
   }
 }
 
@@ -447,15 +458,15 @@ const given = key => () => value(key), when = (test, key) => () => test() ? valu
 const boom = () => tel.sensorBoomEnable !== '0' && !yes('sensorBoomMainTempError'), rh = () => tel.sensorBoomEnable !== '0' && tel.humidityModuleEnable !== '0' && !yes('sensorBoomHumidityModuleError');
 const measured = () => tel.pressureMode !== '0' && value('pressureValue') > 0, rpm = () => tel.pressureMode === '1', ozone = () => tel.xdataPortMode === '3';
 const pane = (label, unit, digits, color, span) => ({ label, unit, digits, color: '--viz-' + color, span });
-const AIR = pane('Air temperature', '°C', 2, 'temp'), RH = pane('Humidity', '%', 1, 'hum'), PRES = pane('Pressure', 'hPa', 2, 'pres'), BATT = pane('Battery', 'V', 2, 'volt');
+const AIR = pane('Air temperature', '°C', 2, 'temp'), RH = pane('Relative humidity', '%', 1, 'hum'), PRES = pane('Pressure', 'hPa', 2, 'pres'), BATT = pane('Battery voltage', 'V', 2, 'volt');
 // id of the canvas: its panes. The colour belongs to the quantity, not to the card.
 const PANES = {
   'spark-air': [{ ...AIR, span: 2 }], 'spark-rh': [{ ...RH, span: 10 }], 'spark-pres': [{ ...PRES, span: 2 }], 'spark-alt': [pane('Altitude', 'm', 0, 'blue', 20)], 'spark-sats': [pane('Satellites', '', 0, 'aqua', 4)], 'spark-batt': [{ ...BATT, span: .2 }],
-  'chart-air': [AIR], 'chart-rh': [RH], 'chart-pres': [PRES], 'chart-module': [pane('Temperature of the humidity sensor', '°C', 1, 'temp')],
-  'chart-board': [pane('Temperature of the board', '°C', 1, 'temp')], 'chart-mcu': [pane('Temperature of the processor', '°C', 1, 'temp')], 'chart-radio': [pane('Temperature of the radio', '°C', 0, 'temp')], 'chart-rpm': [pane('Temperature of the RPM411', '°C', 1, 'temp')],
-  'chart-batt': [BATT], 'chart-heat': [pane('Heater power', '%', 0, 'power', 100), pane('Humidity sensor', '°C', 1, 'temp')], 'chart-ref': [pane('Heater power', '%', 0, 'power', 100), pane('Board', '°C', 1, 'temp')],
-  'chart-alt': [pane('Altitude', 'm', 0, 'blue', 20)], 'chart-climb': [pane('Climb rate', 'm/s', 1, 'aqua', 2)],
-  'chart-o3': [pane('Ozone partial pressure', 'mPa', 3, 'ozone')], 'chart-ppb': [pane('Ozone', 'ppb', 1, 'ozone')], 'chart-cell': [pane('Cell current', 'µA', 3, 'ozone')], 'chart-pump': [pane('Pump temperature', '°C', 1, 'temp')],
+  'chart-air': [AIR], 'chart-rh': [RH], 'chart-pres': [PRES], 'chart-module': [pane('Humidity sensor temperature', '°C', 1, 'temp')],
+  'chart-board': [pane('Circuit board temperature', '°C', 1, 'temp')], 'chart-mcu': [pane('Processor temperature', '°C', 1, 'temp')], 'chart-radio': [pane('Transmitter temperature', '°C', 0, 'temp')], 'chart-rpm': [pane('RPM411 temperature', '°C', 1, 'temp')],
+  'chart-batt': [BATT], 'chart-heat': [pane('Heating power', '%', 0, 'power', 100), pane('Humidity sensor temperature', '°C', 1, 'temp')], 'chart-ref': [pane('Heating power', '%', 0, 'power', 100), pane('Circuit board temperature', '°C', 1, 'temp')],
+  'chart-alt': [pane('Altitude', 'm', 0, 'blue', 20)], 'chart-climb': [pane('Vertical speed', 'm/s', 1, 'aqua', 2)],
+  'chart-o3': [pane('Ozone partial pressure', 'mPa', 3, 'ozone')], 'chart-ppb': [pane('Ozone mixing ratio', 'ppb', 1, 'ozone')], 'chart-cell': [pane('Cell current', 'µA', 3, 'ozone')], 'chart-pump': [pane('Pump temperature', '°C', 1, 'temp')],
 };
 const heatPower = () => value('extHeaterPwmStatus') / 5, refPower = () => value('referenceHeaterStatus') / 3 * 100;
 const SERIES = {
@@ -474,43 +485,43 @@ const percent = read => () => { const x = read(); return Number.isFinite(x) && !
 const coordinate = (key, a, b) => () => placed() ? `${Math.abs(value(key)).toFixed(5)}° ${value(key) < 0 ? b : a}` : DASH;
 const TABLES = {
   'gc-corrections': [
-    ['Heating by sun and airflow', 'solarCorrection', 'Already subtracted from the air temperature. Zero on the ground.'],
-    ['Humidity before the lag correction', 'humidityRawValue', 'More than 100 % means a wet or iced sensor.'],
-    ['RPM411, raw reading', 'rpm411Pressure', 'As the module measures it, before the correction factor and the filter. Divide the pressure of a barometer you trust by this value to get the factor of your module.'],
-    ['Pressure comes from', 'pressureMode'], ['Sea-level pressure for the GPS altitude', 'seaLevelPressure', 'Used only when the pressure is worked out from the altitude'],
-    ['Capacitance of the humidity sensor', 'humidityCapacitance'],
+    ['Solar radiation correction', 'solarCorrection', 'Heating of the sensor by sunlight, already subtracted from the air temperature. Zero on the ground.'],
+    ['Relative humidity before the lag correction', 'humidityRawValue', 'Values above 100 % indicate a wet or iced sensor.'],
+    ['Pressure sensor RPM411, uncorrected', 'rpm411Pressure', 'Reading of the module, before its correction factor and the filter. The correction factor is the pressure of a reference barometer divided by this value.'],
+    ['Pressure source', 'pressureMode'], ['Sea-level pressure', 'seaLevelPressure', 'Used only if the pressure is derived from the altitude.'],
+    ['Humidity sensor capacitance', 'humidityCapacitance'],
   ],
   'gc-calibration': [
-    ['Calibration', 'measurementMode'], ['Sensor boom', 'sensorBoomEnable'], ['Serial number of the boom', 'boomSerialNumber', '', 'factory'], ['Serial number of the RPM411', 'RPM411SerialNumber'],
-    ['Temperature calibration', 'autoTemperatureCalibration', '', 'nfw'], ['Its method', 'autoTemperatureCalibrationMethod', '', 'nfw'], ['Entered air temperature', 'environmentStartupAirTemperature', '', 'nfw'],
-    ['Scale of the main thermometer', 'mainTemperatureScale'], ['Scale of the one on the humidity sensor', 'extHeaterTemperatureScale'],
-    ['Dry point calibration', 'zeroHumidityCalibration', '', 'nfw'], ['Capacitance of the dry sensor', 'drySensorCapacitance'], ['Range scale', 'humidityRangeScale', '', 'nfw'],
+    ['Calibration', 'measurementMode'], ['Sensor boom', 'sensorBoomEnable'], ['Sensor boom serial number', 'boomSerialNumber', '', 'factory'], ['RPM411 serial number', 'RPM411SerialNumber'],
+    ['Temperature calibration', 'autoTemperatureCalibration', '', 'nfw'], ['Temperature calibration method', 'autoTemperatureCalibrationMethod', '', 'nfw'], ['Reference air temperature', 'environmentStartupAirTemperature', '', 'nfw'],
+    ['Air temperature sensor, scale factor', 'mainTemperatureScale'], ['Humidity sensor temperature, scale factor', 'extHeaterTemperatureScale'],
+    ['Zero humidity calibration', 'zeroHumidityCalibration', '', 'nfw'], ['Capacitance at 0 %RH', 'drySensorCapacitance'], ['Humidity range scale', 'humidityRangeScale', '', 'nfw'],
   ],
   'gc-power': [
-    ['Warning below', () => value('vBatWarnValue') > 0 ? decimal(value('vBatWarnValue'), 2) + ' V' : NOT_YET(tel.vBatWarnValue) ? DASH : 'Off'], ['Switches itself off below', () => value('batteryCutOffVoltage') > 0 ? decimal(value('batteryCutOffVoltage'), 2) + ' V' : NOT_YET(tel.batteryCutOffVoltage) ? DASH : 'Never'],
-    ['Power saving after landing', 'ultraPowerSaveAfterLanding'], ['Button', 'buttonMode'], ['LEDs', 'ledStatusEnable'], ['LEDs go out above', () => value('ledAutoDisableHeight') === 0 ? 'Never' : show('ledAutoDisableHeight')],
-    ['Running for', () => { const s = value('millis') / 1000; return s ? s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h` : DASH; }], ['Inside, coldest and warmest', () => NOT_YET(tel.minInternalTemp) ? DASH : `${show('minInternalTemp', false)} to ${show('maxInternalTemp')}`],
+    ['Low voltage warning', () => value('vBatWarnValue') > 0 ? decimal(value('vBatWarnValue'), 2) + ' V' : NOT_YET(tel.vBatWarnValue) ? DASH : 'Off'], ['Cut-off voltage', () => value('batteryCutOffVoltage') > 0 ? decimal(value('batteryCutOffVoltage'), 2) + ' V' : NOT_YET(tel.batteryCutOffVoltage) ? DASH : 'Off'],
+    ['Power saving after landing', 'ultraPowerSaveAfterLanding'], ['Button', 'buttonMode'], ['LEDs', 'ledStatusEnable'], ['LEDs off above', () => value('ledAutoDisableHeight') === 0 ? 'Disabled' : show('ledAutoDisableHeight')],
+    ['Operating time', () => { const s = value('millis') / 1000; return s ? s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h` : DASH; }], ['Internal temperature, min. to max.', () => NOT_YET(tel.minInternalTemp) ? DASH : `${show('minInternalTemp', false)} to ${show('maxInternalTemp')}`],
   ],
   'gc-place': [
-    ['Latitude', coordinate('gpsLat', 'N', 'S')], ['Longitude', coordinate('gpsLong', 'E', 'W')], ['Altitude', 'gpsAlt'], ['Speed', 'gpsSpeedKph'], ['Climb rate', 'vVCalc'],
-    ['Accuracy, horizontal', plus('gpsHAcc')], ['Accuracy, vertical', plus('gpsVAcc')], ['Accuracy of the speed', plus('gpsSAcc')], ['pDOP', 'gpsHdop', 'How well the satellites are spread over the sky. Below 2 is very good, above 5 poor.'], ['UTC', utc],
+    ['Latitude', coordinate('gpsLat', 'N', 'S')], ['Longitude', coordinate('gpsLong', 'E', 'W')], ['Altitude (MSL)', 'gpsAlt'], ['Ground speed', 'gpsSpeedKph'], ['Vertical speed', 'vVCalc'],
+    ['Horizontal accuracy', plus('gpsHAcc')], ['Vertical accuracy', plus('gpsVAcc')], ['Speed accuracy', plus('gpsSAcc')], ['PDOP', 'gpsHdop', 'Position dilution of precision, from the geometry of the satellites. Below 2 very good, above 5 poor.'], ['UTC', utc],
   ],
   'gc-receiver': [
-    ['Mode', 'gpsOperationMode'], ['Now', 'currentGPSPowerMode'], ['Tracking profile', 'gpsTrackProfile', '', 'm10'], ['Power saving of the chip', 'gpsPsmState', '', 'm10'], ['Update rate', 'gpsUpdateRate'], ['Dynamic model', 'gpsDynModel'],
-    ['Other systems', 'gpsSecondaryGnss', 'In addition to GPS and Galileo', 'm10'], ['QZSS', 'gpsQzss', '', 'm10'], ['SBAS', 'gpsSbas'], ['Radio quiet until the fix', 'improvedGpsPerformance'],
-    ['Interference', () => NOT_YET(tel.gpsJamInd) ? DASH : `${tel.gpsJamInd} of 255`, 'Strength of a continuous disturbing signal, as the receiver estimates it', 'm10'], ['Forged signals', 'gpsSpoofState', '', 'm10'],
-    ['Position in doubt', 'gpsJamWarning', 'The sonde cannot have got there, or the receiver suspects forged signals'], ['Refused settings', 'gpsCfgNak'], ['Restarts of the receiver', 'gpsResetCounter'],
+    ['Mode', 'gpsOperationMode'], ['Current power mode', 'currentGPSPowerMode'], ['Tracking profile', 'gpsTrackProfile', '', 'm10'], ['Power save state of the receiver', 'gpsPsmState', '', 'm10'], ['Update rate', 'gpsUpdateRate'], ['Dynamic model', 'gpsDynModel'],
+    ['Additional constellation', 'gpsSecondaryGnss', 'In addition to GPS and Galileo.', 'm10'], ['QZSS', 'gpsQzss', '', 'm10'], ['SBAS', 'gpsSbas'], ['Radio silence until the fix', 'improvedGpsPerformance'],
+    ['Jamming indicator', () => NOT_YET(tel.gpsJamInd) ? DASH : `${tel.gpsJamInd} / 255`, 'Strength of a continuous interfering signal, as estimated by the receiver.', 'm10'], ['Spoofing detection', 'gpsSpoofState', '', 'm10'],
+    ['Implausible position', 'gpsJamWarning', 'The movement is physically impossible, or the receiver suspects spoofing.'], ['Rejected settings', 'gpsCfgNak'], ['Receiver restarts', 'gpsResetCounter'],
   ],
   'gc-flight': [
-    ['Took off', 'beganFlying'], ['Burst', 'burstDetected'], ['Landed', 'hasLanded'], ['Highest point', 'maxAlt'], ['Fastest climb', 'maxAscentRate'], ['Fastest fall', 'maxDescentRate'], ['Highest speed', 'maxSpeed'],
-    ['Air, coldest and warmest', () => NOT_YET(tel.minMainTemperature) ? DASH : `${show('minMainTemperature', false)} to ${show('maxMainTemperature')}`], ['Counts as launched after a climb of', 'flightStartClimbThreshold'],
+    ['Launch detected', 'beganFlying'], ['Burst detected', 'burstDetected'], ['Landing detected', 'hasLanded'], ['Maximum altitude', 'maxAlt'], ['Maximum ascent rate', 'maxAscentRate'], ['Maximum descent rate', 'maxDescentRate'], ['Maximum ground speed', 'maxSpeed'],
+    ['Air temperature, min. to max.', () => NOT_YET(tel.minMainTemperature) ? DASH : `${show('minMainTemperature', false)} to ${show('maxMainTemperature')}`], ['Launch detection threshold', 'flightStartClimbThreshold', 'Gain in altitude that counts as a launch.'],
   ],
   'gc-recorder': [
-    ['Callsign', 'callsign'], ['Transmitter', 'radioEnablePA'], ['Data recorder', 'dataRecorderEnable'], ['Recorder pages every', () => value('dataRecorderInterval') ? every(value('dataRecorderInterval') / 1000) : DASH], ['Only while flying', 'dataRecorderFlightNoiseFiltering'],
+    ['Callsign', 'callsign'], ['Transmitter', 'radioEnablePA'], ['Data recorder', 'dataRecorderEnable'], ['Recording interval', () => value('dataRecorderInterval') ? every(value('dataRecorderInterval') / 1000) : DASH], ['Recording in flight only', 'dataRecorderFlightNoiseFiltering'],
   ],
   'gc-ozone-rows': [
-    ['Current of the cell', 'ozoneCurrentUa'], ['Current of the pump', 'ozonePumpCurrentMa'], ['Batteries of the instrument', 'ozoneBatteryV'], ['External voltage', 'ozoneExtV'], ['Pressure at the launch site', () => value('ozoneGroundP0') > 0 ? decimal(value('ozoneGroundP0'), 1) + ' hPa' : 'Not known yet'],
-    ['Serial number', 'ozoneSerial'], ['Firmware of the OIF411', 'ozoneFwVer'],
+    ['Cell current', 'ozoneCurrentUa'], ['Pump current', 'ozonePumpCurrentMa'], ['Battery voltage', 'ozoneBatteryV'], ['External voltage', 'ozoneExtV'], ['Surface pressure', () => value('ozoneGroundP0') > 0 ? decimal(value('ozoneGroundP0'), 1) + ' hPa' : DASH],
+    ['Serial number', 'ozoneSerial'], ['OIF411 firmware', 'ozoneFwVer'],
   ],
 };
 const every = s => s % 60 ? `${s} s` : `${s / 60} min`;
@@ -518,8 +529,7 @@ function utc() { const t = ['gpsHours', 'gpsMinutes', 'gpsSeconds'].map(value); 
 
 const cells = [];                    // [element, function that returns its text]
 for (const id in TABLES) for (const [name, source, why, only] of TABLES[id]) {
-  const dd = make('dd', { textContent: DASH }), row = make('div', {}, make('dt', { textContent: name }), dd);
-  if (why) row.append(make('small', { textContent: why }));
+  const dd = make('dd', { textContent: DASH }), row = make('div', {}, make('dt', {}, name, ...(why ? [help(name, why)] : [])), dd);
   if (only) row.className = 'only-' + only;
   $(id).append(row);
   cells.push([dd, typeof source === 'function' ? source : () => show(source)]);
@@ -527,7 +537,7 @@ for (const id in TABLES) for (const [name, source, why, only] of TABLES[id]) {
 root.querySelectorAll('[data-f]').forEach(el => cells.push([el, () => show(el.dataset.f, el.dataset.unit !== 'no')]));
 
 /* ── Ground check ───────────────────────────────────────────────────────────────────────────── */
-const STEPS = ['Cable', 'Power', 'Start-up', 'Sensors', 'Position', 'Ready'], PHASES = ['Ground check', 'Launch', 'Climb', 'Descent', 'Landing'];
+const STEPS = ['Cable', 'Power', 'Start-up', 'Sensors', 'Position', 'Ready'], PHASES = ['Ground check', 'Launch', 'Ascent', 'Descent', 'Landing'];
 let view = null, viewAsked = false, stepsShown = '';
 
 function drawSteps(at, flying) {
@@ -555,13 +565,13 @@ function drawNow() {
   // the line at the top of every tab
   $('gc-lamp').dataset.kind = s.kind;
   write('gc-state', s.title);
-  write('gc-source', flight ? 'Simulated flight' : port === 'closed' ? 'No sonde connected' : [tel.isRSM4x2 === '1' ? 'RSM4x2' : tel.isRSM4x4 === '1' ? 'RSM4x4' : '', (tel.fwVer ?? '').match(/v[\d.]+(-\w+)?/)?.[0] ?? '', speed && port !== 'lost' ? `${speed} baud` : ''].filter(Boolean).join(', '));
+  write('gc-source', flight ? 'Simulated flight' : port === 'closed' ? 'No radiosonde connected' : [tel.isRSM4x2 === '1' ? 'RSM4x2' : tel.isRSM4x4 === '1' ? 'RSM4x4' : '', (tel.fwVer ?? '').match(/v[\d.]+(-\w+)?/)?.[0] ?? '', speed && port !== 'lost' ? `${speed} baud` : ''].filter(Boolean).join(', '));
 
   const altitude = placed() ? Math.max(0, value('gpsAlt')) : 150, hot = value('extHeaterTemperatureValue') ?? 0, on = live() && frames > 0 && !quiet();
   view?.set({
     lamp: lamp(), heat: on ? hot : 0, altitude, view: HOT.has(tel.stage) && !flying ? 'boom' : flying && !yes('hasLanded') ? 'air' : 'sonde', flying: flying && !yes('hasLanded'), falling: yes('burstDetected') && !yes('hasLanded'),
     labels: !on || STARTING.has(tel.stage) ? {} : { air: Number.isFinite(SERIES['spark-air'][0]()) ? show('mainTemperatureValue') : '',
-      humidity: hot > 45 ? `${decimal(hot, 0)} °C, hot` : Number.isFinite(SERIES['spark-rh'][0]()) ? `${show('humidityValue')}` : '',
+      humidity: heated() ? `Heated, ${decimal(hot, 0)} °C` : Number.isFinite(SERIES['spark-rh'][0]()) ? `${show('humidityValue')}` : '',
       position: value('gpsSats') > 0 ? `${tel.gpsSats} satellites` : '', pressure: rpm() && measured() && !yes('rpm411Error') ? show('pressureValue') : '' },
   });
   if (!view) hero.classList.toggle('pale', document.documentElement.dataset.theme !== 'dark' && altitude < 8000);
@@ -580,25 +590,25 @@ function drawChecks() {
   const list = [], add = (state, name, words) => list.push([state, name, words]);
   if (frames) {
     const s = tel.stage ?? '', checking = CHECKING.has(s) || STARTING.has(s);
-    if (tel.sensorBoomEnable === '0') add('off', 'Sensor boom', 'Switched off');
+    if (tel.sensorBoomEnable === '0') add('off', 'Sensor boom', 'Disabled');
     else {
-      yes('sensorBoomMainTempError') ? add('bad', 'Air temperature', 'The sensor does not answer') : add('good', 'Air temperature', show('mainTemperatureValue'));
-      tel.humidityModuleEnable === '0' ? add('off', 'Humidity', 'Switched off') : yes('sensorBoomHumidityModuleError') ? add('bad', 'Humidity', 'The sensor does not answer') : add('good', 'Humidity', value('extHeaterTemperatureValue') > 45 ? 'Sensor is hot' : show('humidityValue'));
+      yes('sensorBoomMainTempError') ? add('bad', 'Air temperature', 'No signal') : add('good', 'Air temperature', show('mainTemperatureValue'));
+      tel.humidityModuleEnable === '0' ? add('off', 'Relative humidity', 'Disabled') : yes('sensorBoomHumidityModuleError') ? add('bad', 'Relative humidity', 'No signal') : add('good', 'Relative humidity', heated() ? 'Sensor heated' : show('humidityValue'));
       const failed = yes('calibrationError') || yes('temperatureCheckError') || yes('humidityCheckError');
-      if (!NOT_YET(tel.measurementMode)) add(failed ? 'bad' : checking ? 'wait' : 'good', factory() ? 'Start-up check' : 'Calibration', failed ? 'Failed' : checking ? 'Under way' : 'Passed');
+      if (!NOT_YET(tel.measurementMode)) add(failed ? 'bad' : checking ? 'wait' : 'good', factory() ? 'Sensor check' : 'Calibration', failed ? 'Failed' : checking ? 'In progress' : 'Passed');
     }
-    if (tel.pressureMode === '1') yes('rpm411Error') ? add('bad', 'Pressure', 'The RPM411 does not answer') : add('good', 'Pressure', `${show('pressureValue')}, RPM411`);
-    else if (tel.pressureMode === '2') add(has5() ? 'good' : 'wait', 'Pressure', has5() ? `${show('pressureValue')}, from the altitude` : 'Needs a GPS fix');
+    if (tel.pressureMode === '1') yes('rpm411Error') ? add('bad', 'Pressure', 'RPM411: no response') : add('good', 'Pressure', `${show('pressureValue')} (RPM411)`);
+    else if (tel.pressureMode === '2') add(has5() ? 'good' : 'wait', 'Pressure', has5() ? `${show('pressureValue')} (derived)` : 'Requires a GPS fix');
     if (tel.gpsOperationMode === '0') add('off', 'Position', placed() ? 'Fixed, GPS off' : 'GPS off');
     else add(has5() ? 'good' : 'wait', 'Position', has5() ? `${tel.gpsSats ?? DASH} satellites${value('gpsHAcc') ? `, ±${show('gpsHAcc')}` : ''}` : `${value('gpsSats') ?? 0} of 5 satellites`);
-    if (value('gpsCfgNak') > 0) add('bad', 'GPS settings', 'Some were refused');
-    if (yes('gpsJamWarning')) add('bad', 'GPS position', 'May be false');
-    if (value('batV') > .5) add(value('batV') < POOR_BATTERY && !HOT.has(s) ? 'bad' : 'good', 'Batteries', show('batV'));
+    if (value('gpsCfgNak') > 0) add('bad', 'GPS settings', 'Rejected by the receiver');
+    if (yes('gpsJamWarning')) add('bad', 'GPS position', 'Implausible');
+    if (value('batV') > .5) add(value('batV') < POOR_BATTERY && !HOT.has(s) ? 'bad' : 'good', 'Battery voltage', show('batV'));
     if (!NOT_YET(tel.radioEnablePA)) {
       const on = Object.keys(onAir()).map(m => MODES[m].name);
-      tel.radioEnablePA === '0' ? add('off', 'Radio', 'Transmitter off') : add(on.length || s === '71' ? 'good' : 'off', 'Radio', on.length ? on.join(', ') : 'No mode is on');
+      tel.radioEnablePA === '0' ? add('off', 'Transmitter', 'Disabled') : add(on.length || s === '71' ? 'good' : 'off', 'Transmitter', on.length ? on.join(', ') : 'No mode enabled');
     }
-    if (ozone()) ozoneCode() ? add('bad', 'Ozone instrument', 'Reports a fault') : yes('ozoneConnErr') ? add('wait', 'Ozone instrument', 'Not connected') : tel.ozoneDiagnostics === '65535' ? add('wait', 'Ozone instrument', 'No data yet') : add('good', 'Ozone instrument', show('ozoneP3mPa'));
+    if (ozone()) ozoneCode() ? add('bad', 'Ozone instrument', 'Fault') : yes('ozoneConnErr') ? add('wait', 'Ozone instrument', 'Not connected') : tel.ozoneDiagnostics === '65535' ? add('wait', 'Ozone instrument', 'No data yet') : add('good', 'Ozone instrument', show('ozoneP3mPa'));
   }
   const key = JSON.stringify(list);
   if (key === drawChecks.key) return;
@@ -610,27 +620,8 @@ function drawChecks() {
 
 /* ── Position and radio ─────────────────────────────────────────────────────────────────────── */
 const path = [];
-let map = null, marker, track;
-async function openMap() {
-  if (map) { map.invalidateSize(); drawMap(); return; }
-  const from = new URL('../vendor/leaflet/', import.meta.url).href;
-  if (!window.L) await new Promise((resolve, reject) => document.head.append(make('link', { rel: 'stylesheet', href: from + 'leaflet.css' }), make('script', { src: from + 'leaflet.js', onload: resolve, onerror: reject })));
-  if (map) return;                   // the tab was clicked twice
-  map = L.map('gc-map', { attributionControl: true, zoomControl: true }).setView([52, 19], 4);
-  map.attributionControl.setPrefix(false);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap contributors' }).addTo(map);
-  track = L.polyline([], { color: '#ff6b2c', weight: 3 }).addTo(map);
-  drawMap();
-}
-function drawMap() {
-  if (!map) return;
-  track.setLatLngs(path);
-  if (!placed()) { marker?.remove(); marker = null; return; }
-  const at = [value('gpsLat'), value('gpsLong')];
-  if (!marker) { marker = L.circleMarker(at, { radius: 7, color: '#fff', weight: 2.5, fillColor: '#ff6b2c', fillOpacity: 1 }).addTo(map); map.setView(at, flight ? 9 : 14); }
-  marker.setLatLng(at);
-  if (flight && !map.getBounds().pad(-.1).contains(at)) map.panTo(at);
-}
+const map = new TrackMap($('gc-map'));
+const drawMap = () => map.draw(path, placed() ? [value('gpsLat'), value('gpsLong')] : null, { zoom: flight ? 9 : 14, follow: !!flight });
 
 const SYSTEMS = [['GPS', 'satGps'], ['Galileo', 'satGal'], ['BeiDou', 'satBds', 'm10'], ['GLONASS', 'satGlo', 'm10'], ['SBAS', 'satSbas']];
 const bars = SYSTEMS.map(([name, key, only]) => {
@@ -639,11 +630,11 @@ const bars = SYSTEMS.map(([name, key, only]) => {
   return () => { const n = value(key); write(b, n === null ? DASH : String(n)); bar.style.width = Math.min(100, (n ?? 0) / 14 * 100) + '%'; };
 });
 
-const PREFIX = { pip: 'pip', horusV3: 'horusV3', horusV2: 'horus', aprs: 'aprs', rtty: 'rtty', morse: 'morse' };
+const PREFIX = { pip: 'pip', horusV3: 'horusV3', horusV2: 'horus', aprs: 'aprs', rtty: 'rtty', morse: 'morse', sounding: 'sounding' };
 function onAir() {
   const modes = {};
   if (tel.radioEnablePA === '0' || tel.stage === '70' || tel.stage === '71') return modes;
-  for (const m in PREFIX) if (yes(PREFIX[m] + 'Enable')) modes[m] = { period: value(PREFIX[m] + 'TimeSyncSeconds'), offset: value(PREFIX[m] + 'TimeSyncOffsetSeconds') ?? 0, mhz: value(PREFIX[m] + 'FrequencyMhz') };
+  for (const m in PREFIX) if (yes(PREFIX[m] + 'Enable')) modes[m] = { period: m === 'sounding' ? yes('hasLanded') ? 10 : 1 : value(PREFIX[m] + 'TimeSyncSeconds'), offset: value(PREFIX[m] + 'TimeSyncOffsetSeconds') ?? 0, mhz: value(PREFIX[m] + 'FrequencyMhz') };
   return modes;
 }
 let air = null, airKey = '';
@@ -651,20 +642,20 @@ function drawRadio() {
   const modes = onAir(), key = JSON.stringify(modes);
   if (!air) {
     air = new RadioView($('gc-air'), () => [{ name: 'Sonde', modes: onAir() }]);
-    air.clock = () => flight ? Date.UTC(2026, 0, 1, 10) + flight.time * 1000 : Date.now() + (clocks.length ? Math.max(...clocks) * 1000 : 0);
+    air.clock = () => flight ? Date.UTC(2026, 0, 1, 10) + player.time * 1000 : Date.now() + (clocks.length ? Math.max(...clocks) * 1000 : 0);
   }
   if (key === airKey) return;
   airKey = key;
   air.lines.style.height = air.height() + 'px'; air.wake();
   const any = Object.keys(modes).length > 0;
   $('gc-air').hidden = !any; $('gc-air-none').hidden = any;
-  write('gc-air-none', !frames ? 'The schedule appears here once a sonde is connected.' : tel.stage === '70' || tel.stage === '71' ? 'A weather station does not follow the clock: it sends a report at the interval set in the builder, moved by a random time.' : tel.radioEnablePA === '0' ? 'The transmitter is switched off.' : 'No radio mode is switched on.');
+  write('gc-air-none', !frames ? 'Shown once a radiosonde is connected.' : tel.stage === '70' || tel.stage === '71' ? 'A weather station has no fixed time slots: it transmits at the interval set in the Firmware Builder plus a random delay.' : tel.radioEnablePA === '0' ? 'Transmitter disabled.' : 'No radio mode enabled.');
   $('gc-modes').replaceChildren(...Object.keys(PREFIX).filter(m => !NOT_YET(tel[PREFIX[m] + 'Enable']) && !(tel.isRSM4x2 === '1' && (m === 'horusV2' || m === 'rtty'))).map(m => {
     const p = PREFIX[m], on = yes(p + 'Enable'), offset = value(p + 'TimeSyncOffsetSeconds');
-    const call = { horusV3: tel.horus_v3_callsign, horusV2: `ID ${tel.horusPayloadId}`, aprs: `${tel.aprsCall}-${tel.aprsSsid}` }[m] ?? tel.callsign;
+    const call = { horusV3: tel.horus_v3_callsign, horusV2: `ID ${tel.horusPayloadId}`, aprs: `${tel.aprsCall}-${tel.aprsSsid}`, sounding: tel.soundingCallsign }[m] ?? tel.callsign;
     const name = make('td', {}, make('i'), MODES[m].name);
     name.firstChild.style.background = `var(${MODES[m].color})`;
-    return make('tr', { className: on ? '' : 'off' }, name, ...(on ? [`${value(p + 'FrequencyMhz')?.toFixed(3) ?? DASH} MHz`, `${every(value(p + 'TimeSyncSeconds') ?? 0)}${offset ? `, ${offset} s later` : ''}`, show(p + 'RadioPower'), m === 'pip' ? '' : call ?? ''] : ['Off', '', '', '']).map(t => make('td', { textContent: t })));
+    return make('tr', { className: on ? '' : 'off' }, name, ...(on ? [`${value(p + 'FrequencyMhz')?.toFixed(3) ?? DASH} MHz`, `${every(modes[m]?.period ?? value(p + 'TimeSyncSeconds') ?? 0)}${offset ? `, offset ${offset} s` : ''}`, show(p + 'RadioPower'), m === 'pip' ? '' : call ?? ''] : ['Off', '', '', '']).map(t => make('td', { textContent: t })));
   }));
 }
 
@@ -721,9 +712,9 @@ function drawAll() {
 
 /* ── Commands ───────────────────────────────────────────────────────────────────────────────── */
 async function send(command) {
-  if (!link || !(port === 'open' || port === 'live')) return log('warn', 'No sonde is connected');
+  if (!link || !(port === 'open' || port === 'live')) return log('warn', 'No radiosonde connected');
   // v77 and older add a command to the one still running ("CMD:HUMDEBUGCMD:STOP"). A blank line longer than their buffer clears it.
-  try { await link.write(' '.repeat(40) + '\r\n' + command + '\r\n'); log('info', `Sent ${command}`); } catch (e) { log('err', `The command could not be sent: ${e.message}`); }
+  try { await link.write(' '.repeat(40) + '\r\n' + command + '\r\n'); log('info', `Sent ${command}`); } catch (e) { log('err', `Command not sent: ${e.message}`); }
 }
 // The sonde misses what arrives during a transmission: repeat it until it answers
 async function insist(command, answered) {
@@ -734,15 +725,15 @@ async function insist(command, answered) {
     if (entries.slice(from).some(e => answered.test(e.words) || (e.tag === 'stage' && e.words === '01'))) return;
   }
 }
-const HEAT = 'The humidity sensor gets hotter than 130 °C. Keep the boom away from your hands and from anything that melts or burns.';
+const HEAT = 'The humidity sensor is heated to more than 130 °C. Do not touch the boom, and keep it away from flammable and heat-sensitive materials.';
 const COMMANDS = {
-  humcheck: { title: 'Check the humidity sensor?', html: `The sonde cleans the sensor by heating it and then checks that it reads dry. It takes about a minute. ${HEAT}`, go: () => send('CMD:HUMCHECK') },
-  recondition: { title: 'Clean the humidity sensor?', html: `It takes about a minute. ${HEAT}`, go: () => send('CMD:RECONDITION') },
-  zerohum: { title: 'Find the dry point again?', html: `The sensor is heated until it holds no moisture, and its capacitance then counts as 0 %RH. ${HEAT}`, go: () => send('CMD:ZEROHUM') },
-  tempcal: { title: 'Calibrate the temperature again?', html: 'The sonde compares its sensors with the reference chosen in the builder. The boom must have cooled down.', go: () => send('CMD:TEMPCAL') },
-  range: { title: 'Calibrate the humidity range?', html: 'You need air of 100 %RH, for example above hot water. A window with the readings opens as soon as the sonde is ready. The sonde does not transmit until you stop it, or for 30 minutes at most.', go: () => send('CMD:HUMDEBUG') },
-  restart: { title: 'Restart the sonde?', html: 'It goes through the whole start-up again, with the check of the sensors.', go: () => insist('CMD:REBOOT', /^Rebooting/) },
-  off: { title: 'Switch the sonde off?', html: 'It blinks red three times and is off. To switch it on again, hold its button.', go: () => insist('CMD:SHUTDOWN', /^SHUTDOWN/) },
+  humcheck: { title: 'Start the humidity sensor check?', html: `The sensor is reconditioned by heating and must then read dry. Duration: about one minute. ${HEAT}`, go: () => send('CMD:HUMCHECK') },
+  recondition: { title: 'Start the humidity sensor reconditioning?', html: `Heating removes contamination from the sensor. Duration: about one minute. ${HEAT}`, go: () => send('CMD:RECONDITION') },
+  zerohum: { title: 'Start the zero humidity calibration?', html: `The sensor is heated until it holds no moisture, and its capacitance is then taken as 0 %RH. ${HEAT}`, go: () => send('CMD:ZEROHUM') },
+  tempcal: { title: 'Start the temperature calibration?', html: 'The temperature sensors are compared with the reference selected in the Firmware Builder. The boom must have cooled down.', go: () => send('CMD:TEMPCAL') },
+  range: { title: 'Start the humidity range calibration?', html: 'This requires air at 100 %RH, for example above hot water. A window with the readings opens when the radiosonde is ready. Transmission is paused until the calibration is stopped, for 30 minutes at most.', go: () => send('CMD:HUMDEBUG') },
+  restart: { title: 'Restart the radiosonde?', html: 'The entire start-up is repeated, including the sensor check.', go: () => insist('CMD:REBOOT', /^Rebooting/) },
+  off: { title: 'Switch the radiosonde off?', html: 'The LED blinks red three times. Use the button to switch it on again.', go: () => insist('CMD:SHUTDOWN', /^SHUTDOWN/) },
 };
 function ask(name) {
   const c = COMMANDS[name];
@@ -761,7 +752,7 @@ function drawRange() {
   write('range-cap', cap === null ? DASH : decimal(cap, 2));
   write('range-now', rh === null ? DASH : decimal(rh, 1));
   write('range-scale', s === '25' || scale === null ? DASH : decimal(scale, 3));
-  write('range-text', s === '25' ? 'The sensor cools down below 40 °C first. Get the hot water ready meanwhile.' : 'Hold the boom in saturated air, for example above hot water, sensor up, so that no drops form on it. The highest reading counts as 100 %: wait until the scale stops changing. Sensors in order give 0.97 to 1.02.');
+  write('range-text', s === '25' ? 'Waiting for the sensor to cool below 40 °C. Prepare the hot water meanwhile.' : 'Hold the boom in saturated air, for example above hot water, with the sensor facing up so that no drops form on it. The highest reading is taken as 100 %RH: wait until the scale stops changing. Typical values: 0.97 to 1.02.');
   $('range-copy').disabled = s === '25' || !(scale > 0.8 && scale < 1.2);      // firmware up to v77 sends something else in this field
 }
 function closeRange() {
@@ -782,9 +773,11 @@ function copyRange() {
 /* ── The simulated flight ───────────────────────────────────────────────────────────────────── */
 // The output of the real firmware in a simulator, from power-on to the landing
 const START = 400;                   // s, when the balloon goes up
+const player = new Player($('gc-player'), { show: play, leave: stopFlight, pace: time => time < START - 30 ? 10 : 60 });       // the start in detail, then in a few minutes to the landing
 async function startFlight() {
   if (link) await link.close();
   $('gc-play').disabled = true;
+  let profile;
   try {
     const r = await fetch(new URL('../demo/flight.json', import.meta.url));
     if (!r.ok) throw new Error(`error ${r.status}`);
@@ -792,68 +785,26 @@ async function startFlight() {
     data.start.forEach((v, i) => { if (names[i]) first[names[i]] = v; });
     const steps = data.frames.map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([i, v]) => [names[i], v]))]);
     let alt = 0;
-    flight = { first, steps, log: data.log, time: 0, n: 0, l: 0, rate: 10, paused: false, chosen: false, end: steps[steps.length - 1][0], profile: steps.map(([t, d]) => [t, alt = d.gpsAlt === undefined ? alt : parseFloat(d.gpsAlt)]) };
-    flight.top = Math.max(...flight.profile.map(p => p[1]));
-  } catch (e) { log('err', `The flight could not be loaded: ${e.message}`); return; } finally { $('gc-play').disabled = false; }
-  document.documentElement.classList.add('gc-playing');
-  $('gc-player').hidden = false;
-  $('gc-seek').max = Math.round(flight.end);
-  jump(0);
+    profile = steps.map(([t, d]) => [t, alt = d.gpsAlt === undefined ? alt : parseFloat(d.gpsAlt)]);
+    flight = { first, steps, log: data.log, n: 0, l: 0 };
+  } catch (e) { log('err', `Simulated flight not available: ${e.message}`); return; } finally { $('gc-play').disabled = false; }
+  player.start(profile);
   $('gc-now').scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' });
-  let was = performance.now();
-  const step = ms => {
-    if (!flight) return;
-    const dt = Math.min(.2, (ms - was) / 1000); was = ms;
-    if (!flight.paused && !root.classList.contains('hidden')) {
-      if (!flight.chosen) pace(flight.time < START - 30 ? 10 : 60, true);       // the start in detail, then in a few minutes to the landing
-      flight.time = Math.min(flight.end, flight.time + dt * flight.rate);
-      play();
-      if (flight.time >= flight.end) pause(true);
-    }
-    drawPlayer();
-    requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
 }
 function stopFlight() {
   if (!flight) return;
   flight = null;
-  document.documentElement.classList.remove('gc-playing');
-  $('gc-player').hidden = true;
+  player.stop();
   forget(); soon();
 }
-function play() {                    // everything up to flight.time
+function play(time, back) {          // everything up to this time
   const f = flight, clock = t => new Date(Date.UTC(2026, 0, 1, 10) + t * 1000).toISOString().slice(11, 19);
-  while (f.n < f.steps.length && f.steps[f.n][0] <= f.time) { const [t, d] = f.steps[f.n++]; d.millis = String(Math.round(t * 1000)); frame(d, t); }
+  if (back) { forget(); f.n = f.l = 0; Object.assign(tel, f.first); drawChecks.key = airKey = ''; }
+  while (f.n < f.steps.length && f.steps[f.n][0] <= time) { const [t, d] = f.steps[f.n++]; d.millis = String(Math.round(t * 1000)); frame(d, t); }
   const lines = [];
-  while (f.l < f.log.length && f.log[f.l][0] <= f.time) lines.push(f.log[f.l++]);
+  while (f.l < f.log.length && f.log[f.l][0] <= time) lines.push(f.log[f.l++]);
   for (const [t, line] of lines.slice(-300)) { const m = line.match(/^\[(\w+)\]:\s*(.*)/); if (m) log(m[1], m[2], clock(t)); }
-}
-function jump(time) {
-  if (time < flight.time || !flight.n) { forget(); flight.n = flight.l = 0; Object.assign(tel, flight.first); drawChecks.key = airKey = ''; }
-  flight.time = time;
-  play(); soon();
-}
-function pause(v) { flight.paused = v; $('gc-pause').setAttribute('aria-label', v ? 'Play' : 'Pause'); $('gc-pause').querySelector('use').setAttribute('href', v ? '#i-play' : '#i-pause'); }
-function pace(rate, own) { if (flight.rate !== rate || !own) { flight.rate = rate; flight.chosen = !own; } root.querySelectorAll('[data-rate]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.rate === rate)); }
-
-function drawPlayer() {
-  const f = flight, c = $('gc-profile'), w = c.clientWidth, h = c.clientHeight, dpr = (devicePixelRatio || 1) * 1.2, css = getComputedStyle(c), ink = n => css.getPropertyValue(n).trim();
-  if (!w) return;
-  if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
-  const g = c.getContext('2d'), X = t => 5 + t / f.end * (w - 10), Y = a => h - 4 - a / f.top * (h - 10), line = new Path2D();
-  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
-  f.profile.forEach(([t, a], i) => i ? line.lineTo(X(t), Y(a)) : line.moveTo(X(t), Y(a)));
-  const area = new Path2D(line); area.lineTo(X(f.end), h); area.lineTo(X(0), h);
-  g.fillStyle = ink('--viz-grid'); g.fill(area);
-  g.save(); g.beginPath(); g.rect(0, 0, X(f.time), h); g.clip();
-  g.globalAlpha = .28; g.fillStyle = ink('--signal'); g.fill(area); g.globalAlpha = 1; g.strokeStyle = ink('--signal'); g.lineWidth = 2; g.stroke(line); g.restore();
-  const i = Math.max(1, f.profile.findIndex(p => p[0] >= f.time)), [t0, a0] = f.profile[i - 1], [t1, a1] = f.profile[i], alt = a0 + (a1 - a0) * Math.min(1, Math.max(0, (f.time - t0) / (t1 - t0 || 1)));
-  g.beginPath(); g.arc(X(f.time), Y(alt), 5, 0, 7); g.fillStyle = ink('--signal'); g.strokeStyle = ink('--surface'); g.lineWidth = 2.5; g.fill(); g.stroke();
-  const s = Math.round(f.time), clock = `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-  write('gc-clock', clock);
-  if (document.activeElement !== $('gc-seek')) $('gc-seek').value = s;
-  $('gc-seek').setAttribute('aria-valuetext', `${clock}, ${Math.round(alt)} metres`);
+  if (back) soon();
 }
 
 /* ── Everything together ────────────────────────────────────────────────────────────────────── */
@@ -890,7 +841,7 @@ function openTab(name, focus) {
   tab = name;
   for (const b of root.querySelectorAll('[role="tab"]')) { const on = b.dataset.tab === name; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); if (on) b.scrollIntoView({ block: 'nearest', inline: 'center' }); }
   for (const p of root.querySelectorAll('[role="tabpanel"]')) p.hidden = p.id !== 'gc-' + name + '-panel';
-  if (name === 'gps') openMap().catch(() => write('gc-map-note', 'The map could not be loaded.'));
+  if (name === 'gps') map.open().then(drawMap).catch(() => write('gc-map-note', 'The map could not be loaded.'));
   if (name === 'log') toEnd();
   if (name === 'settings') settings.enter(); else settings.leave();
   if (scrollY > 120) scrollTo(0, 0);
@@ -898,7 +849,7 @@ function openTab(name, focus) {
 }
 
 const ACTIONS = {
-  connect, play: startFlight, stop: stopFlight, pause: () => { if (flight.time >= flight.end) jump(0); pause(!flight.paused); },
+  connect, play: startFlight,
   wiring: () => openGuide('cable'), lamps: () => openGuide('start'), guide: b => openGuide(b.dataset.guide), log: () => openTab('log'),
   clear: clearLog, follow: () => { follow = true; $('gc-follow').hidden = true; toEnd(); },
   'save-log': () => save(`rs41-nfw-${stamp()}.log`, 'text/plain', entries.map(e => `${e.time} [${e.tag}] ${e.words}`).join('\n') + '\n'), csv: saveCsv,
@@ -910,7 +861,6 @@ root.addEventListener('click', e => {
   if (b.dataset.tab) openTab(b.dataset.tab);
   else if (b.dataset.do) ACTIONS[b.dataset.do](b);
   else if (b.dataset.command) ask(b.dataset.command);
-  else if (b.dataset.rate) pace(+b.dataset.rate);
   else if (b.dataset.span) { showLast(+b.dataset.span); b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); }
   else if (b.dataset.lines) {
     onlyFaults = b.dataset.lines === 'faults';
@@ -924,7 +874,6 @@ $('gc-tabs').addEventListener('keydown', e => {
   e.preventDefault(); openTab(names[(to + names.length) % names.length], true);
 });
 $('gc-log').addEventListener('scroll', () => { const b = $('gc-log'); follow = b.scrollHeight - b.scrollTop - b.clientHeight < 24; $('gc-follow').hidden = follow; }, { passive: true });
-$('gc-seek').addEventListener('input', e => jump(+e.target.value));
 $('gc-find').addEventListener('input', e => { const q = e.target.value.trim().toLowerCase(); for (const [name, , row] of all) row.hidden = !name.toLowerCase().includes(q); });
 new MutationObserver(soon).observe(document.documentElement, { attributeFilter: ['data-theme'] });
 setInterval(age, 1000);

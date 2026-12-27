@@ -9,12 +9,25 @@ export const MODES = {
   aprs:    { name: 'APRS', color: '--viz-orange', seconds: 1.45, period: 30 },
   rtty:    { name: 'RTTY', color: '--viz-violet', seconds: 6.1, period: 15 },
   morse:   { name: 'Morse', color: '--viz-aqua', seconds: 33, period: 15 },
+  sounding: { name: 'NFW Sounding', color: '--viz-magenta', seconds: .31, period: 1 },
 };
 const ORDER = Object.keys(MODES);
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 // What one sonde sends between two times (seconds of the hour): [{ mode, start, end, slot }]
 export function schedule(modes, from, to) {
+  const { sounding, ...others } = modes, sent = slots(others, from, to);
+  if (!sounding) return sent;
+  // It has no slots: one frame after the other, unless another mode begins within 1.6 s (soundingHandler)
+  const frames = [], all = slots(others, from, to + 60);
+  for (let t = from; t < to; t += sounding.period) {
+    const other = all.find(s => s.end > t);
+    if (other && other.start < t + 1.63) { t = Math.ceil((other.end + .2) * 10) / 10 - sounding.period; continue; }
+    frames.push({ mode: 'sounding', start: t, end: t + MODES.sounding.seconds });
+  }
+  return [...sent, ...frames];
+}
+function slots(modes, from, to) {
   const list = ORDER.filter(m => modes[m]).map(m => ({ mode: m, ...modes[m], length: modes[m].seconds ?? MODES[m].seconds, last: -1e9 }));
   if (!list.length) return [];
   const sent = [];
@@ -62,6 +75,11 @@ function frequency(mode, t) {
     case 'rtty': {                             // 100 baud: start bit, 7 bits, 2 stop bits
       const n = Math.floor((t - .11) * 100), i = n % 10;
       return n < 0 || i > 7 || (i > 0 && noise(n) > .5) ? 810 : 270;
+    }
+    case 'sounding': {                         // 4800 baud, GFSK: the filter rounds the edges
+      const at = t * 4800, n = Math.floor(at), bit = i => i < 32 ? i % 2 * 2 - 1 : noise(i) > .5 ? 1 : -1, x = at - n - .5;
+      const edge = .5 + .5 * Math.sin(Math.PI * Math.max(-.5, Math.min(.5, Math.abs(x) - .5)));
+      return 1625 * (bit(n) * (1 - edge) + bit(x < 0 ? n - 1 : n + 1) * edge);
     }
     case 'aprs': {                             // 1200 baud: a bit is one period of 1200 Hz or two of 2400 Hz, as a square wave. 100 flags first
       const quarter = Math.floor(t * 4800), n = quarter >> 2, low = n < 800 ? n % 8 < 7 : noise(n) > .5;
@@ -205,12 +223,13 @@ export class RadioView {
     const x = X(now);
     g.fillStyle = ink('--signal'); g.fillRect(x - 1, top - 8, 2, h - top + 8);
     g.beginPath(); g.moveTo(x - 6, top - 14); g.lineTo(x + 6, top - 14); g.lineTo(x, top - 5); g.fill();
-    c.setAttribute('aria-label', 'Transmissions in one minute: ' + rows.map(({ s, m }) => `${MODES[m].name} at ${s.list.filter(p => p.mode === m && p.start >= minute).map(p => 'second ' + Math.round(p.start - minute)).join(', ')}`).join('. '));
+    c.setAttribute('aria-label', 'Transmissions in one minute: ' + rows.map(({ s, m }) => `${MODES[m].name} ${m === 'sounding' ? `every ${s.modes.sounding.period === 1 ? 'second' : s.modes.sounding.period + ' seconds'} between the others` : 'at ' + s.list.filter(p => p.mode === m && p.start >= minute).map(p => 'second ' + Math.round(p.start - minute)).join(', ')}`).join('. '));
 
-    const onAir = this.sent.flatMap(s => s.list.filter(p => p.start <= now && now < p.end).map(p => ({ s, p })));
-    const nextOne = this.sent.flatMap(s => s.list.filter(p => p.start > now).slice(0, 1).map(p => ({ s, p }))).sort((a, b) => a.p.start - b.p.start)[0];
+    const only = this.sent.every(s => ORDER.every(m => m === 'sounding' || !s.modes[m]));                // the foot would flicker with a frame every second
+    const onAir = this.sent.flatMap(s => s.list.filter(p => p.mode !== 'sounding' && p.start <= now && now < p.end).map(p => ({ s, p })));
+    const nextOne = this.sent.flatMap(s => s.list.filter(p => p.mode !== 'sounding' && p.start > now).slice(0, 1).map(p => ({ s, p }))).sort((a, b) => a.p.start - b.p.start)[0];
     const label = ({ s, p }) => (this.sent.length > 1 ? s.name + ', ' : '') + MODES[p.mode].name;
-    const text = onAir.length ? ['On the air: ', onAir.map(label).join(' and ')] : nextOne ? ['Next: ', `${label(nextOne)} in ${Math.ceil(nextOne.p.start - now)} s`] : ['', 'Nothing is switched on'];
+    const text = onAir.length ? ['Transmitting: ', onAir.map(label).join(' and ')] : nextOne ? ['Next: ', `${label(nextOne)} in ${Math.ceil(nextOne.p.start - now)} s`] : only && this.sent.some(s => s.modes.sounding) ? ['Transmitting: ', `${MODES.sounding.name}, one frame ${this.sent[0].modes.sounding?.period === 10 ? 'every 10 s' : 'per second'}`] : ['', 'No mode enabled'];
     const clock = new Date(this.clock()).toISOString().slice(11, 19) + ' UTC', line = text.join('') + clock;
     if (line !== this.said) {
       this.said = line;

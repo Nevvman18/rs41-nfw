@@ -1,23 +1,28 @@
 // Trend charts of Ground Control: one line per pane, sharp on any screen, with the value
 // under the pointer. A chart with two panes shares the time axis, never the vertical one.
 
-const KEEP = 1600;                   // points in memory; older ones get thinned out, so the whole session stays visible
+const KEEP = 40000, DRAWN = 1500;    // points in memory, and at most in a picture
 const PAD = { top: 8, right: 48, bottom: 18, left: 2 }, GAP = 20;
 
 const charts = new Set();
-let frame = 0, span = 0;
+let frame = 0;
+const spans = {};                    // of every page with charts
 const redraw = () => { frame ||= requestAnimationFrame(() => { frame = 0; charts.forEach(c => c.dirty && c.draw()); }); };
 
 const ago = s => s < 1.5 ? 'now' : s < 90 ? `${Math.round(s)} s ago` : s < 5400 ? `${Math.round(s / 60)} min ago` : `${(s / 3600).toFixed(1)} h ago`;
-const signed = (v, digits) => (+v.toFixed(digits) || 0).toFixed(digits).replace('-', '−');
+const signed = (v, digits) => (+v.toFixed(digits) || 0).toFixed(digits).replace('-', '−').replace(/^(−?)(\d{2,})(\d{3})(?!\d)/, '$1$2\u00A0$3');
+const hour = (s, seconds) => new Date(s * 1000).toISOString().slice(11, seconds ? 19 : 16);
 
 export class TrendChart {
   // panes: [{ label, unit, digits, color, span }], color is the name of a CSS variable, span the least height of the axis.
-  // spark: only the line, for a small tile
-  constructor(canvas, panes, { spark = false } = {}) {
+  // spark: only the line, for a small tile. page: whose choice of the time shown it follows. utc: the times are those of the
+  // sonde and are written as such, otherwise as the time that has passed
+  constructor(canvas, panes, { spark = false, page = 'ground', utc = false } = {}) {
     this.canvas = canvas;
     this.panes = panes;
     this.spark = spark;
+    this.page = page;
+    this.utc = utc;
     this.points = [];                // [time in seconds, value of pane 0, value of pane 1...]
     this.pointer = null;
     canvas.setAttribute('role', 'img');
@@ -39,11 +44,18 @@ export class TrendChart {
   push(time, ...values) {
     if (values.every(v => !Number.isFinite(v))) return;
     this.points.push([time, ...values.map(v => Number.isFinite(v) ? v : null)]);
-    if (this.points.length > KEEP) this.points = this.points.filter((_, i) => i % 2 || i > KEEP / 2);
+    if (this.points.length > KEEP) this.points = this.points.filter((_, i) => i % 2);      // half a day: the whole session stays visible
     this.touch();
   }
 
   clear() { this.points = []; this.touch(); }
+
+  // Round times between the two ends of the axis, as many as fit
+  times(g, h, t0, t1, X, from, to) {
+    const step = [60, 120, 300, 600, 900, 1800, 3600, 7200, 14400].find(s => X(t0 + s) - X(t0) > 62);
+    g.textAlign = 'center';
+    if (step) for (let t = Math.ceil(t0 / step) * step; t < t1; t += step) if (X(t) - 15 > from && X(t) + 15 < to) g.fillText(hour(t), X(t), h - 6);
+  }
 
   draw() {
     const c = this.canvas, w = c.clientWidth, h = c.clientHeight, all = this.points;
@@ -56,8 +68,9 @@ export class TrendChart {
     g.font = `11px ${css.getPropertyValue('--viz-font') || 'sans-serif'}`;
     g.textBaseline = 'middle';
 
-    const last = all.length ? all[all.length - 1][0] : 1, from = span ? last - span : -Infinity;
-    const pts = all.length && all[0][0] < from ? all.slice(Math.max(0, all.findIndex(p => p[0] >= from) - 1)) : all;
+    const span = spans[this.page] ?? 0, last = all.length ? all[all.length - 1][0] : 1, from = span ? last - span : -Infinity;
+    const first = all.length && all[0][0] < from ? Math.max(0, all.findIndex(p => p[0] >= from) - 1) : 0, every = Math.ceil((all.length - first) / DRAWN);
+    const pts = first || every > 1 ? all.filter((_, i) => i >= first && (i % every === 0 || i === all.length - 1)) : all;
     const pad = this.spark ? { top: 4, right: 5, bottom: 4, left: 1 } : this.panes.length > 1 ? { ...PAD, top: 17 } : PAD, gap = GAP;
     const paneH = (h - pad.top - pad.bottom - gap * (this.panes.length - 1)) / this.panes.length;
     const right = w - pad.right, t1 = last, t0 = pts.length > 1 ? Math.max(pts[0][0], from) : t1 - 1, X = t => pad.left + (t - t0) / (t1 - t0) * (right - pad.left);
@@ -117,8 +130,10 @@ export class TrendChart {
 
     g.fillStyle = ink('--viz-ink-2');
     if (pts.length > 1) {
-      g.textAlign = 'left'; g.fillText(ago(t1 - t0), pad.left, h - 6);
-      g.textAlign = 'right'; g.fillText('now', right, h - 6);
+      const ends = this.utc ? [hour(t0, t1 - t0 < 600), hour(t1, t1 - t0 < 600) + ' UTC'] : [ago(t1 - t0), 'now'];
+      g.textAlign = 'left'; g.fillText(ends[0], pad.left, h - 6);
+      g.textAlign = 'right'; g.fillText(ends[1], right, h - 6);
+      if (this.utc) this.times(g, h, t0, t1, X, pad.left + g.measureText(ends[0]).width + 8, right - g.measureText(ends[1]).width - 8);
     } else { g.textAlign = 'center'; g.fillText('No data yet', (pad.left + right) / 2, h / 2); }
 
     this.tip.hidden = !near;
@@ -128,14 +143,14 @@ export class TrendChart {
       g.beginPath(); g.moveTo(x, pad.top); g.lineTo(x, h - pad.bottom); g.stroke();
       const rows = this.panes.map((p, i) => near[i + 1] === null ? '–' : `${signed(near[i + 1], p.digits)} ${p.unit}`);
       this.tip.replaceChildren(...rows.map(r => Object.assign(document.createElement('b'), { textContent: r })),
-        Object.assign(document.createElement('span'), { textContent: ago(t1 - near[0]) }));
+        Object.assign(document.createElement('span'), { textContent: this.utc ? hour(near[0], true) + ' UTC' : ago(t1 - near[0]) }));
       this.tip.style.left = Math.min(Math.max(x, 40), right - 30) + 'px';
     }
   }
 }
 
-// How many of the last seconds all charts show, 0 = everything
-export function showLast(seconds) { span = seconds; charts.forEach(c => c.touch()); }
+// How many of the last seconds the charts of a page show, 0 = everything
+export function showLast(seconds, page = 'ground') { spans[page] = seconds; charts.forEach(c => c.touch()); }
 
 new MutationObserver(() => charts.forEach(c => c.touch()))
   .observe(document.documentElement, { attributeFilter: ['data-theme'] });

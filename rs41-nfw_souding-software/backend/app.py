@@ -4,6 +4,7 @@ from datetime import datetime
 from pathlib import Path
 from io import BytesIO
 from flask import Flask, abort, g, request, jsonify, send_file, send_from_directory
+from soundings import create_blueprint
 
 logging.basicConfig(
     format='%(asctime)s %(levelname)-8s %(message)s',
@@ -186,6 +187,8 @@ def _compress(resp):
     model = path and resp.mimetype == 'application/octet-stream'
     if not (model or resp.mimetype in _COMPRESSED_TYPES) or resp.status_code != 200 or request.method != 'GET':
         return resp
+    if resp.headers.get('Content-Encoding'):         # a .gz file is served as it is
+        return resp
     resp.vary.add('Accept-Encoding')
     if request.accept_encodings['gzip'] <= 0 or (resp.content_length or 0) < 1500:
         return resp
@@ -219,6 +222,7 @@ WORKSPACE = Path(os.environ.get('WORKSPACE_DIR', '/workspace'))
 LOGS_DIR  = Path(os.environ.get('LOGS_DIR', '/logs'))
 
 SUBFRAMES_DIR = LOGS_DIR / 'subframes'   # raw factory-cal subframes fetched from SondeHub, kept for the record
+SOUNDINGS_DIR = LOGS_DIR / 'soundings'   # soundings received by visitors, see soundings.py
 
 REPOS_DIR  = WORKSPACE / 'repos'    # git clones and uploads
 SKETCH_DIR = WORKSPACE / 'sketch'   # one sketch dir per board, kept around so builds are incremental
@@ -1394,7 +1398,8 @@ def api_job(job_id):
     out = {k: job[k] for k in ('id', 'status', 'platform', 'serial', 'message', 'bin_name', 'error', 'created')}
     # ?from=<number of lines the page already has> saves sending the whole log every second
     out['logs'] = job['logs'][max(0, request.args.get('from', 0, type=int)):]
-    out['queue_position'] = order.index(job_id) if job_id in order else -1
+    # the worker takes a finished build off the list a moment after it is done
+    out['queue_position'] = order.index(job_id) if job_id in order and out['status'] in ('queued', 'running') else -1
     out['queue_waiting']  = waiting
     return jsonify(ok=True, **out)
 
@@ -1462,8 +1467,11 @@ def api_job_rate(job_id):
     return jsonify(ok=True, rating=rating)
 
 
+app.register_blueprint(create_blueprint(SOUNDINGS_DIR, _is_verified))
+
+
 def _bootstrap():
-    for d in (REPOS_DIR, SKETCH_DIR, BUILD_DIR, TMP_DIR, LOGS_DIR, SUBFRAMES_DIR):
+    for d in (REPOS_DIR, SKETCH_DIR, BUILD_DIR, TMP_DIR, LOGS_DIR, SUBFRAMES_DIR, SOUNDINGS_DIR):
         d.mkdir(parents=True, exist_ok=True)
     _load_state()   # restore "which firmware is loaded" marker after a restart
     for d in LOGS_DIR.iterdir():

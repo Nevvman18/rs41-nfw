@@ -737,6 +737,12 @@ void radioSoftReset() {
 
 bool radioTransmitting = false;          // the carrier is on, see yield()
 
+#ifdef RSM4x4
+#include "sounding.h"                    // the frames of the NFW Sounding Protocol, see soundingHandler()
+
+extern "C" void osSystickHandler() { soundingFeed(); }   // the core calls it every millisecond
+#endif
+
 void radioEnableTx() {
   radioTransmitting = true;
   // Modified to set the PLL and Crystal enable bits to high. Not sure if this makes much difference.
@@ -778,6 +784,9 @@ static inline void feedWatchdog() {
 // F100). Not during a transmission: the supply would pulse with every tick and the carrier with it.
 extern "C" void yield(void) {
   feedWatchdog();
+#ifdef RSM4x4
+  soundingHandler();
+#endif
   if (radioTransmitting) return;
   __WFI();
   __NOP(); __NOP(); __NOP();             // for the programmer, see setup() (STM32L412 errata ES0456, 2.2.12)
@@ -785,7 +794,15 @@ extern "C" void yield(void) {
 
 //===== Low-Level SPI Communication for Si4032
 
+// The registers belong to a frame of the sounding protocol until it is out
+static inline void waitForRadio() {
+#ifdef RSM4x4
+  soundingFinish();
+#endif
+}
+
 void writeRegister(uint8_t address, uint8_t data) {
+  waitForRadio();
   digitalWrite(CS_RADIO_SPI, LOW);
   SPI_2.transfer(address | 0x80);  // Write mode using SPI2
   SPI_2.transfer(data);
@@ -794,6 +811,7 @@ void writeRegister(uint8_t address, uint8_t data) {
 
 uint8_t readRegister(uint8_t address) {
   uint8_t result;
+  waitForRadio();
   digitalWrite(CS_RADIO_SPI, LOW);
   SPI_2.transfer(address & 0x7F);  // Read mode using SPI2
   result = SPI_2.transfer(0x00);
@@ -1755,6 +1773,10 @@ float readThermistorTemp() {
 }
 
 float readRadioTemp() {  // Si4032 internal temperature ADC per the datasheet (approach inspired by RS41ng, no code reused)
+  static float temperature = 200;   // not measured yet, see readAvgIntTemp()
+#ifdef RSM4x4
+  if (soundingOnAir) return temperature;                // it would have to wait for the end of the frame
+#endif
   // Configure ADC for temperature sensor and internal reference
   writeRegister(0x0F, 0b00000000);  // ADCSEL = 0 (temperature sensor), ADCREF = 0 (internal ref)
   writeRegister(0x12, 0b00100000);  // TSRANGE = -64°C to +64°C, slope 8mV/°C, offset enabled
@@ -1766,7 +1788,7 @@ float readRadioTemp() {  // Si4032 internal temperature ADC per the datasheet (a
   uint8_t raw_value = readRegister(0x11);
 
   // Convert raw ADC value to temperature in degrees Celsius
-  float temperature = -64.0f + (raw_value * 0.5f);
+  temperature = -64.0f + (raw_value * 0.5f);
 
   return temperature;  // Temperature in degrees Celsius
 }
@@ -2512,6 +2534,11 @@ void gpsCommitReadings() {
   gpsSpeedKph = gps.speed.kmph();
   gpsSats = gps.satellites.value();
   gpsHdop = gps.hdop.hdop();        // NAV-PVT/NAV-SOL pDOP (see CONFIG note)
+#ifdef RSM4x4
+  soundingFix = { gps.date.isValid() ? (uint16_t)(gps.date.day() | gps.date.month() << 5 | (gps.date.year() - 2024) << 9) : (uint16_t)0,
+                  gps.time.isValid() ? (((gpsHours * 60L + gpsMinutes) * 60 + gpsSeconds) * 1000 + gps.timeNano / 1000000 + 86400000) % 86400000 : -1,
+                  gps.location.latE7(), gps.location.lngE7(), gps.location.updateTime(), gps.headingDeg };
+#endif
 
   verticalVelocityCalculationHandler();
   checkGps();
@@ -3133,6 +3160,10 @@ float readSensorBoom(int sensorNum) {
   float before = last, changeBefore = NAN;
 
   for (uint8_t i = 0; i < 6; i++) {
+#ifdef RSM4x4
+    soundingHandler();                   // a frame that is due goes first
+    SoundingPause quiet;                 // no transmission during the measurement
+#endif
     const float freq = getSensorBoomFreq(sensorNum), change = freq - before;
     if (fabsf(change) <= before * limit || fabsf(freq - last) <= last * limit
         || (fabsf(change) < before * 0.05f && fabsf(change - changeBefore) <= before * limit)) return last = freq;
@@ -3425,6 +3456,10 @@ static bool humidityCapacitanceValid() {
   return humidityCapacitance > 20 && humidityCapacitance < 150;
 }
 
+#ifdef RSM4x4
+static uint32_t boomReadAt = 0;          // realMillis() of the last air temperature
+#endif
+
 // [RS41-NFW-SA] Source-Available Module - NOT under GPL-3.0. See LICENSING.md and LICENSE.source-available.
 void sensorBoomHandler() {
   if (sensorBoomEnable) {
@@ -3440,6 +3475,9 @@ void sensorBoomHandler() {
 #if defined(RSM4x4) || defined(RSM4x2)
     // The same for both calibrations, they differ only in where the coefficients come from
     mainTemperatureFrequency = readSensorBoom(4);
+#ifdef RSM4x4
+    boomReadAt = realMillis();
+#endif
     sensorBoomMainTempError = !storeTemperature(mainTemperatureValue, getFactoryTc(getBoomResistance(mainTemperatureFrequency, lastRefFreq750, lastRefFreq1100)));
     if (!sensorBoomMainTempError) applySolarCorrection();
     selectSensorBoom(0, 0);
@@ -4089,12 +4127,14 @@ void transmitPosition(uint8_t power) {
 void lowAltitudeFastTx() {
   if (!burstDetected || lowAltitudeFastTxModeEnd || lowAltitudeFastTxThreshold == 0 || trackAltitude >= lowAltitudeFastTxThreshold) return;
   if (!horusEnable && !horusV3Enable && !aprsEnable) return;
+  SoundingPause quiet;
 
   // The GPS runs at full power meanwhile. The first tier of the intelligent mode is the same setting.
   const uint8_t gpsMode = gpsOperationMode;
   gpsOperationMode = 1;
   currentM10IntelligentMode = 1;
 
+  if (xdataPortMode == 1) xdataSerial.println(F("[sch]: low altitude, fast TX"));
   const uint32_t begin = realMillis();
   while (realMillis() - begin < lowAltitudeFastTxDuration) {
     gpsDropBacklog();         // piled up during the previous transmissions
@@ -4109,6 +4149,7 @@ void lowAltitudeFastTx() {
     buttonHandler();
     powerHandler();
 
+    soundingTransmit();
     transmitPosition(7);
 
     delay(lowAltitudeFastTxInterval);
@@ -4117,6 +4158,7 @@ void lowAltitudeFastTx() {
   gpsOperationMode = gpsMode;
   currentGPSPowerMode = 0;    // not known any more, mode 1 has to set it again
   lowAltitudeFastTxModeEnd = true;
+  if (xdataPortMode == 1) xdataSerial.println(F("[sch]: fast TX done"));
 }
 #endif  // RSM4x4 (lowAltitudeFastTx)
 
@@ -4472,6 +4514,9 @@ void dataRecorderTx() {
   if (!horusV3Enable || !radioEnablePA) {
     return;
   }
+#ifdef RSM4x4
+  SoundingPause quiet;
+#endif
 
   if (xdataPortMode == 1) {
     xdataSerial.println("[info]: dataRecorder TX start");
@@ -4535,6 +4580,9 @@ void dataRecorderTx() {
       sensorBoomHandler();   // the next GPS solution arrives meanwhile
       gpsHandler();
       pressureHandler();
+#ifdef RSM4x4
+      soundingTransmit();    // the sounding would have a gap of 45 s otherwise
+#endif
     }
   }
 
@@ -4557,7 +4605,9 @@ void ultraPowerSaveHandler() {
       selectSensorBoom(0, 0);
       HAL_RCC_MCOConfig(RCC_MCO1, RCC_MCO1SOURCE_NOCLOCK, RCC_MCODIV_1);   // the RPM411 stops without its clock
       pressureStarted = false;                                             // no longer measured: leave it out of the frames
+      SoundingPause quiet;
       for (;;) {
+        soundingTransmit();
         transmitPosition(6);  //NOTE: power save mode changes the power to 50mW, which may not be what a powersave is meant to be. However, sonde laying on the ground has a very poor radio propagation and range, therefore a couple second long transmission won't impact it much
 
         unsigned long waitBegin = millis();   // transmit the last position every 3 minutes
@@ -5688,6 +5738,10 @@ void schedulerLoop() {
     sch_tickTime();
   }
 
+#ifdef RSM4x4
+  soundingAllowed = true;        // until the other modes transmit
+#endif
+
   // ===== Simple fast-TX mode (no GPS-clock scheduling) =====
   // Refresh GPS + sensors, transmit every enabled mode back-to-back, then wait the
   // configured delay. Chosen when a data mode's interval is set below 5 s (see schedulerInit).
@@ -5705,6 +5759,9 @@ void schedulerLoop() {
     ozoneHandler();
     interfaceHandler();  sch_lastInterface = millis();   // keep $NFW telemetry / Ground Control alive
 
+    #ifdef RSM4x4
+    soundingAllowed = false;
+    #endif
     if (pipEnable && pipTimeSyncSeconds > 0) { pipTx(); }
     if (horusV3Enable) { horusV3Tx(); }
     #ifdef RSM4x4
@@ -5715,6 +5772,9 @@ void schedulerLoop() {
     if (rttyEnable)    { rttyTx();    }
     #endif
     if (morseEnable)   { morseTx();   }
+    #ifdef RSM4x4
+    soundingAllowed = true;
+    #endif
 
     // Keep the essential periodic handlers running (same set the normal path runs).
     xdataCmdDrain();
@@ -5927,6 +5987,9 @@ void schedulerLoop() {
     }
   }
 
+#ifdef RSM4x4
+  soundingAllowed = false;
+#endif
   {
     bool anyDone;
     // When several modes share a slot they are sent back to back in this loop. Refresh
@@ -6038,6 +6101,9 @@ void schedulerLoop() {
     } while (anyDone && millis() - burstBegin < 10000UL);
   }
 
+#ifdef RSM4x4
+  soundingAllowed = true;
+#endif
   yield();      // with the sensors and the GPS switched off nothing above waits
 }
 
@@ -6368,6 +6434,7 @@ void valueList() {
 
 #ifdef RSM4x4
 /* ---- What a phone reads over NFC, see nfc.h ----
+   The same bytes go out with the sounding protocol, 16 in a frame, see soundingData().
    A web address with these bytes after #sonde/. The page of the Sounding Software shows them, see
    static/ui/sonde.js. Numbers with more than one byte begin with the lowest.
      0  u8   1 = this layout             1  u8   version of the firmware
@@ -6398,8 +6465,19 @@ void valueList() {
         boomSerialNumber, nfwBuildId */
 static uint16_t nfcFlightMinutes = 0;
 
-static void nfcRefresh() {
-  uint8_t data[230], *p = data;
+static uint16_t sondeStates() {
+  uint16_t states = 0, bit = 1;
+  for (bool on : { sensorBoomFault, calibrationError, rpm411Error, vBatWarn, xdataPortMode == 3 && xdataOzoneDiagnostics != 0 && xdataOzoneDiagnostics != 0xFFFF,
+                   settingsDamaged(), settingsState == SETTINGS_SAVED, (bool)gpsJamWarning, beganFlying, burstDetected, hasLanded,
+                   weatherStationMode, foxHuntMode, !radioEnablePA, pressureMeasured(), privateLandingActive }) {
+    if (on) states |= bit;
+    bit <<= 1;
+  }
+  return states;
+}
+
+static uint8_t describeSonde(uint8_t (&data)[230]) {
+  uint8_t* p = data;
   auto put = [&](int32_t value, uint8_t bytes) __attribute__((noinline)) { while (bytes--) { *p++ = value; value >>= 8; } };
   auto bits = [&](std::initializer_list<bool> list, uint8_t bytes) __attribute__((noinline)) {
     uint32_t all = 0, bit = 1;
@@ -6420,9 +6498,7 @@ static void nfcRefresh() {
 
   put(1, 1);
   put(atoi(strchr(NFW_VERSION, 'v') + 1), 1);
-  bits({ sensorBoomFault, calibrationError, rpm411Error, vBatWarn, xdataPortMode == 3 && xdataOzoneDiagnostics != 0 && xdataOzoneDiagnostics != 0xFFFF,
-         settingsDamaged(), settingsState == SETTINGS_SAVED, gpsJamWarning, beganFlying, burstDetected, hasLanded,
-         weatherStationMode, foxHuntMode, !radioEnablePA, pressureMeasured(), privateLandingActive }, 2);
+  put(sondeStates(), 2);
   put(strtol(nfwCurrentStage, nullptr, 16), 1);
   put(min(realMillis() / 60000UL, 65535UL), 2);
   put(roundToInt(readBatteryVoltage() * 1000), 2);
@@ -6475,6 +6551,7 @@ static void nfcRefresh() {
     mode(aprsEnable,    3, aprsRadioPower,    aprsFreqTable,      16, aprsTimeSyncSeconds, aprsPacketNum);
     mode(rttyEnable,    4, rttyRadioPower,    &rttyFrequencyMhz,  1,  rttyTimeSyncSeconds, rttyFrameCounter);
     mode(morseEnable,   5, morseRadioPower,   &morseFrequencyMhz, 1,  morseTimeSyncSeconds);
+    mode(soundingEnable, 7, soundingRadioPower, &soundingFrequencyMhz, 1, soundingInterval / 1000, soundingFrames);
   }
 
   text(HORUS_V3_CALLSIGN);
@@ -6483,8 +6560,13 @@ static void nfcRefresh() {
   if (aprsSsid) { p += sprintf((char*)p - 1, "-%u", aprsSsid); }
   text(boomSerialNumber);
   text(nfwBuildId);
-  static_assert(62 + 6 * 6 + (3 * 4 + 3) * 3 + sizeof(HORUS_V3_CALLSIGN) + sizeof(CALLSIGN) + sizeof(aprsCall) + 3 + sizeof(boomSerialNumber) + 13 <= sizeof(data) && sizeof(nfwBuildId) <= 13, "too much for the tag");
-  nfcStore(data, p - data);
+  static_assert(62 + 7 * 6 + (3 * 4 + 4) * 3 + sizeof(HORUS_V3_CALLSIGN) + sizeof(CALLSIGN) + sizeof(aprsCall) + 3 + sizeof(boomSerialNumber) + 13 <= sizeof(data) && sizeof(nfwBuildId) <= 13, "too much for the tag");
+  return p - data;
+}
+
+static void nfcRefresh() {
+  uint8_t data[230];
+  nfcStore(data, describeSonde(data));
 }
 
 // Called by everything that repeats. Listens for a phone, except during the flight: there is none
@@ -6525,6 +6607,154 @@ void nfcWait() {
   for (const uint32_t begin = millis(); nfcReading(); delay(5)) {
     if (millis() - begin > 3000) { enough = millis(); return; }
   }
+}
+
+/* ---- What a frame of the sounding protocol carries, see sounding.h ----
+   Numbers with more than one byte begin with the lowest. The receiver is static/ui/sounding/frame.js.
+     0  u8   1 = this layout             1  u32  number of the sonde, from its processor
+     5  u16  number of the frame         7  10 characters: soundingCallsign
+    17  u16  states, as for the phone
+    19  u8   type of the GPS fix | 8 = usable | 16 = the position is not to be trusted
+    20  u16  day of the GPS solution: day | month << 5 | (year - 2024) << 9, 0 = not known
+    22  u32  its time in ms since midnight UTC (0xFFFFFFFF = not known)
+    26  u16  ms from the GPS solution to this frame (65535 = more, or no solution)
+    28  i32  latitude                   32  i32  longitude, 0.0000001 degrees (both 0 = none)
+    36  i24  altitude above the sea, cm
+    39  u16  ground speed, cm/s         41  u16  its direction, 0.01 degrees
+    43  i16  climb, cm/s
+    45  u8   satellites in use, then those of GPS, Galileo, BeiDou, GLONASS
+    50  u8   PDOP, 0.1
+    51  u8   accuracy of the position, 0.1 m    52  of the altitude, 0.1 m    53  of the speed, 0.02 m/s
+    54  u8   jamming indicator of the receiver
+    55  i16  air temperature, 0.01 C (0x7FFF = none)
+    57  u16  relative humidity, 0.01 % (0xFFFF = none)
+    59  u24  pressure, 0.001 hPa (0 = none)
+    62  u8   age of the temperature, 0.05 s (255 = more)
+    63  i16  temperature of the humidity sensor, 0.01 C (0x7FFF = none)
+    65  u16  relative humidity at the sensor, which is warmer than the air, 0.01 %
+    67  u24  resistance of the temperature sensor, mOhm      70  u24  of the one in the humidity sensor
+    73  u16  capacitance of the humidity sensor, 0.0025 pF
+    75  u24  pressure as the RPM411 gives it, without corrections, 0.001 hPa (0 = none)
+    78  i8   RPM411, C (127 = none)     79  u8   heater of the humidity sensor, %
+    80  u16  battery, mV                82  i8   electronics, C
+    83  u8   operation stage, 0x59 for example
+    84  u16  ozone, 0.001 mPa (0xFFFF = no OIF411)
+    86  u16  current of its cell, 0.1 nA    88  i16  its pump, 0.01 C
+    90  u8   its battery, 0.1 V         91  u8   current of its pump, 2 mA
+    92  u8   number of the part that follows, then how many there are
+    94  15 bytes: a part of what a phone would read
+   109  u16  CRC-16/CCITT-FALSE */
+static void soundingData() {
+  constexpr uint8_t partBytes = 15;
+  static uint8_t  sonde[230];
+  static uint8_t  parts = 0, part = 0;
+  if (part >= parts) {
+    parts = (describeSonde(sonde) + partBytes - 1) / partBytes;
+    part  = 0;
+  }
+
+  uint8_t *data = soundingFrame + sizeof(soundingSync), *p = data;
+  auto put   = [&](int32_t value, uint8_t bytes) __attribute__((noinline)) { while (bytes--) { *p++ = value; value >>= 8; } };
+  auto value = [&](float x, float scale, int32_t low, int32_t high, uint8_t bytes) __attribute__((noinline)) {
+    put(x * scale > low ? x * scale < high ? roundToInt(x * scale) : high : low, bytes);      // NaN gives the lowest
+  };
+
+  put(1, 1);
+  put(crc32(0xFFFFFFFFUL, (const void*)UID_BASE, 12), 4);
+  put(soundingFrames + 1, 2);
+  strncpy((char*)p, soundingCallsign, 10);
+  p += 10;
+  put(sondeStates(), 2);
+
+  // The position with all its digits, if it is the one in use
+  const bool exact = gpsLat == gps.location.fromE7(soundingFix.lat) && gpsLong == gps.location.fromE7(soundingFix.lng);
+  const bool fixed = gpsOperationMode != 0 && gps.location.isValid();
+  put((gps.fixType & 7) | (gps.gnssFixOK ? 8 : 0) | (gpsDeceived ? 16 : 0), 1);
+  put(soundingFix.day, 2);
+  put(soundingFix.time, 4);
+  uint32_t age = millis() - soundingFix.arrived;
+  if (sch_everSeeded && soundingFix.time >= 0 && age < 30000) {  // the clock of the schedule knows better, see sch_syncGps()
+    sch_tickTime();
+    age = (sch_sysMs % 86400000UL + 86400000UL - soundingFix.time) % 86400000UL;
+    if (age > 60000) age = 0;                             // a few ms ahead of the clock
+  }
+  put(fixed ? min(age, 65535UL) : 65535, 2);
+  put(exact ? soundingFix.lat : roundToInt(gpsLat * 1e7f), 4);
+  put(exact ? soundingFix.lng : roundToInt(gpsLong * 1e7f), 4);
+  value(gpsAlt, 100, -8388607, 8388607, 3);
+  value(gpsSpeed, 100, 0, 65535, 2);
+  value(soundingFix.heading, 100, 0, 36000, 2);
+  value(vVCalc, 100, -32767, 32767, 2);
+  put(gpsSats, 1);
+  put(gps.satGps, 1);
+  put(gps.satGal, 1);
+  put(gps.satBds, 1);
+  put(gps.satGlo, 1);
+  value(gpsHdop, 10, 0, 255, 1);
+  put(min(gps.hAccMm / 100, 255UL), 1);
+  put(min(gps.vAccMm / 100, 255UL), 1);
+  put(min(gps.sAccMmS / 20, 255UL), 1);
+  put(gps.jamIndicator, 1);
+
+  const bool air = airTemperatureValid() && !isnan(mainTemperatureValue), humid = humidityValid() && !isnan(humidityValue);
+  if (air) value(mainTemperatureValue, 100, -32767, 32766, 2); else put(0x7FFF, 2);
+  if (humid) value(humidityValue, 100, 0, 65534, 2); else put(0xFFFF, 2);
+  value(pressureStarted ? pressureValue : 0, 1000, 0, 0xFFFFFF, 3);
+  put(min((realMillis() - boomReadAt) / 50, 255UL), 1);
+  if (humid) value(extHeaterTemperatureValue, 100, -32767, 32766, 2); else put(0x7FFF, 2);
+  if (humid) value(humidityAtSensor, 100, 0, 65534, 2); else put(0xFFFF, 2);
+  value(sensorBoomEnable ? getBoomResistance(mainTemperatureFrequency, lastRefFreq750, lastRefFreq1100) : 0, 1000, 0, 0xFFFFFF, 3);
+  value(sensorBoomEnable ? getBoomResistance(extHeaterTemperatureFrequency, lastRefFreq750, lastRefFreq1100) : 0, 1000, 0, 0xFFFFFF, 3);
+  value(sensorBoomEnable ? humidityCapacitance : 0, 400, 0, 65535, 2);
+  const bool module = pressureMode == 1 && !rpm411Error;
+  value(module ? rpm411Pressure : 0, 1000, 0, 0xFFFFFF, 3);
+  put(module ? constrain(roundToInt(rpm411InternalTemperature), -126, 126) : 127, 1);
+  put(extHeaterPwmStatus / 5, 1);
+  value(readBatteryVoltage(), 1000, 0, 65535, 2);
+  put(readAvgIntTemp(), 1);
+  put(strtol(nfwCurrentStage, nullptr, 16), 1);
+  if (xdataPortMode == 3 && ozoneFrameTotal != 0) value(xdataOzonePartialPressure, 1000, 0, 65534, 2); else put(0xFFFF, 2);
+  value(xdataOzoneCurrent, 10000, 0, 65535, 2);
+  value(xdataOzonePumpTemperature, 100, -32767, 32767, 2);
+  value(xdataOzoneBatteryVoltage, 10, 0, 255, 1);
+  value(xdataOzonePumpCurrent, 0.5f, 0, 255, 1);
+
+  put(part, 1);
+  put(parts, 1);
+  memset(p, 0, partBytes);
+  memcpy(p, sonde + partBytes * part, min((int)partBytes, (int)sizeof(sonde) - partBytes * part));
+  part++;
+  static_assert(94 + partBytes + 2 == soundingDataBytes, "the parts of the frame do not fit");
+}
+
+// Called by everything that waits, see yield(). Sends a frame when it is time for the next one, unless
+// another mode is about to transmit: then both the frame and the last reading of the sensors would be late.
+// After 10 s without a frame it does not wait any longer, otherwise a full schedule would leave no room at all.
+void soundingHandler() {
+  static uint32_t last = 0;
+  static bool     busy = false;
+  if (soundingOnAir) {
+    if (soundingSent()) soundingFinish();
+    return;
+  }
+  if (!soundingAllowed || !soundingEnable || !radioEnablePA || radioTransmitting || privateLandingActive || busy) return;
+
+  // On the ground the data hardly change any more, and the battery should last until the sonde is found
+  const uint32_t interval = hasLanded ? 10 * soundingInterval : soundingInterval, late = realMillis() - last;
+  if (late < interval || nfcReading() || (late < interval + 10000 && sch_msToNextTx() < soundingFrameTime + 1300)) return;
+  last = late < interval + 1000 ? last + interval : realMillis();
+  busy = true;                           // reading the battery and the temperatures may wait, too
+  soundingData();
+  soundingStart(soundingFrequencyMhz, soundingRadioPower);
+  busy = false;
+}
+
+// One frame at once, for the loops that keep the radio busy themselves
+void soundingTransmit() {
+  if (!soundingEnable || !radioEnablePA || privateLandingActive) return;
+  soundingData();
+  soundingStart(soundingFrequencyMhz, soundingRadioPower);
+  soundingFinish();
 }
 #endif
 
@@ -6747,6 +6977,13 @@ void interfaceHandler() {
   fieldF(solarCorrection, 2);      // K, already subtracted from mainTemperatureValue
   fieldF(humidityRawValue, 1);     // %RH without the lag correction and limits
   fieldF(rpm411Pressure, 2);       // hPa, from the RPM411 without the factor and the filter
+#ifdef RSM4x4
+  // 18 - NFW Sounding Protocol
+  fieldI(soundingEnable);
+  fieldF(soundingFrequencyMhz, 3);
+  fieldI(soundingRadioPower);
+  fieldS(soundingCallsign);
+#endif
 
   buf[pos++] = '*';
   buf[pos++] = "0123456789ABCDEF"[chk >> 4];
@@ -6885,10 +7122,16 @@ static uint8_t rpm411Attempts = 0;          // sets read that did not fit, 3 = g
 static const uint8_t rpm411Groups[4] = {6, 6, 4, 1}, rpm411ModuleGroups[4] = {6, 4, 4, 3};
 
 static uint8_t rpm411Transfer(uint8_t value) {
+#ifdef RSM4x4
+  soundingSpiTaken = true;
+#endif
   digitalWrite(CS_SPI, LOW);          // every byte has its own chip select pulse
   delayMicroseconds(100);
   value = SPI_2.transfer(value);
   digitalWrite(CS_SPI, HIGH);
+#ifdef RSM4x4
+  soundingSpiTaken = false;
+#endif
   delayMicroseconds(100);
   return value;
 }

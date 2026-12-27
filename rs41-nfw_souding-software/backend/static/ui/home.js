@@ -17,6 +17,7 @@ const RAD = Math.PI / 180;
 // gets on a narrow screen
 const SCENES = {
   hero:        { altitude: 31000, horizon: .8, eye: [24, 9, 62], look: [0, 5.2, 0], sway: 1, phone: [.42, .62, 1.55] },
+  sounding:    { altitude: 27500, horizon: .82, eye: [24, -4, 80], look: [0, -40, 0], away: 1 },
   gps:         { altitude: 24000, horizon: .84, below: .98, eye: [15, -9, 66], look: [0, 16, 0], sway: .5, satellites: 1 },
   ozone:       { altitude: 20500, horizon: .74, below: .98, eye: [-58, 9, 26], look: [-1.4, -4.9, -8.6], ozone: 1 },
   temperature: { altitude: 11000, horizon: .84, below: .98, eye: [6, 18, 27], look: [-.6, 15.4, 6.6], near: 1, sway: .15 },
@@ -49,7 +50,7 @@ const PHONE = [0, .36, 1];
 class Home {
   constructor() {
     this.root = $('app-home');
-    this.marks = [...this.root.querySelectorAll('[data-scene]')].map(el => ({ el, scene: SCENES[el.dataset.scene], name: el.dataset.scene }));
+    this.marks = [...this.root.querySelectorAll('[data-scene]')].map(el => ({ el, scene: SCENES[el.dataset.scene], name: el.dataset.scene, solid: [...(el.tagName === 'ARTICLE' ? el.children : el.querySelectorAll('.h-panel, h1, h2, .h-lead, .cta'))] }));
     this.night = document.documentElement.dataset.theme === 'dark' ? 1 : 0;
     this.pos = null;                       // place in the list of scenes, 2.4 = between the third and the fourth
     this.time = 0;
@@ -64,7 +65,30 @@ class Home {
     addEventListener('resize', () => { this.places = null; });
     new ResizeObserver(() => { this.places = null; }).observe(this.root);
     this.root.querySelectorAll('[data-radio]').forEach(host => demo(host));
+    this.ascent();
     this.resume();
+  }
+
+  // ── The diagram of the soundings: loaded shortly before it is seen, then the ascent draws itself ──
+  ascent() {
+    const canvas = $('home-skewt'), once = (margin, threshold) => new Promise(done => new IntersectionObserver((all, o) => { if (all.some(e => e.isIntersecting)) { o.disconnect(); done(); } }, { rootMargin: margin, threshold }).observe(canvas));
+    const load = async () => {
+      await once('60%', 0);
+      const [{ SkewT }, { indices }, r] = await Promise.all([import('./sounding/diagrams.js'), import('./sounding/profile.js'), fetch(new URL('../demo/profile.json', import.meta.url))]);
+      const levels = (await r.json()).levels.map(([p, z, air, dew, u, v]) => ({ p, z, air, dew, wind: u === null ? null : [u, v] })), diagram = new SkewT(canvas), about = indices(levels);
+      if (calm.matches) return diagram.set(levels, about);
+      diagram.set(levels.slice(0, 2), null);
+      await once('0px', .5);
+      let from = 0;
+      const step = now => {
+        from ||= now;
+        const n = Math.ceil(levels.length * Math.min(1, (now - from) / 2600));
+        diagram.set(levels.slice(0, Math.max(2, n)), n < levels.length ? null : about);
+        if (n < levels.length) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    };
+    load().catch(e => console.warn('diagram:', e.message));
   }
 
   // ── Models ──
@@ -191,7 +215,6 @@ class Home {
     set('hud-alt', String(alt).replace(/\B(?=(\d{3})+$)/g, ' '));
     set('hud-temp', (t - 273.15).toFixed(1).replace('-', '−'));
     set('hud-pres', p < 100 ? p.toFixed(1) : p.toFixed(0));
-    this.root.querySelector('.h-hud').classList.toggle('off', !!(this.now.a.away || this.now.b.away) && this.now.k > .3 || !!this.now.a.away);
     $('app-switcher').classList.toggle('solid', !!(this.now.k < .5 ? this.now.a : this.now.b).away);
     document.documentElement.classList.toggle('pale', this.altitude < 8000 && this.night < .5);
     // the words come up where the model has arrived, once they are above the altitude, and leave before the sky changes, and before the menu or, on a phone, the model
@@ -199,12 +222,18 @@ class Home {
     const foot = Math.max(0, innerHeight - this.root.querySelector('.h-foot').getBoundingClientRect().top);
     hud.style.translate = wide ? `0 ${-foot.toFixed(1)}px` : '';     // the footer pushes it up, and on a phone the sonde
     this.pushed = 2 * foot / innerHeight;
-    for (const [n, { el }] of this.marks.entries()) {
+    // Nothing lies on the readings: they leave as soon as a panel or words without room for both come near
+    const own = hud.getBoundingClientRect(), near = innerHeight * .05, touches = (el, any) => { const r = el.getBoundingClientRect(); return r.top < own.bottom + near && r.bottom > own.top - 10 && (any || (r.left < own.right + 14 && r.right > own.left - 14)); };
+    let covered = !!(this.now.k < .5 ? this.now.a : this.now.b).away;
+    for (const [n, { el, solid }] of this.marks.entries()) {
       const far = Math.abs((calm.matches ? this.scrolled : this.pos) - n), words = far < 1 && el.tagName === 'ARTICLE' && el.lastElementChild;
-      const clear = words ? Math.max(smooth(.05, .02, far), smooth(-48, 0, floor - 14 - words.getBoundingClientRect().bottom) * smooth(...(wide ? [36, 110] : [innerHeight * .1, innerHeight * .32]), el.firstElementChild.getBoundingClientRect().top)) : 1;
+      const box = words && el.getBoundingClientRect(), last = words && words.getBoundingClientRect().bottom, room = words && last - box.top + (innerHeight - box.height) / 2 < floor - 14;      // for both, once the section is in its place
+      const clear = words ? Math.max(smooth(.05, .02, far), (room ? smooth(-48, 0, floor - 14 - last) : 1) * smooth(...(wide ? [36, 110] : [innerHeight * .1, innerHeight * .32]), el.firstElementChild.getBoundingClientRect().top)) : 1;
       const shown = ((calm.matches ? 1 : smooth(.52, .16, far)) * clear).toFixed(3);
       if (el.shown !== shown) { el.shown = shown; el.style.opacity = shown; }
+      if (!covered && shown > .02 && touches(el, true)) covered = solid.some(x => touches(x));
     }
+    hud.classList.toggle('off', covered);
   }
 
   drawSky(ms, gap) {

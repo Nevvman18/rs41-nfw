@@ -240,6 +240,28 @@ constexpr uint8_t morseBeaconRepeat = 1;    // Times the text is repeated per TX
 
 
 /* ============================================================
+   SECTION 9b - NFW SOUNDING PROTOCOL   (RSM4x4 / RSM4x5 only)
+
+   For atmospheric soundings: a digital signal like that of an
+   original radiosonde, GFSK at 4800 bit/s with Reed-Solomon error
+   correction. One frame per second with all measurements, their raw
+   values, position, velocity and state of the sonde. It is received
+   in the "Sounding" section of the Sounding Software with an RTL-SDR.
+
+   It has no time slots. The frames are sent in the gaps between the
+   other modes, which keep their slots. After landing the interval is
+   10 s, to save the battery for the recovery.
+   ============================================================ */
+
+#ifdef RSM4x4
+constexpr bool   soundingEnable       = false;
+constexpr float  soundingFrequencyMhz = 437.7;     // TX frequency (MHz). The signal is 5.3 kHz wide (99 % of its power)
+constexpr int8_t soundingRadioPower   = 7;         // TX power (see Pip section for key)
+constexpr char   soundingCallsign[]   = "N0CALL";  // Your callsign or the name of the sonde, up to 10 characters
+#endif
+
+
+/* ============================================================
    SECTION 10 - FOX-HUNT MODE
    Separate from HAB operation. Transmits FM melody and/or a
    Morse marker on a fixed frequency. The GNSS receiver and the

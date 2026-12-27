@@ -25,6 +25,7 @@ This manual describes how an RS41-NFW sonde behaves and how each feature works.
   * [RTTY](#rtty)
   * [Morse](#morse)
   * [Pip](#pip)
+  * [NFW Sounding Protocol](#nfw-sounding-protocol-rsm4x4--rsm4x5)
   * [Fox-hunt mode](#fox-hunt-mode)
 * [Sensors and calibration](#sensors-and-calibration)
   * [Sensor boom](#sensor-boom)
@@ -45,6 +46,12 @@ This manual describes how an RS41-NFW sonde behaves and how each feature works.
   * [Low-altitude fast-TX](#low-altitude-fast-tx)
   * [Private landing](#private-landing-rsm4x4--rsm4x5-off-by-default)
   * [Data Recorder](#data-recorder)
+* [Receiving a sounding](#receiving-a-sounding)
+  * [What you need](#what-you-need)
+  * [From the ground check to the landing](#from-the-ground-check-to-the-landing)
+  * [Sessions](#sessions)
+  * [How the values are made](#how-the-values-are-made)
+  * [Export](#export)
 * [Power management](#power-management)
 
 
@@ -65,7 +72,7 @@ The PCB revision is printed at the bottom of the board. If you are unsure which 
 
 For a first flight, review at least:
 * Board revision (above).
-* Callsign(s): `aprsCall`, `CALLSIGN` (RTTY/Morse), `HORUS_V3_CALLSIGN`.
+* Callsign(s): `aprsCall`, `CALLSIGN` (RTTY/Morse), `HORUS_V3_CALLSIGN`, `soundingCallsign`.
 * Which TX modes are enabled and on which frequencies (Sections 2-9).
 * TX power per mode (`...RadioPower`, key in the Pip section).
 * Sensor boom, temperature and humidity calibration (Sections 15-17).
@@ -111,7 +118,7 @@ The guide *Start and LED signals* in the Sounding Software shows the same on a m
 LED meaning during **normal operation**:
 * **Solid green** - running OK, a GPS fix is held and there are no warnings. Ready, or flying normally.
 * **Solid orange** - running OK, but with fewer than 5 satellites: searching, or the fix is still weak.
-* **Solid red** - on-board diagnostics have detected an error (sensor-boom fault, RPM411 fault, calibration error, battery warning, etc.). Ground Control tells which one under *Is everything in order?*, and the serial log has it as well.
+* **Solid red** - on-board diagnostics have detected an error (sensor-boom fault, RPM411 fault, calibration error, battery warning, etc.). Ground Control tells which one under *System status*, and the serial log has it as well.
 * **Off** - LEDs disabled, or the sonde climbed above the auto-disable altitude.
 
 LED meaning during **start-up and calibration**:
@@ -143,7 +150,7 @@ The button only acts after start-up has fully completed. Hold time may vary roug
 Hold a phone to the sonde and it shows how the sonde is doing. No app, no cable, nothing to set up. Switch NFC on, hold the phone against the lower end of the sonde, near the button, and tap the notification. The antenna of an iPhone is at its upper edge (XS and newer read tags without an app), that of most Android phones in the middle of the back.
 
 The page has:
-* what the sonde is doing now, *Ready to fly* for example, and what to check when something is wrong,
+* what the sonde is doing now, *Ready for launch* for example, and what to check when something is wrong,
 * temperature, humidity, pressure, battery voltage, dew point and the temperatures inside,
 * the position on a map, with the satellites and the accuracy,
 * after a flight: when it landed, the time in the air, the highest point, the fastest climb and fall, the coldest air,
@@ -268,6 +275,36 @@ A telemetry message takes about 33 s at the default `morseUnitTime` of 40 ms, an
 </p>
 
 An unmodulated carrier burst (Section 4) - a simple beacon to show the transmitter's presence, e.g. for direction finding.
+
+### NFW Sounding Protocol (RSM4x4 / RSM4x5)
+
+A mode for atmospheric soundings, off by default (Section 9b). Horus and APRS carry a few rounded values every ten seconds or so, which is right for tracking. A sounding needs more: this mode works like the signal of the original radiosonde and sends **one frame per second with everything the sonde measures**, including the raw values of the sensors. It is received with an RTL-SDR in the *Sounding* section of the Sounding Software, see [Receiving a sounding](#receiving-a-sounding).
+
+| | |
+| --- | --- |
+| Frequency | `soundingFrequencyMhz`, 437.7 MHz by default. Keep 15 kHz of distance from the other modes and from other sondes |
+| Power | `soundingRadioPower`, 100 mW by default |
+| Name | `soundingCallsign`, up to 10 characters, sent in every frame |
+| Modulation | GFSK, 4800 bit/s, BT 0.5, deviation ±1.6 kHz. 99 % of the power is within 5.3 kHz |
+| Error correction | Reed-Solomon RS(255,191), shortened to 175 bytes: 32 wrong bytes are repaired, wherever they are. A CRC-16 confirms the result |
+| Frame | 185 bytes in 0.31 s, every second. Every 10 s after the landing |
+
+**In a frame:**
+* number of the sonde and of the frame, callsign, operation stage and the states of the sonde,
+* position, altitude in cm, ground speed, direction and climb rate, with the time of the GPS solution in ms and its age, satellites of each system, PDOP, the accuracy estimated by the receiver and its jamming indicator,
+* air temperature, humidity and pressure with all corrections, the temperature of the humidity sensor and the age of the readings,
+* the raw values behind them: resistance of both temperature sensors, capacitance of the humidity sensor, pressure and temperature of the RPM411 before corrections,
+* heater, battery, temperature of the electronics, and the data of an [OIF411](#xdata-port-and-oif411-ozone),
+* 15 bytes of what a phone reads over [NFC](#nfc-rsm4x4--rsm4x5): transmissions, settings, last flight, build. The receiver puts the parts of successive frames together.
+
+**Next to other modes.** The protocol has no time slots. Horus, APRS and the others keep theirs, and the frames fill the gaps: no frame begins when another mode is about to transmit, unless 10 s have passed without one. The frames also wait while the sensor boom is read and while a phone reads the sonde. On its own the protocol gives 60 frames per minute. Together with Horus V3 and APRS at their default intervals it is 32 on average: about every 14 s there is a pause, usually of 7.5 s and never longer than 11.5 s (12 simulated flights, from launch to landing). For a complete profile use the protocol alone or give the other modes long intervals. The [data recorder](#data-recorder) and the [low-altitude fast-TX](#low-altitude-fast-tx) send a frame between their packets.
+
+**Range.** The protocol needs a stronger signal than Horus V3, because it is 24 times faster. Set 100 mW, and use an outdoor antenna with a preamplifier for long distances. For the recovery in the terrain keep Horus V3 or APRS enabled as well.
+
+**What else to know:**
+* The battery: a frame every second means that the radio transmits 31 % of the time. The Firmware Builder adds this to the estimated draw.
+* While [private landing](#private-landing-rsm4x4--rsm4x5-off-by-default) is active nothing is sent, because the frames contain the position.
+* The layout of the frame, byte by byte, is in the comment of `soundingData()` in the firmware, everything around it in `sounding.h`. A receiver of your own can start from `frame.js` and `demod.js` in `static/ui/sounding`.
 
 ### Fox-hunt mode
 
@@ -595,7 +632,7 @@ A sonde that restarts in the air, above 6000 m, continues with the flight. After
 
 ### Low-altitude fast-TX
 
-After a burst, once the sonde descends below `lowAltitudeFastTxThreshold` (default 1000 m), it switches to maximum-rate transmissions at 100 mW for `lowAltitudeFastTxDuration` (default 8 min) to capture as many low-altitude fixes as possible for recovery. It sends every enabled mode out of Horus V3, Horus V2 and APRS, on its first frequency. The threshold is a height above sea level, not above the ground, so raise it if you fly over high terrain. The sensors, the XDATA port and the flight computing keep working meanwhile. Set it to 0 to disable. Section 20, RSM4x4 / RSM4x5 only.
+After a burst, once the sonde descends below `lowAltitudeFastTxThreshold` (default 1000 m), it switches to maximum-rate transmissions at 100 mW for `lowAltitudeFastTxDuration` (default 8 min) to capture as many low-altitude fixes as possible for recovery. It sends every enabled mode out of Horus V3, Horus V2, APRS and the NFW Sounding Protocol, on its first frequency. The threshold is a height above sea level, not above the ground, so raise it if you fly over high terrain. The sensors, the XDATA port and the flight computing keep working meanwhile. Set it to 0 to disable. Section 20, RSM4x4 / RSM4x5 only.
 
 ### Private landing (RSM4x4 / RSM4x5, off by default)
 
@@ -615,6 +652,81 @@ When enabled (`dataRecorderEnable`, Section 24), the sonde sends extended diagno
 When the XDATA port is in OIF411 mode, two further pages (F ozone pump, G OIF411) carry the ozone telemetry. `dataRecorderFlightNoiseFiltering` collects the maxima (height, speed, climb and fall rate) only after liftoff, so a GPS error on the ground cannot get into them.
 
 The Data Recorder runs on **both** board revisions (the older RSM4x2 fits it because that build uses LTO). The older APRS-comment data recorder and its standalone decoder have been retired in favour of this Horus V3 format.
+
+
+## Receiving a sounding
+
+The *Sounding* section of the Sounding Software receives the [NFW Sounding Protocol](#nfw-sounding-protocol-rsm4x4--rsm4x5), shows the flight live and calculates what weather services calculate from a sounding. No program has to be installed: the page works the RTL-SDR over WebUSB, and the signal is decoded in the browser.
+
+### What you need
+
+* **RTL-SDR** with an R820T, R828D or R860 tuner, for example an RTL-SDR Blog V3 or V4.
+* **Chrome or Edge** on a computer or an Android phone. Saved soundings and sessions of others open in every browser.
+* **An antenna** for 437 MHz in the open, a quarter-wave ground plane (element 16.3 cm) for example, and a preamplifier next to it when the cable is long.
+* **A driver that lets the browser in.** Windows needs WinUSB (with [Zadig](https://zadig.akeo.ie)). On Linux the TV driver has to release the stick, the rules of the package `rtl-sdr` do that. macOS and Android need nothing.
+
+The guide *Set up the receiver* shows it step by step.
+
+### From the ground check to the landing
+
+1. Compile the firmware with the protocol enabled, open *Sounding* and set the same frequency under *Receiver*.
+2. *Connect receiver* and choose the RTL-SDR. When the carrier is off, by the oscillators of the sonde and of the stick, the page finds it within ±40 kHz.
+3. Enter the characters of the verification. The [session](#sessions) starts and its code appears.
+4. Switch the sonde on and wait for the green light. The launch is recognised automatically, and so are the burst and the landing.
+5. Let the page run during the flight. When the computer sleeps, it receives nothing.
+6. Export the sounding under *Data*.
+
+| Tab | Shows |
+| --- | --- |
+| Overview | present values, skew-T log-p diagram, hodograph, flight data, and the analysis: parcels, indices, wind and shear, characteristic levels, inversions, standard pressure levels |
+| Profiles | temperature, dew point, humidity, wind, vertical speed and ozone against the altitude, ascent or descent |
+| Time series | the same quantities, the battery, the satellites and others against the time |
+| Map | track with launch, burst and landing, quality of the position |
+| Receiver | spectrogram, frequency, gain, correction, bias tee, signal-to-noise ratio, repaired bytes, statistics |
+| Radiosonde | state of the sonde, raw readings of the sensors, its settings |
+| Data | export, session, opening of files |
+
+The question marks explain every quantity, with values to compare. *Simulated flight* shows the section without a receiver. It is a recording of the firmware in a simulator, processed like a received one.
+
+### Sessions
+
+The received frames are stored on the server too, so that a closed tab or a crashed computer does not cost the flight. This is on by default and can be switched off under *Data*. The session has a code of 12 characters.
+
+* **Live on another device.** Enter the code under *Open a session or a file*, or open the link from *Copy link*. New frames appear about 2 s after their reception.
+* **Two receivers.** Frames of the same sonde are merged by their number. So a sounding received in part at two places becomes one: open the session or the file of one in the browser of the other.
+* **Interruptions.** Without a connection the frames are collected in the browser and sent later. After a reload the page offers to resume.
+* **Who can see it.** Everybody with the code, and the frames contain the callsign and the position. Only the browser that began the session can add to it.
+* **Limits.** 60,000 frames for a session, more than 16 hours. The sessions stay on the server until its operator deletes them.
+
+### How the values are made
+
+* **Levels.** Every frame of the ascent whose position the sonde trusts is one level. Temperature and humidity are measured up to a second before the frame, and at 5 m/s that is 5 m. The page puts the altitude, the pressure and the wind to the moment of the measurement.
+* **Wind.** GPS measures the movement of the sonde, and it swings under the balloon by several m/s. A mean over the time removes the swinging together with the thin layers. The page describes wind, balloon and sonde as a pendulum with drag and finds the wind that fits the measured velocities best (Kalman filter forwards, smoother of Bryson and Frazier backwards). The length of the suspension follows from the period of the swinging above 12 km, 14.9 s for 55 m or 11.0 s for 30 m, or you can enter it under *Profiles*. Until it is known, 30 m is assumed. The wind belongs to the height of the balloon, which is what carries the sonde. In simulated flights with known wind the error was:
+
+  | rms error of the wind vector | Altitude | Mean over time | This method |
+  | --- | --- | --- | --- |
+  | 55 m, a frame every second | 0-12 km | 1.63 m/s | 1.00 m/s |
+  | | 12-30 km | 1.34 m/s | 0.65 m/s |
+  | 55 m, with the pauses for other modes | 0-12 km | 1.87 m/s | 1.06 m/s |
+  | | 12-30 km | 1.68 m/s | 0.77 m/s |
+  | 30 m | 0-12 km | 1.23 m/s | 1.01 m/s |
+  | | 12-30 km | 1.04 m/s | 0.65 m/s |
+  | Descent | 0-12 km | 1.17 m/s | 0.51 m/s |
+  | | 12-30 km | 1.46 m/s | 0.94 m/s |
+* **Parcels and indices.** Pseudoadiabatic ascent with the virtual temperature. The mixed layer is the lowest 100 hPa, the most unstable parcel is looked for in the lowest 300 hPa. Tropopause as defined by the WMO, storm motion and helicity after Bunkers et al. (2000). Compared with [MetPy](https://unidata.github.io/MetPy/) on 45 official soundings: K index, totals, shear, storm motion, helicity, SWEAT and the most unstable level agree within 0.02 of their units, the lifted index within 0.07 °C, the condensation level within 0.5 hPa, precipitable water within 0.6 mm and CAPE within about 3 %.
+* **An incomplete flight.** When the first frame came from the air, there is no value of the ground. The page says so and leaves out everything that needs one: the surface parcel, shear and helicity, the height above the ground. What the received layers allow is still calculated, but nothing is interpolated over a gap of more than 1 km.
+
+### Export
+
+| Format | Content |
+| --- | --- |
+| JSON | all received frames, unchanged, with the time and the quality of the reception. Can be opened on the page again |
+| CSV | one line per frame: measurements, raw readings, position, wind, reception |
+| BUFR | WMO template 3 09 057, a high-resolution ascent as the weather services exchange it. Read back with ecCodes, the values are those of the page |
+| SHARPpy | ascent profile for the analysis program SHARPpy |
+| KML | track for Google Earth |
+
+The numbers of the station and the instrument types in the BUFR message are left open, because this sonde has none.
 
 
 ## Power management

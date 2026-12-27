@@ -198,7 +198,7 @@ function heard(now, sum) {
   const other = rows && !busy && sum !== checkOf(rows);
   state = now; check = sum;
   if (other && !shown) rows = form = null;
-  if (shown && !busy && (!rows || other)) read(other && ['These are the settings of the sonde that is connected now.', null]);
+  if (shown && !busy && (!rows || other)) read(other && ['These are the settings of the radiosonde connected now.', null]);
   draw(); sonde.changed();
 }
 
@@ -249,7 +249,7 @@ function fill() {                // the values of the sonde into the form
     $('factory-serial').value = cfg.boomSerialNumber;
   }
   applyConfigToForm(cfg);
-  if (own) setFactoryCalStatus(`The calibration of ${cfg.boomSerialNumber || 'this boom'} is in the sonde.`, true);
+  if (own) setFactoryCalStatus(`The calibration of ${cfg.boomSerialNumber || 'this boom'} is stored in the radiosonde.`, true);
 }
 const factoryRow = r => r.type === 'f' && (r.name.startsWith('factory') || r.name === 'cpuTempSensorVoltageAt25degC');
 
@@ -295,14 +295,14 @@ function told(list) {
 
 /* ── Reading and writing ────────────────────────────────────────────────────────────────────── */
 const WRONG = {
-  silent: 'The sonde does not answer. TX of the adapter has to be connected to RX of the sonde.',
-  flight: 'The sonde is in flight. Its settings are read and changed on the ground.',
+  silent: 'No response from the radiosonde. TX of the adapter must be connected to RX of the radiosonde.',
+  flight: 'The radiosonde is in flight. Settings can only be read and changed on the ground.',
   gone: 'The connection was lost.',
-  late: 'The sonde got the settings but has not answered since. Switch it off and on again.',
+  late: 'The settings were transferred, but the radiosonde has not responded since. Switch it off and on again.',
   // after these the settings are read again
-  other: 'The sonde has other settings than those that were here. Nothing was saved. These are its own.',
-  memory: 'The memory of the sonde did not take the settings: they were read back differently. The sonde works with the settings of its build.',
-  lost: 'The settings were not saved. The sonde works with these.',
+  other: 'The settings in the radiosonde have changed in the meantime. Nothing was saved. The current settings are shown.',
+  memory: 'The settings could not be stored: the data read back differ. The radiosonde uses the settings of its build.',
+  lost: 'The settings were not saved. The settings in use are shown.',
 };
 async function work(words, job) {
   if (busy) return;
@@ -320,7 +320,7 @@ async function work(words, job) {
   place(); draw(); sonde.changed();
 }
 
-const HOT = 'The humidity sensor is hot now. The settings are read when the sonde is done with it.';
+const HOT = 'The humidity sensor is being heated. The settings are read afterwards.';
 const readAll = (say, tries) => talk.list(share => say('Reading the settings', share), () => say(HOT), tries);
 const read = result => work('Reading the settings', async say => {
   const fresh = await readAll(say, result ? 15 : 5);       // 15: it may be restarting
@@ -339,13 +339,13 @@ function ask() {
   if (!list.length || formProblem()) return;
   const lines = told(list), n = lines.length;
   showAdvisory({
-    icon: 'save', title: n > 1 ? `Save ${n} changes in the sonde?` : 'Save the change in the sonde?', confirmText: 'Save',
+    icon: 'save', title: n > 1 ? `Save ${n} changes to the radiosonde?` : 'Save the change to the radiosonde?', confirmText: 'Save',
     html: `<ul class="set-list">${lines.map(([name, was, now]) => `<li><span>${esc(name)}</span><b>${was === now ? esc(now) : `<s>${esc(was)}</s> ${esc(now)}`}</b></li>`).join('')}</ul>`
-      + 'The sonde stores them, restarts and checks its sensors again. Keep your hands away from the boom: its humidity sensor gets hotter than 130 °C.',
+      + 'The radiosonde stores the settings, restarts and repeats the sensor check. Do not touch the boom: the humidity sensor is heated to more than 130 °C.',
     onConfirm: () => store(list),
   });
 }
-const store = list => work('Waiting for the sonde', async say => {
+const store = list => work('Waiting for the radiosonde', async say => {
   await opened(say);
   const next = rows.map(row => ({ ...row, bytes: list.find(c => c.row === row)?.bytes ?? row.bytes }));
   await talk.store(list.map(c => ({ ...c.row, bytes: c.bytes })), share => say('Writing', share));
@@ -353,14 +353,14 @@ const store = list => work('Waiting for the sonde', async say => {
   if (check !== checkOf(next)) throw new Error(state === 2 ? 'memory' : 'lost');
   rows = next; form = null;
   if (lentForm) fill();
-  notice = ['Saved. The sonde has restarted with the new settings.', true];
+  notice = ['Saved. The radiosonde has restarted with the new settings.', true];
 });
 
 function askBuild() {
   showAdvisory({
-    icon: 'refresh-cw', title: 'Back to the settings of the build?', confirmText: 'Erase and restart',
-    html: 'Everything that was changed here is erased from the memory of the sonde. It restarts with the settings its firmware was compiled with.',
-    onConfirm: () => work('Waiting for the sonde', async say => {
+    icon: 'refresh-cw', title: 'Restore the settings of the build?', confirmText: 'Erase and restart',
+    html: 'All stored changes are erased from the radiosonde. It restarts with the settings its firmware was compiled with.',
+    onConfirm: () => work('Waiting for the radiosonde', async say => {
       await opened(say);
       await talk.finish('CLEAR');
       await restarted(null, say);
@@ -368,18 +368,18 @@ function askBuild() {
       rows = form = null;
       rows = await readAll(say);
       if (lentForm) fill();
-      notice = ['The sonde works with the settings of its build again.', true];
+      notice = ['The settings of the build have been restored.', true];
     }),
   });
 }
 
 async function opened(say) {
-  const slow = setTimeout(() => say('The sonde does not listen during a transmission. If it takes long, switch it off and on again.'), 7000);
+  const slow = setTimeout(() => say('The radiosonde does not respond during a transmission. If this takes long, switch it off and on again.'), 7000);
   try { await talk.open(check); } finally { clearTimeout(slow); }
 }
 // The ozone interface makes the port slower. next: the settings that the sonde starts with, null = those of its build
 async function restarted(next, say) {
-  say('The sonde restarts');
+  say('Restarting');
   const slow = list => { const port = list?.find(r => r.name === 'xdataPortMode'); return port ? port.bytes[0] === 3 : null; };
   if (slow(next) !== slow(rows)) await sonde.reopen(next ? slow(next) ? 9600 : 115200 : null);
   ({ state, check } = await talk.state(45).catch(e => { throw e.message === 'silent' ? new Error('late') : e; }));
@@ -401,19 +401,19 @@ function draw() {
   $('app-fw').inert = !!busy && !!lentForm;
   if (!shown) return;
   const on = sonde.connected(), list = busy ? [] : changes(), n = list.length && told(list).length, ready = on && state !== null && !busy;
-  $('set-badge').textContent = state === 2 ? 'Damaged' : state === 1 ? 'Changed in the sonde' : 'As compiled';
+  $('set-badge').textContent = state === 2 ? 'Corrupted' : state === 1 ? 'Changed after compilation' : 'As compiled';
   $('set-badge').hidden = state === null;
   $('set-badge').className = 'badge ' + (state === 2 ? 'badge-warn' : state === 1 ? 'badge-ok' : '');
-  $('set-about').textContent = state === 2 ? 'The settings saved in this sonde are damaged, so it works with those of its build, which you see here. Save your changes again or go back to the build.'
-    : 'They stay in the memory of the sonde without batteries as well. New firmware starts with the settings it was compiled with.';
+  $('set-about').textContent = state === 2 ? 'The stored settings are corrupted. The radiosonde uses the settings of its firmware build, shown here. Save your changes again or restore the build settings.'
+    : 'Changes are stored in the radiosonde and are kept without batteries. New firmware starts with the settings it was compiled with.';
   $('set-build').disabled = !ready || !state;
   $('set-wait').hidden = !!rows;
-  $('set-wait-text').textContent = busy || notice?.[0] || (on ? 'Waiting for the sonde' : 'Connect the sonde to see its settings.');
+  $('set-wait-text').textContent = busy || notice?.[0] || (on ? 'Waiting for the radiosonde' : 'Connect the radiosonde to read its settings.');
   $('set-again').hidden = !on || !!busy;
   $('set-dock').hidden = !rows;
   const say = $('set-say'), missing = lentForm && cfgOn('sensorBoomEnable') && cfgField('sensorCalibrationMode').value === '2' && !factoryCal;
   say.textContent = busy ? busy + (part ? ` ${Math.round(part * 100)} %` : '') : notice ? notice[0] : missing ? 'The factory calibration is not downloaded yet, see section 15.' : !n ? 'No changes.'
-    : `${n > 1 ? `${n} changes` : '1 change'}${on ? '' : ', kept until the sonde is connected'}: ${told(list).slice(0, 4).map(([name]) => name).join(', ')}${n > 4 ? ' and more' : ''}`;
+    : `${n > 1 ? `${n} changes` : '1 change'}${on ? '' : ', kept until the radiosonde is connected'}: ${told(list).slice(0, 4).map(([name]) => name).join(', ')}${n > 4 ? ' and more' : ''}`;
   say.className = notice && !busy ? notice[1] === true ? 'say good' : notice[1] === false ? 'say bad' : 'say' : '';
   $('set-bar').style.transform = `scaleX(${busy ? part || .04 : 0})`;
   $('set-save').disabled = !ready || !n;

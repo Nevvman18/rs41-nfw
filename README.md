@@ -1,36 +1,27 @@
-# RS41-NFW - Versatile, custom firmware for ALL revisions of Vaisala RS41 radiosondes
-## **Vaisala RS41 New Firmware** (*RS41 Nevvman's Firmware*)
+# RS41-NFW
 
-This project is an approach for reusing [all revisions](./hw/README.md#older-vs-newer---how-do-i-know-which-one-im-holding-now) of **Vaisala RS41** radiosonde as amateur tracking and measurement devices for many different purposes - as **balloon trackers**, **atmosphere sounding** devices, weather stations, radio beacons and more. It provides advanced support of **original measurement sensors** (such as **factory-calibrated sensor boom** readings or **RPM411** pressure add-on module measurements), good algorithms and operation modes, **very advanced GPS** support and more.
+**New firmware for the Vaisala RS41 radiosonde, for [all of its revisions](./hw/README.md#older-vs-newer---how-do-i-know-which-one-im-holding-now).** It turns a sonde found after its flight into an instrument for atmospheric soundings, a balloon tracker, a weather station or a radio beacon. The original sensors work with their factory calibration.
+
+<p align="center"><a href="https://nfw.flada.ovh"><img src="./fw/photos/sounding-software.jpg" alt="The page nfw.flada.ovh with a model of the radiosonde" width="800"></a></p>
 
 > [!TIP]
-> ## 🎈 Start here - do everything in your browser at [nfw.flada.ovh](https://nfw.flada.ovh)
-> **This is all you need. No Arduino IDE, no toolchain, no desktop flashing tool.** The
-> **NFW Sounding Software** takes you from a blank sonde to a flight-ready one, entirely in
-> the browser (preferably Chromium-based). You don't even need to go through all the docs. Just do these three steps:
->
-> 1. **Configure** - open the **Firmware Builder**, pick your board (`RSM4x4/4x5` or `RSM4x2/4x1`) and set your options with guided help.
-> 2. **Compile** - one click builds your firmware on the server and hands you a ready `.bin`.
-> 3. **Flash** - press **Flash the sonde** and the page writes it to your sonde through your ST-Link. A factory-new sonde is **unlocked automatically** first. You do **not** need to flash manually - the browser does it. A full flashing reference is in [FLASHING.md](./fw/FLASHING.md).
->
-> The same page also has a **Ground Control**: connect the sonde over USB-serial for pre-flight checks, live readings, charts, diagnostics and a map. Its **Guides** show with animated 3D models how to open the sonde, connect the programmer or the serial adapter, fit the RPM411 and prepare the launch. The wiring is in the [flashing guide](./fw/FLASHING.md) as well.
->
-> Full description in the [RS41-NFW Sounding Software](#rs41-nfw-sounding-software) section below. Prefer to do it by hand? The [manual flashing](#firmware-flashing) and [local build](#firmware-compilation) routes are still fully documented.
+> ## 🎈 Start at [nfw.flada.ovh](https://nfw.flada.ovh)
+> Everything happens there, in the browser: no Arduino IDE, no toolchain, no flashing program. **The instructions are there as well**, as animated 3D guides and descriptions next to every option. You don't need to read the documents in this repository.
 
-* [RS41-NFW Firmware features](#rs41-nfw-firmware-features)
-* [Terms of Use](#terms-of-use)
-* [Radiosondes?](#radiosondes)
-* [Installation guide](#installation-guide)
-* [Firmware flashing](#firmware-flashing)
-* [Firmware compilation](#firmware-compilation)
-* [Firmware and device operation](#firmware-and-device-operation)
-* [RS41-NFW Sounding Software](#rs41-nfw-sounding-software)
-* [RSM425 and RSM414 hardware](#rsm425-and-rsm414-hardware)
-* [Firmware changelog](#firmware-changelog)
-* [People responsible for this project](#people-responsible-for-this-project)
-* [References](#references)
+| | |
+| --- | --- |
+| **[Firmware Builder](https://nfw.flada.ovh/#builder)** | Choose the board, set the options, compile, and flash the sonde with an ST-Link. A factory-locked sonde is unlocked on the way. |
+| **[Ground Control](https://nfw.flada.ovh/#ground-control)** | Check the sonde over a serial cable before the flight, and change its settings. |
+| **[Sounding](https://nfw.flada.ovh/#sounding)** | Receive a sounding with an RTL-SDR: profiles, skew-T, wind and export while the sonde is flying. |
+| **[Guides](https://nfw.flada.ovh/#guides)** | Open the case, connect the wires, prepare the launch, set up the receiver, step by step. |
 
-## RS41-NFW Firmware features
+You need an RS41, an ST-Link and Chrome or Edge on a computer. The rest of this page is for reference, click a line to open it.
+
+## Firmware features
+
+<details>
+<summary><b>What the firmware can do</b></summary>
+
 * **Full support for ALL** RS41 versions (eg. `RSM421`, `RSM412`, `RSM414`, `RSM424`, `RSM425`), including the old and new ones with the '4' at the end of the PCB model
 * **For current, up-to-date list of features, please refer to the [firmware builder at nfw.flada.ovh](https://nfw.flada.ovh), which lists all available features, together with guides and descriptions.**
 * Multiple, customizable transmission modes
@@ -54,6 +45,10 @@ This project is an approach for reusing [all revisions](./hw/README.md#older-vs-
         * Compliant with UKHAS format
     * PIP
         * Beacon operation, transmitting short beep with a specified interval
+    * [**NFW Sounding Protocol**](./fw/OPERATION_MANUAL.md#nfw-sounding-protocol-rsm4x4--rsm4x5) (RSM4x4 / RSM4x5)
+        * For atmospheric soundings: one frame per second with all measurements, the raw values of the sensors, position, velocity and state of the sonde
+        * GFSK at 4800 bit/s with Reed-Solomon error correction, like the signal of the original radiosonde
+        * Received in the browser with an RTL-SDR, see [Sounding](https://nfw.flada.ovh/#sounding)
 * Thorough support of RS41 hardware, including GPS, radio, power circuitry, heaters etc., timers ...and:
 * **Precise atmospheric measurements from the original silver sensor boom** - external air **temperature** and **relative humidity**, read through hardware timers with custom correction algorithms, using **factory calibration** data, for fast, low-noise output!
 * **Usage of original Vaisala sensor stalk calibration data** - allows to reproduce readings 1:1 of what you see when you receive one! For a boom without this data there is the NFW calibration, which the sonde does by itself at the start, on all boards
@@ -76,54 +71,18 @@ This project is an approach for reusing [all revisions](./hw/README.md#older-vs-
 * Fox hunting mode, with CW and FM audio beacons
 * Flight controlling algorithms, including the ability to rapidly send packets when below a set altitude, to capture the lowest frames on descent
 * Support for extending hardware capabilities, including **XDATA port**, which allows usage of Sounding Software or external XDATA instruments (ozone interface)
+* **Complete soundings** - ground station in the browser with an RTL-SDR: live profiles, skew-T and hodograph, wind without the swinging of the sonde, stability indices, export to BUFR and other formats ([how it works](./fw/OPERATION_MANUAL.md#receiving-a-sounding))
 * **Atmospheric ozone sounding** with the Vaisala **OIF411** ECC instrument over the XDATA port - full telemetry decoded and transmitted to ground
 * **Data Recorder** - extended diagnostic telemetry (GPS quality, flight statistics, thermal/heater state) sent as extra Horus V3 pages at a set interval
 * Dedicated **[RS41-NFW Sounding Software](#rs41-nfw-sounding-software)** ([nfw.flada.ovh](https://nfw.flada.ovh)) - **firmware builder, ground control and 3D guides in the browser**, so no Arduino IDE or toolchain setup is needed!
 * And many many more... (open the firmware builder in NFW Sounding Software to get an idea of all the available features)
 
-
-## Terms of Use
-
-<details>
-<summary><b>Licensing, permitted use and disclaimer</b> - click to expand</summary>
-
-
-**RS41-NFW** project (author - Franek *nevvman SP5FRA*) is released under the **GNU GPL-3.0 license**, with two clarifications new in this release (full details in [`LICENSING.md`](LICENSING.md)):
-
-* Most of the firmware and the whole Sounding Software stay **GPL-3.0**, now with an explicit **linking exception** so the GPL code and the source-available modules below can legally share one compiled binary.
-* The **sensor boom** acquisition/calibration and the **GPS readout** code are carved out as **Source-Available Modules** under the [RS41-NFW Source-Available License](LICENSE.source-available). You can read, build and use them for personal/non-commercial purposes, but not sell them or ship modified closed versions. Every covered function is marked in-source with an `// [RS41-NFW-SA]` banner.
-
-This software is **open source** and **free to use for amateur projects**, **which cannot lead to profit** in any kind. This excludes usage of this firmware as a commercial product. **For commercial use, please contact me**. Bundled third-party code (Horus/Golay, STM32 variant files) keeps its own upstream license.
-The creator of this project isn't at all responsible for any kind of harm made by devices operated with these instructions. Follow your local law about radio transmissions and balloon flights. Altough the firmware **tested successfully** on several dozen of flights, keep in mind that it is still a *hobbyst project*.
-
 </details>
-
-
-## Radiosondes?
-
-<details>
-<summary><b>What radiosondes are, and how to hunt them</b> - click to expand</summary>
-
-
-These small electronic devices are used by weather instututes to perform atmospheric sounding and high altitude measurements, up to the stratosphere (HAB - high altitude ballooning). After the flight, usually they are *meaningless* for the launch company, so they can be collected by people (verify this according to the certain launch site). This acvitivty is called *radiosonde hunting*
-
-The most simple and costless way of collecting radiosondes is to track them on sites like [radiosondy.info](https://radiosondy.info/) or [SondeHub](https://sondehub.org/) (previously HabHub). <br>
-Another, more advanced way is to hunt them with radio receivers. Most of them transmit on the EU 400-406 MHz radiosonde band, near an amateur 70cm band. You can do that by a simple direction finding with a directional (for example Yagi) antenna and a handheld receiver.
-
-But, currently the best way is to utilize a Software-Defined Radio (SDR, for example an RTL-SDR v3 / v4, Nooelec SDR, RSP1 or HackRF) together with a 70cm band antenna (dipole should work for sondes in air as far as 100km, the best is a high gain Yagi, with this setup you could easily hear a radiosonde hundreds kilometers away) and a specialized software for a computer, laptop or a Raspberry Pi. On the internet you will find lots of tutorials for receiver setup, tracking and hunting of them. Also, mobile tracking devices gain popularity, such as Lilygo TTGO boards flashed with RDZsonde (suggested) or MySondy (alternative to rdz) firmwares.
-
-**Kind note:** After each hunt, either successful or not, please change the radiosonde status on the previously mentioned trakcing sites. This will not only let many people save on fuel and patience, but also allow everyone to take a look on sounding statistics and other things. On the most simple site for tracking (SondeHub) you don't even need to create an account to change the sonde status, which only takes a minute. <br>
-*It's an unpleasant feeling, when after driving dozens of kilometers in search for radiosonde you come across an empty field without any balloon traces.*
-
-For more details about HAB and sonde hunting, please look on google and social media, there is a ton of valuable content.
-
-</details>
-
 
 ## RS41-NFW Sounding Software
-A single web application that takes you from a blank sonde to a flight-ready one, entirely in the browser, at [nfw.flada.ovh](https://nfw.flada.ovh) - ready to use, nothing to install. It is the recommended way to use RS41-NFW.
 
-Besides the home page it has **two tools** and a set of **guides**.
+<details>
+<summary><b>What is on nfw.flada.ovh, in detail</b></summary>
 
 ### Firmware Builder
 Builds a ready-to-flash `.bin` without any local toolchain (no Arduino IDE, no STM32 core, no libraries).
@@ -135,24 +94,55 @@ Builds a ready-to-flash `.bin` without any local toolchain (no Arduino IDE, no S
 * **Time slots** - a picture of the current minute shows when each mode transmits with your settings, and warns when the packets need more time than there is.
 * **Online compile** - one click compiles your configuration fast on the server. When it finishes, you **flash it in the browser** or download the compiled `.bin`, and you can also **Save settings** to reload later.
 * **Settings file (local only)** - save the whole configuration to a small text file and load it back later, all in the browser. The file is generated and parsed on your machine and never uploaded, so a configuration you share stays yours. Handy for keeping a per-sonde profile or reusing a known-good setup.
-* **Flashing** - after a successful build the page shows exactly what to do next: **flash from your browser** (Chromium WebUSB) with your ST-Link, flash the `.bin` with [OpenOCD](#firmware-flashing) (cross-platform terminal commands auto-matched to your MCU), or with [STM32CubeProgrammer](#firmware-flashing) (Windows/Linux GUI)
+* **Flashing** - after a successful build the page shows exactly what to do next: **flash from your browser** (Chromium WebUSB) with your ST-Link, flash the `.bin` with [OpenOCD](./fw/FLASHING.md) (cross-platform terminal commands auto-matched to your MCU), or with [STM32CubeProgrammer](./fw/FLASHING.md) (Windows/Linux GUI)
 
 ### Ground Control
 Connects directly to the sonde over USB (to the sonde's XDATA UART pins) and turns the pre-flight routine into a clear checklist. It uses the browser **Web Serial API**, so it runs in a Chromium-based browser (Chrome / Edge) with no driver or app to install. <br>
 If you don't know how to connect the sonde to your computer via serial adapter, check the [serial connection guide](./fw/FLASHING.md#connecting-the-serial-interface-to-the-sonde).
 
-* **Ground check** - what the sonde is doing now and what to do next, from switching it on to *ready for flight*, with a list of everything that is checked and the cause when something is wrong.
+* **Ground check** - what the sonde is doing now and what to do next, from switching it on to *Ready for launch*, with a list of everything that is checked and the cause when something is wrong.
 * **Sensors, power, GPS and radio** - charts with the exact values under the cursor, raw readings and corrections, heaters, a map with the track, satellites of each system, and the transmissions on a waterfall. All readings can be saved as a CSV file.
 * **Log and all values** - everything the sonde writes, with a filter for warnings and errors, and every value of the serial frames with a search.
 * **Settings** (RSM4x4 / RSM4x5) - the settings of the connected sonde in the form of the Firmware Builder. Changes are [saved in its memory](./fw/OPERATION_MANUAL.md#settings-kept-in-the-sonde-rsm4x4--rsm4x5) and work without compiling and flashing again.
 * **Commands** - check, clean or calibrate the sensors, restart the sonde or switch it off.
-* **Simulated flight** - *Play a simulated flight* shows it all without a sonde.
+* **Simulated flight** - *Simulated flight* plays a recorded flight of the firmware, to try everything without a sonde.
+
+### Sounding
+Ground station for the [NFW Sounding Protocol](./fw/OPERATION_MANUAL.md#nfw-sounding-protocol-rsm4x4--rsm4x5). It needs an RTL-SDR and a Chromium-based browser on a computer or an Android phone, and nothing to install. The [Operation Manual](./fw/OPERATION_MANUAL.md#receiving-a-sounding) describes it in detail.
+
+* **Reception** - the browser decodes the signal itself, finds a carrier that is off by up to 40 kHz, and shows the spectrogram, the signal-to-noise ratio and the repaired bytes.
+* **Live flight** - present values, profiles, time series, map with launch, burst and landing, raw readings of the sensors and settings of the sonde.
+* **Analysis** - skew-T log-p diagram, hodograph, CAPE and CIN of three parcels, stability indices, wind shear and helicity, tropopause, inversions, standard pressure levels. Every quantity has an explanation.
+* **Wind** - calculated from the movement of balloon and sonde as a pendulum, which removes the swinging and keeps thin layers.
+* **Sessions** - the flight is stored on the server under a code. With this code it can be followed live on other devices and opened again later.
+* **Export** - WMO BUFR, CSV, SHARPpy, KML and the raw frames.
 
 ### Guides
-Animated instructions with 3D models that you can turn: the parts of the sonde, how to open the case without damage, its board model and serial number, the RPM411 module, the ST-Link and the serial cable pin by pin, the LED signals, time slots, the launch, and ozone sounding. The *Show me* buttons in the builder and in Ground Control open the right one.
+Animated instructions with 3D models that you can turn: the parts of the sonde, how to open the case without damage, its board model and serial number, the RPM411 module, the ST-Link and the serial cable pin by pin, the LED signals, time slots, the launch, the receiver with its antenna, and ozone sounding. The *Show me* buttons in the builder and in Ground Control open the right one.
 
+</details>
 
-### Self-hosting
+## Documentation
+
+<details>
+<summary><b>Manuals in this repository</b></summary>
+
+| | |
+| --- | --- |
+| [Operation Manual](./fw/OPERATION_MANUAL.md) | How the sonde behaves and how every feature works, transmission modes, accuracy, receiving a sounding |
+| [Flashing](./fw/FLASHING.md) | Wiring, and flashing with programs on your computer: OpenOCD, STM32CubeProgrammer |
+| [Compilation](./fw/COMPILE.md) | Building on your computer, for those who change the source code |
+| [Hardware](./hw/README.md) | The boards RSM425 and RSM414: components, connectors, pins |
+| [`CONFIG.h`](./rs41-nfw_sonde-firmware/CONFIG.h) | All settings with comments, always up to date |
+| [Licensing](./LICENSING.md) | Which part of the project has which licence |
+
+</details>
+
+## Self-hosting
+
+<details>
+<summary><b>Run the Sounding Software on your own server</b></summary>
+
 You don't need this to use NFW, the public instance at [nfw.flada.ovh](https://nfw.flada.ovh) does everything. To run your own copy you need Docker with the compose plugin and a few GB of free disk space (the image contains the whole STM32 toolchain):
 
 ```sh
@@ -176,8 +166,13 @@ Good to know when exposing it:
 * The Content-Security-Policy allows only the page's own scripts and Cloudflare (bot detection and Web Analytics). Cloudflare **Rocket Loader** is not covered, leave it off.
 * Every build starts from a clean `CONFIG.h`, so settings never carry over between visitors. A build is reachable only through its random id.
 * Every finished build stays in `logs/`, about 200 KB each, in a folder with its date and id: the `.bin`, `CONFIG.h`, the log and the message for the finder. Nothing there is deleted, because a [sonde read over NFC](./fw/OPERATION_MANUAL.md#nfc-rsm4x4--rsm4x5) asks for its build by this id, maybe years later. Include the folder in your backups.
+* The [sessions](./fw/OPERATION_MANUAL.md#sessions) of the *Sounding* section are kept in `logs/soundings`, one text file each, about 0.6 MB per hour of flight. They contain callsign and position, and everybody with the code can open them. Nothing there is deleted either. When all of them together reach 5 GB, or less than 2 GB of the disk are free, no new frames are accepted.
 
-### Changing the page
+</details>
+
+<details>
+<summary><b>Change the page</b></summary>
+
 The page is plain HTML, CSS and JavaScript without a build step, in `rs41-nfw_souding-software/backend/static`:
 
 | File | What it does |
@@ -186,123 +181,122 @@ The page is plain HTML, CSS and JavaScript without a build step, in `rs41-nfw_so
 | `flasher.js` | flashing over WebUSB |
 | `ui/builder.js`, `ui/builder.css` | list of sections, search, picture of the time slots, map of the flash memory |
 | `ui/ground.js`, `ui/serial.js`, `ui/charts.js`, `ui/sonde-view.js` | Ground Control |
+| `ui/sounding.js` | the *Sounding* section |
+| `ui/sounding/` | its parts: `stick.js`, `demod.js` and `worker.js` (from the RTL-SDR to frames), `frame.js` (layout of a frame), `flight.js` (levels and phases), `wind.js`, `profile.js` (analysis), `diagrams.js`, `export.js`, `session.js` |
+| `ui/map.js`, `ui/player.js`, `ui/help.js` | map, playback of the simulated flights, explanations behind the question marks |
 | `ui/settings.js` | settings kept in the sonde. The form is the one of the Firmware Builder, `lendForm()` in `app.js` lends it |
 | `ui/sonde.js` | the page that a phone opens over NFC. The data of the sonde come in the address, see `nfcRefresh()` in the firmware, and its build from the server |
 | `ui/home.js`, `ui/guides.js`, `ui/site.css` | home page and guides |
 | `ui/sky.js`, `ui/stage.js`, `ui/models.js`, `ui/ozone.js`, `ui/radio.js` | sky, 3D stage, 3D models, time slots with the waterfall |
 
+* `backend/soundings.py` stores the sessions. It accepts only frames with the right length and checksum.
+* `vendor/rtlsdr` is [webrtlsdr](https://github.com/jtarrio/webrtlsdr) without changes.
 * After using a Tailwind class for the first time run `tools/build-css.sh`, after importing something new from three.js `tools/build-three.sh` (both need Node.js and are in `rs41-nfw_souding-software/backend`).
 * Icons are symbols at the top of the Firmware Builder in `index.html`, used as `<svg class="ico"><use href="#i-name"/></svg>`. They come from [Lucide](https://lucide.dev).
 * Inline handlers such as `onclick="..."` are blocked by the Content-Security-Policy, use `data-on-click="fn('arg')"` instead (see *Event wiring* in `app.js`).
 * The files are served from `/assets/<version>/`, where the version changes with every file. Refer to them as `__ASSETS__/...` in `index.html`, and relative to the module in JavaScript.
 
-## Installation guide
-**The simplest path is the [NFW Sounding Software](#rs41-nfw-sounding-software) ([nfw.flada.ovh](https://nfw.flada.ovh)): configure and compile in the browser, then flash.** No more hard compilation guides.
-However, if you prefer to do everything by hand, read the documentation in the following header order:
-
-
-## Firmware flashing
-See: [fw/FLASHING.md](./fw/FLASHING.md) <br>
-Covers OpenOCD (cross-platform terminal, the recommended route), STM32CubeProgrammer (Windows/Linux, GUI and CLI), and flashing from the browser over WebUSB with an ST-Link.
-
-
-## Firmware compilation
-See: [fw/COMPILE.md](./fw/COMPILE.md) <br>
-**Note:** with the [NFW Sounding Software](#rs41-nfw-sounding-software) you no longer need to set up Arduino IDE, the STM32 core or libraries by hand - this guide is only for those who want to build locally (for example to modify the source code - remember LICENSE).
-
-
-## Firmware and device operation
-See: [fw/OPERATION_MANUAL.md](./fw/OPERATION_MANUAL.md) <br>
-The manual describes how the sonde behaves and how each option works. The per-option comments in [`CONFIG.h`](./rs41-nfw_sonde-firmware/CONFIG.h) are always the authoritative, up-to-date reference.
-
-
-## RSM425 and RSM414 hardware
-See: [hw/README.md](./hw/README.md)
-
+</details>
 
 ## Firmware changelog
-* `v78` - better measurements, a firmware that keeps going when something fails, a weather station mode, and fixes for everything a long series of simulated flights turned up. The numbers below compare v77 with v78 on the same flights; where they come from is under **Tests** at the end of this entry.
-  * **Sensors**
-    * **Temperature.** Sunlight warms the sensor above the air, by 0.1 C near the ground and up to about 1 C at 35 km. The firmware computes this from the elevation of the sun, the pressure and the vertical speed, and subtracts it (`solarRadiationCorrection`, on by default). It also subtracts what the airflow adds after the burst: 2 C at 70 m/s. Difference from the official soundings on the way up: 0.39 -> 0.10 C, above the 100 hPa level 0.62 -> 0.15 C.
-    * **Humidity.** The factory dependence on the air pressure (`corHp`, `corHt`) replaces an approximate formula, and a new correction removes the delay of the sensor in the cold (`humidityLagCorrection`, on by default). With the factory calibration the sensor is heated 5 C above the air, as the factory firmware does, without the -40 C floor that magnified its errors. Difference from the official soundings: 4.0 -> 1.2 %RH over the whole way up, 9.2 -> 0.5 %RH below -60 C. The dry-sensor check compares the humidity at the sensor, not at the air temperature, where a tiny error of a good sensor looked like a fault.
-    * **Pressure with the RPM411.** It is computed from the raw counts of the module and the 18 coefficients stored in it, as the ground stations of the weather services do. The ready-made value that the module sends, used by all versions so far, compensates its temperature in a wrong way: near the ground it was 2.7 hPa too high with the module at 25 C (up to 6.4 hPa, depending on the module) and 3.3 hPa too low at -10 C. The module now gets the external 24 MHz clock, as in a factory sonde; the internal RC oscillator made it noisy. The driver is new, written from logic-analyzer captures of the factory firmware, with checksums. The filter follows the motion of the sonde, so it does not lag, and adapts to the noise of the module. The factor of the ground check comes with the calibration data. Errors before -> after, by the pressure: above 700 hPa 2.2 -> 0.10 hPa, 300-700 hPa 0.76 -> 0.08, 100-300 hPa 0.73 -> 0.05, 30-100 hPa 0.64 -> 0.04, below 30 hPa 0.57 -> 0.04.
-    * **Better than the official pressure up high.** In thin air every RPM411 reads too low, also in the official RS41-SGP data: by 0.36 hPa on average at 10 hPa, which is 4 % (23 flights compared with the GPS altitude). On the way down the airflow in the housing makes it read too high, by up to 1 hPa. The firmware corrects both. See the [hardware notes](./hw/README.md#internal-expansion-connector).
-    * **Pressure without the RPM411** (`pressureMode = 2`, or after the module has failed). It follows the measured air temperature instead of the standard atmosphere. With the right sea-level pressure entered: 300-700 hPa 6.2 -> 0.13 hPa, 100-300 hPa 4.3 -> 0.09, 30-100 hPa 1.4 -> 0.05. The value at every full km is remembered on the way up and used again on the way down, so after a failure of the RPM411 ten minutes before the burst the error at the ground is typically 1.7 instead of 15 hPa. When the fix is lost on the way up, the layer in between is computed from the temperatures measured meanwhile: after 10-15 km without a position the error at 100-300 hPa is typically 0.4-0.7 hPa.
-    * **Broken sensors are reported.** A failed reading could go out as -273 C without an error flag (about -116 C with the NFW calibration), a broken humidity sensor passed for 0 or 100 %RH, and one bad value could stay in the filters for good. A channel that jumps is now measured again until two readings agree. On 206 simulated flights with disturbed readings the temperature error on the way down fell from 19.5 to 1.3 C.
-    * **Accuracy in numbers.** The [Operation Manual](./fw/OPERATION_MANUAL.md#accuracy) and the home page of the Sounding Software list the uncertainty of temperature, humidity and pressure next to that of a Vaisala sounding, for both calibrations.
-    * **A torn-off sensor boom** no longer holds the sonde up. The firmware waited about 0.5 s (RSM4x2) or 0.15 s (RSM4x4) for every missing signal, with the clock and the GPS reception stopped. Now it waits 10 ms.
-    * **Heaters.** The one of the humidity module stops when the sensor boom fails, and no longer swings by up to 20 C after long transmissions (Morse, RTTY). With `sensorBoomEnable` off and `humidityModuleHeating` on (the default) it ran at full power for the whole flight; it is off now, like the heater of the reference area when its thermistor fails. A temperature calibration started from Ground Control right after a cleaning of the sensor compared the hot sensor with the air, and the heater then ran at full power until the end of the flight (NFW calibration only). Now it waits until the sensor has cooled down.
-    * **Start-up checks.** One disturbed reading no longer lights the red LED for the whole flight. The NFW humidity calibration gives up after 40 s when the sensor does not get hot, instead of trying for minutes (546 -> 82-115 s with a weak heater).
-  * **GPS and flight phases**
-    * **Interference.** Spoofed positions near the ground could end the flight in mid-air: a false landing, the GPS switched off by the post-landing power save, the private frequencies on hours too early, and a wrong pressure until the end of the flight. The firmware now compares every position with the last trusted one and with the pressure. A step no sonde can make raises the integrity flag (on RSM4x2 as well), and until the GPS makes sense again the flight is followed by the pressure of the RPM411. The limits are wide on purpose: 44 real flights with 2400 random gaps in the reception raised no false alarm. In 434 simulated flights with random spoofing and jamming a sonde with an RPM411 never took them for a landing, and its pressure was as accurate as without the interference. In four of them it reported the burst too early, and took that back by itself after 3-10 minutes. Two landings were not recognised, because the false signal lasted until the end. Without an RPM411 a long jamming followed by a false position within the reach of the wind can still deceive it: five or six false landings in 434 flights, depending on the board, and 32-34 landings not recognised, most of them because the false signal lasted until the end.
-    * **Launch, burst and landing.** v77 took it for a landing as soon as the sonde was back at 300 m above the launch site: in all 40 real flights that was 17-194 s before it touched down, and sondes that came down in the mountains never landed at all. Now the landing is seen about 2 minutes after the touchdown, at any elevation and without a fix. A drive over a hill to the launch site does not count as a flight, a GPS jump on the ground not as a burst, and a restart in the air or a second flight are handled. A false burst is taken back when the sonde climbs on.
-    * **Private landing** waits for the burst. Noise of the altitude around the threshold could turn the private frequencies on during the climb (4 of 434 simulated flights).
-    * **No fix, no signal.** A sonde without a GPS fix stayed silent for ever, a whole flight if need be: every radio-quiet window of 2 minutes was followed by the next one. Now it transmits for 2 minutes in between. In an hour without a fix that makes 157 transmissions instead of one.
-    * **A receiver that restarts or hangs.** One that restarts by itself, for example when a cold battery sags, loses its settings and with them the airborne mode, so there was no position above 12 km. The firmware notices and sends the settings again: the position is back after about 35 s instead of up to 17 minutes. One that goes silent is restarted after 5 minutes instead of 15. Solutions with impossible coordinates, altitudes (above 65 km), speeds or times, or marked as invalid by the receiver, are not used.
-    * **Jumps of the altitude.** A GPS altitude that is kilometres off for a moment no longer spoils the pressure (without an RPM411: 13.2 -> 0.3 hPa) or the highest altitude of the data recorder.
-  * **Radio**
-    * **APRS.** Positions are rounded instead of cut, a callsign over 6 characters no longer breaks the packet, the symbol table works, and an empty digipeater means none. Before the first GPS fix a status report goes out instead of the position 0, 0. Weather reports (`aprsOperationMode = 2`) have the pressure with `pressureMode = 2` as well, leave a failed sensor out instead of repeating its last value, and temperatures below -73 C no longer break the format.
-    * **RTTY.** 1.5 stop bits were sent as 1, altitudes below sea level as 0.
-    * **Morse.** Minus signs, dots and slashes were skipped, so southern and western positions looked northern and eastern. The gaps between characters and words follow the standard now. In beacon mode without a text the callsign is sent.
-    * **Horus V3.** With a character the format does not know in the callsign (space, `_`, `.`) the encoder refused every packet and nothing was sent. The Firmware Builder accepts only valid callsigns now (1-15 letters, digits, `-`, `/`), and the firmware does not compile with others.
-    * **Frequency.** It is rounded to the nearest step of the transmitter: at most 170 Hz off instead of 270.
-    * **Timing.** Transmissions started 0.7-1.4 s after their time slot, because the GPS time was taken as if it had just arrived, the clock stood still during a part of the sensor measurement, and the sensors were often read right at the slot. Now they start within 0.2 s of it, typically 0.1 s.
-    * **More to transmit than fits.** When the packets of all modes together took longer than their intervals, the firmware never left the transmitting loop: GPS, sensors and the button stood still and the packets repeated an old position. Oldest position in a packet with six modes every 30 s: 674 -> 44 s, with four modes every 10 s: 981 -> 11 s. A mode with a short interval gets its turn next to long Morse messages.
-    * **Low-altitude fast-TX** (RSM4x4) worked only with Horus V2 enabled. Now it sends Horus V3, V2 and APRS, whichever are on, **so with the default settings it is active from now on**. It no longer blocks the telemetry port and the flight computing for 8 minutes.
-  * **Energy**
-    * The processor sleeps whenever it waits (`WFI`), 38 % of the time in a default flight, about 5.5 mA less by calculation. The heaters switch off after the landing. On RSM4x4 the spare oscillator is off, and the post-landing power save also stops the RPM411.
-    * `sensorBoomPowerSaving` now means one reading right before each packet, as accurate as before: 6 instead of 36 readings per minute with a packet every 10 s. With long intervals it no longer upsets the heater of the humidity module.
-    * The post-landing power save left the humidity heater on, and together with the Data Recorder it ignored the private landing frequencies. Positions could come from GPS data piled up during a transmission.
-  * **Reliability**
-    * **Watchdog in every mode.** If the program hangs, the sonde restarts by itself and transmits again within two minutes, also in the air. The same when its crystal does not start at once.
-    * **The NFW calibration survives a restart.** After the watchdog, a crash, a dip of the battery voltage or the automatic restart every 7 days, the sonde goes on with the values measured at the first start. Until now it would have calibrated again, wherever it was, and taken the air at -50 C for that of the launch site.
-    * **Single bad readings.** The battery has to stay below `batteryCutOffVoltage` for 10 s to switch the sonde off, and a press of the button has to last 20 ms.
-    * **Memory.** Fixed a one-byte stack overflow in every RTTY and Morse frame (time string), and buffers that long callsigns, comments or out-of-range values could overrun. The texts of all radio modes have a fixed place in the memory, the Arduino `String` class is gone. With `dataRecorderFlightNoiseFiltering` off, burst and landing were never detected.
-    * **Input from the cable.** Commands sent during a running calibration could pile up until the memory ran out, and damaged OIF411 frames gave impossible values. Stopping the humidity range calibration from Ground Control started it again instead, so the sonde stayed silent until it was switched off. Now it ends, and after 30 minutes by itself. After every command the sonde reports its previous stage again.
-    * **Size.** All the maths is single-precision, and unused parts of the libraries are left out. RSM4x2 with the default settings takes 90 % of the flash (v77: 97 %), and all its radio modes, the data recorder and the NFW calibration fit together.
-    * **LEDs** really turn off above `ledAutoDisableHeight` (`0` = never).
-    * **Data recorder on RSM4x2.** Its two switches in the Sounding Software did nothing, the recorder was always on.
-  * **New**
-    * **Weather station mode** (`weatherStationMode`) for a sonde that stays in one place: an APRS weather report every 10 minutes with averages of the last minute and the pressure reduced to sea level, a GNSS receiver that is switched off once the position is known, automatic cleaning of the humidity sensor, and a watchdog. Without GPS reception it sends its values as a status report until there is a position. In 26 simulated hours: 157 reports, errors 0.17 C, 0.3 %RH and 0.1 hPa. The [Operation Manual](./fw/OPERATION_MANUAL.md#weather-station) shows how to set it up.
-    * **Settings kept in the sonde** (RSM4x4 / RSM4x5). Ground Control has a tab with the settings of the connected sonde, in the form of the Firmware Builder. Changes are saved in the memory of the sonde and work after its restart, without compiling and flashing again. All 169 values are there, the coefficients of the factory calibration too, so one `.bin` fits every RSM4x4. They take 2 KB of the flash memory, with a checksum: a damaged page is recognised and not used, the sonde then works with the settings it was compiled with and reports it. See the [Operation Manual](./fw/OPERATION_MANUAL.md#settings-kept-in-the-sonde-rsm4x4--rsm4x5).
-    * **NFC** (RSM4x4 / RSM4x5). Hold a phone to the lower end of the sonde and a page opens: how the sonde is doing, its readings, the position on a map, the last flight, the transmissions and the settings, and for a finder what this thing is and whose. The board has no NFC chip, only a coil with a detector and a transistor, so the firmware does all of it: it takes the requests of the phone apart gap by gap and answers 321 μs later as a read-only NFC Forum Type 5 tag. In a simulation that plays the phone gap by gap, half of 712 readings took less than 0.5 s and 95 % less than 1.4 s, although the sonde went on measuring and transmitting. In 120 random flights a phone read 2939 addresses, and the page understood all of them. See the [Operation Manual](./fw/OPERATION_MANUAL.md#nfc-rsm4x4--rsm4x5).
-    * **Simple list of values.** Cable mode 4 for data loggers and your own projects: one line of `name=value` pairs once or twice a second instead of the `$NFW` frames, with raw sensor values for a calibration of your own.
-    * **NFW calibration, rewritten,** for a boom whose factory data was never received. v77 added a fixed number of degrees to a general platinum curve, which is right only near the temperature of the start. A comparison of 434 sondes showed that all RS41 share the same curves and differ mainly in three numbers: the scales of the two temperature sensors and the capacitance of the dry humidity sensor. The firmware now measures these three at the start and uses the curves of the factory mode. Error on the way up, median of the 40 real flights: temperature 3.2 -> 0.16 C, humidity 26 -> 1.5 %RH. It also works on RSM4x2 / RSM4x1 again.
-    * **Profiles in the Firmware Builder.** Best data, long endurance or weather station: one click sets everything that depends on the use, and *Undo* takes it back.
-  * **Ozone.** The pump time and the background current entered in the Firmware Builder never reached the firmware: since v66 it calculated with 28.5 s and 0.015 μA, whatever was entered. A pump that needs 30 s made the ozone 5 % too low. Now both are used. The pump efficiency table is the one for 3.0 cm3 of cathode solution (it was an average of two columns), and the preparation guide follows the Vaisala and WMO/ASOPOS documents, with the recipes of the cathode and anode solutions.
-  * **Sounding Software**
-    * **A new page**, also for phones and with a dark theme. The Firmware Builder got a search for settings and a picture of the time slots, and it follows the compilation and the flashing step by step. Ground Control is new: every value with charts, a map, the log, the cause of each fault, and a simulated flight to try it without a sonde. Animated [guides](#guides) with 3D models show how to open, wire, flash and launch the sonde, and the flasher links to the one that shows its four wires. The fonts are no longer loaded from Google, the files are compressed and loaded only when they are needed.
-    * **Fixed.** The progress bar of the browser flasher stayed at 0 %, the picture for the verification cut off its last character, and the OpenOCD commands that remove the factory protection (here and in [FLASHING.md](./fw/FLASHING.md)) failed on the old boards since OpenOCD 0.11, while on the new ones they waited for a power cycle that nobody mentioned.
-    * Calibration data from SondeHub is validated on the server and shown as plain text (it could carry HTML that ran in the browser). Leaflet and Tailwind are served locally, with a Content-Security-Policy on top.
-    * Settings of one build no longer leak into the next one, and firmware cannot be replaced while a build is running. On a slow connection the defaults arriving late no longer overwrite what you have already entered.
-    * Build ids are long and random, one rating per build, limits on request sizes, queue use and memory. Pinned dependencies and `arduino-cli`. New [self-hosting](#self-hosting) docs.
-  * **Removed settings** that did nothing: `horusV3Bdr`, `oif411MsgWaitTime`. All option descriptions and the documentation were checked against the code.
-  * **Tests**
-    * The real firmware code ran in a simulator on a PC, with models of the GPS receiver, the sensor boom, the RPM411, the radio, the cable and the clocks around it, on both boards. During the work on this version that made about 53,000 simulated flights, more than a third of them with checks for memory errors. The final code went through these, without a crash or a hang:
 
-      | What | Flights | Data |
-      | --- | --- | --- |
-      | Real flights | 252 | 40 flights of RS41 from 23-24 December 2026 (Europe, South America, Hawaii, Australia, New Zealand). The sensors give what those sondes measured (SondeHub), the results are compared with the official soundings and, for the pressure, with the GPS altitude. 23 of the sondes had an RPM411. With the factory calibration and with the one of the NFW mode. |
-      | Real flights with trouble | 252 | The same with up to three faults each: jamming, false positions, a receiver that hangs or restarts, a dead RPM411, a torn-off boom, disturbed readings, a restart in mid-air. |
-      | Random flights | 2604 | The factory calibrations of 434 sondes, each with other weather, speeds, burst altitude and faults. 868 of them with the NFW calibration. |
-      | False GPS signals | 3472 | 434 cases of random jamming and spoofing, on both boards, with and without an RPM411. Every flight also without the interference, to compare. |
-      | Random configurations | 360 | Random values of every setting the Firmware Builder offers, with damaged data on the serial ports. |
-      | Ozone soundings | 137 | Random configurations with an OIF411 on the cable, each with its own pump time and background current, and with damaged data. |
-      | Scenarios | 38 | Weather station for days, fox hunting, ozone sounding, Ground Control commands, power save and private landing, and others. |
-    * The same 40 real flights with v77 and v78 (rms error of a flight, median of the flights; RSM4x4, RSM4x2 gives the same within a few percent):
+<details>
+<summary><b>v78 - soundings, better measurements, reliability, new Sounding Software</b></summary>
 
-      | | v77 | v78 |
-      | --- | --- | --- |
-      | Temperature | 0.39 C | 0.10 C |
-      | Humidity | 4.0 % | 1.2 % |
-      | Humidity below -60 C | 9.2 % | 0.55 % |
-      | Pressure with the RPM411, above 700 hPa | 2.17 hPa | 0.10 hPa |
-      | Pressure with the RPM411, below 30 hPa | 0.57 hPa | 0.04 hPa |
-      | Pressure without it, 300-700 hPa | 6.2 hPa | 0.13 hPa |
-      | Pressure without it, 30-100 hPa | 1.36 hPa | 0.05 hPa |
-      | Landing recognised | 17-194 s too early | 69-129 s after the touchdown |
+Better measurements, a firmware that keeps going when something fails, a weather station mode, and fixes for everything a long series of simulated flights turned up. The numbers below compare v77 with v78 on the same flights; where they come from is under **Tests** at the end of this entry.
 
-    * A simulator does not cover the radio signal, the current draw, flashing and the cold.
+* **Sensors**
+  * **Temperature.** Sunlight warms the sensor above the air, by 0.1 C near the ground and up to about 1 C at 35 km. The firmware computes this from the elevation of the sun, the pressure and the vertical speed, and subtracts it (`solarRadiationCorrection`, on by default). It also subtracts what the airflow adds after the burst: 2 C at 70 m/s. Difference from the official soundings on the way up: 0.39 -> 0.10 C, above the 100 hPa level 0.62 -> 0.15 C.
+  * **Humidity.** The factory dependence on the air pressure (`corHp`, `corHt`) replaces an approximate formula, and a new correction removes the delay of the sensor in the cold (`humidityLagCorrection`, on by default). With the factory calibration the sensor is heated 5 C above the air, as the factory firmware does, without the -40 C floor that magnified its errors. Difference from the official soundings: 4.0 -> 1.2 %RH over the whole way up, 9.2 -> 0.5 %RH below -60 C. The dry-sensor check compares the humidity at the sensor, not at the air temperature, where a tiny error of a good sensor looked like a fault.
+  * **Pressure with the RPM411.** It is computed from the raw counts of the module and the 18 coefficients stored in it, as the ground stations of the weather services do. The ready-made value that the module sends, used by all versions so far, compensates its temperature in a wrong way: near the ground it was 2.7 hPa too high with the module at 25 C (up to 6.4 hPa, depending on the module) and 3.3 hPa too low at -10 C. The module now gets the external 24 MHz clock, as in a factory sonde; the internal RC oscillator made it noisy. The driver is new, written from logic-analyzer captures of the factory firmware, with checksums. The filter follows the motion of the sonde, so it does not lag, and adapts to the noise of the module. The factor of the ground check comes with the calibration data. Errors before -> after, by the pressure: above 700 hPa 2.2 -> 0.10 hPa, 300-700 hPa 0.76 -> 0.08, 100-300 hPa 0.73 -> 0.05, 30-100 hPa 0.64 -> 0.04, below 30 hPa 0.57 -> 0.04.
+  * **Better than the official pressure up high.** In thin air every RPM411 reads too low, also in the official RS41-SGP data: by 0.36 hPa on average at 10 hPa, which is 4 % (23 flights compared with the GPS altitude). On the way down the airflow in the housing makes it read too high, by up to 1 hPa. The firmware corrects both. See the [hardware notes](./hw/README.md#internal-expansion-connector).
+  * **Pressure without the RPM411** (`pressureMode = 2`, or after the module has failed). It follows the measured air temperature instead of the standard atmosphere. With the right sea-level pressure entered: 300-700 hPa 6.2 -> 0.13 hPa, 100-300 hPa 4.3 -> 0.09, 30-100 hPa 1.4 -> 0.05. The value at every full km is remembered on the way up and used again on the way down, so after a failure of the RPM411 ten minutes before the burst the error at the ground is typically 1.7 instead of 15 hPa. When the fix is lost on the way up, the layer in between is computed from the temperatures measured meanwhile: after 10-15 km without a position the error at 100-300 hPa is typically 0.4-0.7 hPa.
+  * **Broken sensors are reported.** A failed reading could go out as -273 C without an error flag (about -116 C with the NFW calibration), a broken humidity sensor passed for 0 or 100 %RH, and one bad value could stay in the filters for good. A channel that jumps is now measured again until two readings agree. On 206 simulated flights with disturbed readings the temperature error on the way down fell from 19.5 to 1.3 C.
+  * **Accuracy in numbers.** The [Operation Manual](./fw/OPERATION_MANUAL.md#accuracy) and the home page of the Sounding Software list the uncertainty of temperature, humidity and pressure next to that of a Vaisala sounding, for both calibrations.
+  * **A torn-off sensor boom** no longer holds the sonde up. The firmware waited about 0.5 s (RSM4x2) or 0.15 s (RSM4x4) for every missing signal, with the clock and the GPS reception stopped. Now it waits 10 ms.
+  * **Heaters.** The one of the humidity module stops when the sensor boom fails, and no longer swings by up to 20 C after long transmissions (Morse, RTTY). With `sensorBoomEnable` off and `humidityModuleHeating` on (the default) it ran at full power for the whole flight; it is off now, like the heater of the reference area when its thermistor fails. A temperature calibration started from Ground Control right after a cleaning of the sensor compared the hot sensor with the air, and the heater then ran at full power until the end of the flight (NFW calibration only). Now it waits until the sensor has cooled down.
+  * **Start-up checks.** One disturbed reading no longer lights the red LED for the whole flight. The NFW humidity calibration gives up after 40 s when the sensor does not get hot, instead of trying for minutes (546 -> 82-115 s with a weak heater).
+* **GPS and flight phases**
+  * **Interference.** Spoofed positions near the ground could end the flight in mid-air: a false landing, the GPS switched off by the post-landing power save, the private frequencies on hours too early, and a wrong pressure until the end of the flight. The firmware now compares every position with the last trusted one and with the pressure. A step no sonde can make raises the integrity flag (on RSM4x2 as well), and until the GPS makes sense again the flight is followed by the pressure of the RPM411. The limits are wide on purpose: 44 real flights with 2400 random gaps in the reception raised no false alarm. In 434 simulated flights with random spoofing and jamming a sonde with an RPM411 never took them for a landing, and its pressure was as accurate as without the interference. In four of them it reported the burst too early, and took that back by itself after 3-10 minutes. Two landings were not recognised, because the false signal lasted until the end. Without an RPM411 a long jamming followed by a false position within the reach of the wind can still deceive it: five or six false landings in 434 flights, depending on the board, and 32-34 landings not recognised, most of them because the false signal lasted until the end.
+  * **Launch, burst and landing.** v77 took it for a landing as soon as the sonde was back at 300 m above the launch site: in all 40 real flights that was 17-194 s before it touched down, and sondes that came down in the mountains never landed at all. Now the landing is seen about 2 minutes after the touchdown, at any elevation and without a fix. A drive over a hill to the launch site does not count as a flight, a GPS jump on the ground not as a burst, and a restart in the air or a second flight are handled. A false burst is taken back when the sonde climbs on.
+  * **Private landing** waits for the burst. Noise of the altitude around the threshold could turn the private frequencies on during the climb (4 of 434 simulated flights).
+  * **No fix, no signal.** A sonde without a GPS fix stayed silent for ever, a whole flight if need be: every radio-quiet window of 2 minutes was followed by the next one. Now it transmits for 2 minutes in between. In an hour without a fix that makes 157 transmissions instead of one.
+  * **A receiver that restarts or hangs.** One that restarts by itself, for example when a cold battery sags, loses its settings and with them the airborne mode, so there was no position above 12 km. The firmware notices and sends the settings again: the position is back after about 35 s instead of up to 17 minutes. One that goes silent is restarted after 5 minutes instead of 15. Solutions with impossible coordinates, altitudes (above 65 km), speeds or times, or marked as invalid by the receiver, are not used.
+  * **Jumps of the altitude.** A GPS altitude that is kilometres off for a moment no longer spoils the pressure (without an RPM411: 13.2 -> 0.3 hPa) or the highest altitude of the data recorder.
+* **Radio**
+  * **APRS.** Positions are rounded instead of cut, a callsign over 6 characters no longer breaks the packet, the symbol table works, and an empty digipeater means none. Before the first GPS fix a status report goes out instead of the position 0, 0. Weather reports (`aprsOperationMode = 2`) have the pressure with `pressureMode = 2` as well, leave a failed sensor out instead of repeating its last value, and temperatures below -73 C no longer break the format.
+  * **RTTY.** 1.5 stop bits were sent as 1, altitudes below sea level as 0.
+  * **Morse.** Minus signs, dots and slashes were skipped, so southern and western positions looked northern and eastern. The gaps between characters and words follow the standard now. In beacon mode without a text the callsign is sent.
+  * **Horus V3.** With a character the format does not know in the callsign (space, `_`, `.`) the encoder refused every packet and nothing was sent. The Firmware Builder accepts only valid callsigns now (1-15 letters, digits, `-`, `/`), and the firmware does not compile with others.
+  * **Frequency.** It is rounded to the nearest step of the transmitter: at most 170 Hz off instead of 270.
+  * **Timing.** Transmissions started 0.7-1.4 s after their time slot, because the GPS time was taken as if it had just arrived, the clock stood still during a part of the sensor measurement, and the sensors were often read right at the slot. Now they start within 0.2 s of it, typically 0.1 s.
+  * **More to transmit than fits.** When the packets of all modes together took longer than their intervals, the firmware never left the transmitting loop: GPS, sensors and the button stood still and the packets repeated an old position. Oldest position in a packet with six modes every 30 s: 674 -> 44 s, with four modes every 10 s: 981 -> 11 s. A mode with a short interval gets its turn next to long Morse messages.
+  * **Low-altitude fast-TX** (RSM4x4) worked only with Horus V2 enabled. Now it sends Horus V3, V2, APRS and the sounding protocol, whichever are on, **so with the default settings it is active from now on**. It no longer blocks the telemetry port and the flight computing for 8 minutes.
+* **Energy**
+  * The processor sleeps whenever it waits (`WFI`), 38 % of the time in a default flight, about 5.5 mA less by calculation. The heaters switch off after the landing. On RSM4x4 the spare oscillator is off, and the post-landing power save also stops the RPM411.
+  * `sensorBoomPowerSaving` now means one reading right before each packet, as accurate as before: 6 instead of 36 readings per minute with a packet every 10 s. With long intervals it no longer upsets the heater of the humidity module.
+  * The post-landing power save left the humidity heater on, and together with the Data Recorder it ignored the private landing frequencies. Positions could come from GPS data piled up during a transmission.
+* **Reliability**
+  * **Watchdog in every mode.** If the program hangs, the sonde restarts by itself and transmits again within two minutes, also in the air. The same when its crystal does not start at once.
+  * **The NFW calibration survives a restart.** After the watchdog, a crash, a dip of the battery voltage or the automatic restart every 7 days, the sonde goes on with the values measured at the first start. Until now it would have calibrated again, wherever it was, and taken the air at -50 C for that of the launch site.
+  * **Single bad readings.** The battery has to stay below `batteryCutOffVoltage` for 10 s to switch the sonde off, and a press of the button has to last 20 ms.
+  * **Memory.** Fixed a one-byte stack overflow in every RTTY and Morse frame (time string), and buffers that long callsigns, comments or out-of-range values could overrun. The texts of all radio modes have a fixed place in the memory, the Arduino `String` class is gone. With `dataRecorderFlightNoiseFiltering` off, burst and landing were never detected.
+  * **Input from the cable.** Commands sent during a running calibration could pile up until the memory ran out, and damaged OIF411 frames gave impossible values. Stopping the humidity range calibration from Ground Control started it again instead, so the sonde stayed silent until it was switched off. Now it ends, and after 30 minutes by itself. After every command the sonde reports its previous stage again.
+  * **Size.** All the maths is single-precision, and unused parts of the libraries are left out. RSM4x2 with the default settings takes 90 % of the flash (v77: 97 %), and all its radio modes, the data recorder and the NFW calibration fit together.
+  * **LEDs** really turn off above `ledAutoDisableHeight` (`0` = never).
+  * **Data recorder on RSM4x2.** Its two switches in the Sounding Software did nothing, the recorder was always on.
+* **New**
+  * **NFW Sounding Protocol** (RSM4x4 / RSM4x5, off by default). A radio mode for real soundings: one frame per second with all measurements, the raw values of the sensors, position, velocity and state of the sonde. GFSK at 4800 bit/s, 100 mW, Reed-Solomon code that repairs 32 of 175 bytes. It runs next to the other modes, which keep their time slots. On its own that is 60 frames per minute, next to Horus V3 and APRS at their default intervals 32 on average, with pauses of up to 11.5 s. The receiver decoded all 1,533,882 frames of 195 simulated flights, and 198 of 200 at an Eb/N0 of 4 dB. See the [Operation Manual](./fw/OPERATION_MANUAL.md#nfw-sounding-protocol-rsm4x4--rsm4x5).
+  * **Sounding, the ground station for it.** A new section of the Sounding Software that receives the protocol with an RTL-SDR in the browser. The receiver decoded 198 of 200 frames at a signal of 4 dB above the noise (Eb/N0), and finds a carrier that is up to 40 kHz off. It shows the flight live, with skew-T, hodograph, profiles, time series and map, and exports it as BUFR (WMO template 3 09 057), CSV, SHARPpy, KML and raw frames. See [Receiving a sounding](./fw/OPERATION_MANUAL.md#receiving-a-sounding).
+  * **Wind without the swinging of the sonde.** GPS measures the sonde, which swings under the balloon. Usually the wind is a mean over the time, which also removes thin layers. The Sounding section calculates it from a model of balloon, string and sonde, and finds the length of the string by itself (±3 m). Error in 64 simulated flights with known wind, 55 m string: 1.63 -> 1.00 m/s up to 12 km, 1.34 -> 0.65 m/s above. The model comes from the spectra of 38 real flights, where the swinging shows at 14-16 s.
+  * **Analysis of the atmosphere.** CAPE, CIN and levels of three parcels, stability indices, wind shear, storm motion and helicity, tropopause, inversions, precipitable water, standard pressure levels, each with an explanation. Compared with MetPy on 45 official soundings: the indices agree within 0.02-0.07 of their units, CAPE within about 3 %.
+  * **Sessions.** The received flight is stored on the server under a code. Somebody else can follow it live with this code, about 2 s behind, and it can be opened again later.
+  * **Weather station mode** (`weatherStationMode`) for a sonde that stays in one place: an APRS weather report every 10 minutes with averages of the last minute and the pressure reduced to sea level, a GNSS receiver that is switched off once the position is known, automatic cleaning of the humidity sensor, and a watchdog. Without GPS reception it sends its values as a status report until there is a position. In 26 simulated hours: 157 reports, errors 0.17 C, 0.3 %RH and 0.1 hPa. The [Operation Manual](./fw/OPERATION_MANUAL.md#weather-station) shows how to set it up.
+  * **Settings kept in the sonde** (RSM4x4 / RSM4x5). Ground Control has a tab with the settings of the connected sonde, in the form of the Firmware Builder. Changes are saved in the memory of the sonde and work after its restart, without compiling and flashing again. All 173 values are there, the coefficients of the factory calibration too, so one `.bin` fits every RSM4x4. They take 2 KB of the flash memory, with a checksum: a damaged page is recognised and not used, the sonde then works with the settings it was compiled with and reports it. See the [Operation Manual](./fw/OPERATION_MANUAL.md#settings-kept-in-the-sonde-rsm4x4--rsm4x5).
+  * **NFC** (RSM4x4 / RSM4x5). Hold a phone to the lower end of the sonde and a page opens: how the sonde is doing, its readings, the position on a map, the last flight, the transmissions and the settings, and for a finder what this thing is and whose. The board has no NFC chip, only a coil with a detector and a transistor, so the firmware does all of it: it takes the requests of the phone apart gap by gap and answers 321 μs later as a read-only NFC Forum Type 5 tag. In a simulation that plays the phone gap by gap, half of 712 readings took less than 0.5 s and 95 % less than 1.4 s, although the sonde went on measuring and transmitting. In 120 random flights a phone read 2939 addresses, and the page understood all of them. See the [Operation Manual](./fw/OPERATION_MANUAL.md#nfc-rsm4x4--rsm4x5).
+  * **Simple list of values.** Cable mode 4 for data loggers and your own projects: one line of `name=value` pairs once or twice a second instead of the `$NFW` frames, with raw sensor values for a calibration of your own.
+  * **NFW calibration, rewritten,** for a boom whose factory data was never received. v77 added a fixed number of degrees to a general platinum curve, which is right only near the temperature of the start. A comparison of 434 sondes showed that all RS41 share the same curves and differ mainly in three numbers: the scales of the two temperature sensors and the capacitance of the dry humidity sensor. The firmware now measures these three at the start and uses the curves of the factory mode. Error on the way up, median of the 40 real flights: temperature 3.2 -> 0.16 C, humidity 26 -> 1.5 %RH. It also works on RSM4x2 / RSM4x1 again.
+  * **Profiles in the Firmware Builder.** Best data, long endurance or weather station: one click sets everything that depends on the use, and *Undo* takes it back.
+* **Ozone.** The pump time and the background current entered in the Firmware Builder never reached the firmware: since v66 it calculated with 28.5 s and 0.015 μA, whatever was entered. A pump that needs 30 s made the ozone 5 % too low. Now both are used. The pump efficiency table is the one for 3.0 cm3 of cathode solution (it was an average of two columns), and the preparation guide follows the Vaisala and WMO/ASOPOS documents, with the recipes of the cathode and anode solutions.
+* **Sounding Software**
+  * **A new page**, also for phones and with a dark theme. The Firmware Builder got a search for settings and a picture of the time slots, and it follows the compilation and the flashing step by step. Ground Control is new: every value with charts, a map, the log, the cause of each fault, and a simulated flight to try it without a sonde. Animated [guides](https://nfw.flada.ovh/#guides) with 3D models show how to open, wire, flash and launch the sonde and how to set up the receiver, and the flasher links to the one that shows its four wires. The fonts are no longer loaded from Google, the files are compressed and loaded only when they are needed.
+  * **Fixed.** The progress bar of the browser flasher stayed at 0 %, the picture for the verification cut off its last character, and the OpenOCD commands that remove the factory protection (here and in [FLASHING.md](./fw/FLASHING.md)) failed on the old boards since OpenOCD 0.11, while on the new ones they waited for a power cycle that nobody mentioned.
+  * Calibration data from SondeHub is validated on the server and shown as plain text (it could carry HTML that ran in the browser). Leaflet and Tailwind are served locally, with a Content-Security-Policy on top.
+  * Settings of one build no longer leak into the next one, and firmware cannot be replaced while a build is running. On a slow connection the defaults arriving late no longer overwrite what you have already entered.
+  * Build ids are long and random, one rating per build, limits on request sizes, queue use and memory. Pinned dependencies and `arduino-cli`. New [self-hosting](#self-hosting) docs.
+* **Removed settings** that did nothing: `horusV3Bdr`, `oif411MsgWaitTime`. All option descriptions and the documentation were checked against the code.
+* **Tests**
+  * The real firmware code ran in a simulator on a PC, with models of the GPS receiver, the sensor boom, the RPM411, the radio, the cable and the clocks around it, on both boards. During the work on this version that made about 53,000 simulated flights, more than a third of them with checks for memory errors. The final code went through these, without a crash or a hang:
+
+    | What | Flights | Data |
+    | --- | --- | --- |
+    | Real flights | 252 | 40 flights of RS41 from 23-24 December 2026 (Europe, South America, Hawaii, Australia, New Zealand). The sensors give what those sondes measured (SondeHub), the results are compared with the official soundings and, for the pressure, with the GPS altitude. 23 of the sondes had an RPM411. With the factory calibration and with the one of the NFW mode. |
+    | Real flights with trouble | 252 | The same with up to three faults each: jamming, false positions, a receiver that hangs or restarts, a dead RPM411, a torn-off boom, disturbed readings, a restart in mid-air. |
+    | Random flights | 2604 | The factory calibrations of 434 sondes, each with other weather, speeds, burst altitude and faults. 868 of them with the NFW calibration. |
+    | False GPS signals | 3472 | 434 cases of random jamming and spoofing, on both boards, with and without an RPM411. Every flight also without the interference, to compare. |
+    | Random configurations | 360 | Random values of every setting the Firmware Builder offers, with damaged data on the serial ports. |
+    | Ozone soundings | 137 | Random configurations with an OIF411 on the cable, each with its own pump time and background current, and with damaged data. |
+    | Scenarios | 38 | Weather station for days, fox hunting, ozone sounding, Ground Control commands, power save and private landing, and others. |
+  * The same 40 real flights with v77 and v78 (rms error of a flight, median of the flights; RSM4x4, RSM4x2 gives the same within a few percent):
+
+    | | v77 | v78 |
+    | --- | --- | --- |
+    | Temperature | 0.39 C | 0.10 C |
+    | Humidity | 4.0 % | 1.2 % |
+    | Humidity below -60 C | 9.2 % | 0.55 % |
+    | Pressure with the RPM411, above 700 hPa | 2.17 hPa | 0.10 hPa |
+    | Pressure with the RPM411, below 30 hPa | 0.57 hPa | 0.04 hPa |
+    | Pressure without it, 300-700 hPa | 6.2 hPa | 0.13 hPa |
+    | Pressure without it, 30-100 hPa | 1.36 hPa | 0.05 hPa |
+    | Landing recognised | 17-194 s too early | 69-129 s after the touchdown |
+
+  * A simulator does not cover the radio signal, the current draw, flashing and the cold.
+
+</details>
+
+<details>
+<summary><b>v66 to v77</b></summary>
+
 * `v77` - GPS-disabled fixes and a power-draw estimator in the Firmware Builder.
   * **GPS disabled no longer enters radio-quiet mode.** With the GNSS set to disabled (mode 0) the satellite count is always 0, which tricked the radio-quiet acquisition helper into thinking it was waiting for a fix - so the sonde went silent for the whole quiet window and held the status LED orange, for a receiver that was intentionally off. Quiet mode is now skipped entirely when the GNSS is disabled.
   * **Status LED goes green when GPS is disabled.** As a direct result of the above, with the GNSS off and no faults detected the LED now shows green (all-OK) instead of being stuck orange (as if searching for a fix).
@@ -346,9 +340,10 @@ See: [hw/README.md](./hw/README.md)
 * `v67` - **Vaisala factory calibration mode** (now the default sensor-boom mode). A new master switch in the sensor-boom section chooses between the **Factory (Vaisala) calibration** data or the **NFW calibration algorithms**, which reproduces the boom's original factory calibration - the full temperature polynomials and the humidity matrix surface fetched from SondeHub by the measurement-boom serial number - for manufacturer-grade temperature and humidity, the same accuracy you get from a normally received factory sonde. In factory mode the two optional **self-checks** run on start-up: a **temperature check** (to ensure that temperature sensors are working properly) and a **humidity check** (one-minute reconditioning at ~138 °C, then verifies a dry reading during so-called zero-humidity check at ~135 °C), each with its own operation stage and a diagnostic flag. New **MCU internal temperature** reading on both board families, also folded into the averaged board temperature. The `$NFW` telemetry now carries the measurement mode, MCU temperature, the check flags and the boom serial, and drops unused raw fields (sensor frequencies, resistances and capacitances) for simplicity; **Ground Control auto-detects the mode**, shows the matching command set and a brand-new diagnostics panel. The battery panel shows the pack voltage and a low-voltage warning before flight. Options that apply only to RSM4x4 now show or hide automatically with the selected board, and default `buttonMode` is **0**, as Mark suggested. On new RSM4x4 / RSM4x5 both calibration modes are available and selectable. The older **STM32F100 boards (RSM4x1 / RSM4x2) run the NFW calibration only**: the factory (Vaisala) chain is not compiled there - the F100's flash and 8 KB RAM cannot hold the per-boom coefficients plus the double-precision Vaisala maths - so the Firmware Builder hides the factory option for those boards and they use the proven NFW algorithms. Of course you can compile from source and modify the braces to fit your needs. Ground Control: a separate **Power** tab, a **battery-voltage** and **MCU-temperature** chart, small **OK / FAULT** badges on the temperature and humidity charts, and a **log live-sync** (auto-scroll pauses when you scroll up). Docs improvements and stability checks.
 * `v66` - **Brand-new, fully stable transmission scheduler** - rewritten from the ground up so every mode fires on its exact GPS-clock time slot, with the timing jitter of earlier versions gone. **Full, proper OIF411 ozone support** - complete decode of the Vaisala OIF411 ECC instrument over the XDATA port, with ozone partial pressure and ppbv computed and transmitted to ground. The firmware now uses the **board's external TCXO** as the radio reference, for more stable transmission frequency. **NFW Sounding Software** released ([nfw.flada.ovh](https://nfw.flada.ovh)) - a browser-based firmware builder and ground station that replaces the previous *Ground Control Software*, the *gcs_webserial* prototype and the standalone *dataRecorder decoder* (all three removed from the repo). All user settings moved to a dedicated `CONFIG.h` file, which the builder edits for you. Data Recorder reworked: it now rides dedicated Horus V3 pages (packet A - GPS quality, packet B - flight statistics, packet C - thermal/heater state) at a configurable interval, and runs on the RSM4x2 too (the older 64 KB board is now built with LTO so everything fits). New robust flight detection - the sonde declares flight after a configurable climb above the launch baseline (`flightStartClimbThreshold`, default 150 m), which works at any launch elevation and any ascent rate, replacing the old fixed-altitude trigger. Status-LED scheme clarified (5 quick green blinks = setup complete, red blinks = error). Docs overhaul.
 
-<details>
-<summary><b>Older releases</b> (<code>v65</code> and below) - click to expand</summary>
+</details>
 
+<details>
+<summary><b>v65 and below</b></summary>
 
 * `v65` - great code size optimisation (Horus V3 fits with all other freatures on the RSM4x2), lowering RSM4x2 memory usage down to 90%. GPS parser rewritten - now reports up to 99 satellites (no 12 GNSS SVS limits). RSM4x4 big GPS improvements - message and navigation rates optimised, intelligent GPS constellation management (user can select whether the sonde should focus on power efficiency or tracking performance, sonde automatically switches according to the signal quality), automatic GPS PSM modes, u-Blox Super-S technology, for further receiver sensitivity, trakcing performance and jamming-mitigation. GPS satellite filter optimisation - receiver now uses many more satellites for position calculation (can be sometimes over 30 sats). Final fix for overflow problems - dataRecorder is currently available in Horus V3 extraSensors (sent every 3 minutes). Others.
 * `v64` - APRS WX pressure bugfix
@@ -400,8 +395,45 @@ See: [hw/README.md](./hw/README.md)
 
 </details>
 
+## Radiosondes?
+
+<details>
+<summary><b>What radiosondes are, and how to hunt them</b></summary>
+
+These small electronic devices are used by weather instututes to perform atmospheric sounding and high altitude measurements, up to the stratosphere (HAB - high altitude ballooning). After the flight, usually they are *meaningless* for the launch company, so they can be collected by people (verify this according to the certain launch site). This acvitivty is called *radiosonde hunting*
+
+The most simple and costless way of collecting radiosondes is to track them on sites like [radiosondy.info](https://radiosondy.info/) or [SondeHub](https://sondehub.org/) (previously HabHub). <br>
+Another, more advanced way is to hunt them with radio receivers. Most of them transmit on the EU 400-406 MHz radiosonde band, near an amateur 70cm band. You can do that by a simple direction finding with a directional (for example Yagi) antenna and a handheld receiver.
+
+But, currently the best way is to utilize a Software-Defined Radio (SDR, for example an RTL-SDR v3 / v4, Nooelec SDR, RSP1 or HackRF) together with a 70cm band antenna (dipole should work for sondes in air as far as 100km, the best is a high gain Yagi, with this setup you could easily hear a radiosonde hundreds kilometers away) and a specialized software for a computer, laptop or a Raspberry Pi. On the internet you will find lots of tutorials for receiver setup, tracking and hunting of them. Also, mobile tracking devices gain popularity, such as Lilygo TTGO boards flashed with RDZsonde (suggested) or MySondy (alternative to rdz) firmwares.
+
+**Kind note:** After each hunt, either successful or not, please change the radiosonde status on the previously mentioned trakcing sites. This will not only let many people save on fuel and patience, but also allow everyone to take a look on sounding statistics and other things. On the most simple site for tracking (SondeHub) you don't even need to create an account to change the sonde status, which only takes a minute. <br>
+*It's an unpleasant feeling, when after driving dozens of kilometers in search for radiosonde you come across an empty field without any balloon traces.*
+
+For more details about HAB and sonde hunting, please look on google and social media, there is a ton of valuable content.
+
+</details>
+
+## Terms of Use
+
+<details>
+<summary><b>GPL-3.0, some modules source-available, not for commercial use</b></summary>
+
+**RS41-NFW** project (author - Franek *nevvman SP5FRA*) is released under the **GNU GPL-3.0 license**, with two clarifications new in this release (full details in [`LICENSING.md`](LICENSING.md)):
+
+* Most of the firmware and the whole Sounding Software stay **GPL-3.0**, now with an explicit **linking exception** so the GPL code and the source-available modules below can legally share one compiled binary.
+* The **sensor boom** acquisition/calibration and the **GPS readout** code are carved out as **Source-Available Modules** under the [RS41-NFW Source-Available License](LICENSE.source-available). You can read, build and use them for personal/non-commercial purposes, but not sell them or ship modified closed versions. Every covered function is marked in-source with an `// [RS41-NFW-SA]` banner.
+
+This software is **open source** and **free to use for amateur projects**, **which cannot lead to profit** in any kind. This excludes usage of this firmware as a commercial product. **For commercial use, please contact me**. Bundled third-party code (Horus/Golay, STM32 variant files) keeps its own upstream license.
+The creator of this project isn't at all responsible for any kind of harm made by devices operated with these instructions. Follow your local law about radio transmissions and balloon flights. Altough the firmware **tested successfully** on several dozen of flights, keep in mind that it is still a *hobbyst project*.
+
+</details>
 
 ## People responsible for this project
+
+<details>
+<summary><b>Author, contributors and thanks</b></summary>
+
 * Authors
   * **Franek SP5FRA 'nevvman'**
 * Contributors - speical thanks to:
@@ -423,10 +455,15 @@ See: [hw/README.md](./hw/README.md)
   * People from horus_flights group - I can't remember all of you!
   * If I have missed anyone - sorry, please contact me
 
+</details>
 
-## References
+<details>
+<summary><b>References and related projects</b></summary>
+
 * [*RS41ng* - an inspiration for this project](https://github.com/mikaelnousiainen/RS41ng). RS41-NFW is **not** a fork and does **not** reuse code that originates from RS41ng - the two projects took inspiration from each other's ideas, but the RS41-NFW hardware sequences (radio, GPS, sensor boom) are implemented independently from the manufacturers' datasheets and reference material. Where formats are described as "compatible with RS41ng" it means on-air/wire-format interoperability, not shared source code.<br>
 * [**RS41ng - issues discussion about new models and supporting them**](https://github.com/mikaelnousiainen/RS41ng/issues/92)
 * [*RS41HUP* - also inspiration](https://github.com/darksidelemm/RS41HUP)<br>
 * [*radiosonde_hardware* - made reversing the new version easier](https://github.com/bazjo/radiosonde_hardware)<br>
 * [*Horus Binary* - awesome HAB radio protocol](https://github.com/projecthorus/horusdemodlib)
+
+</details>

@@ -38,6 +38,7 @@ function hideModal(id) { document.getElementById(id).classList.add('hidden'); }
 function uppercaseInput(el) { el.value = el.value.toUpperCase(); }
 function aprsTableInput(el) { el.value = el.value.toUpperCase().replace(/[^\/0-9A-Z]/g, ''); }
 function aprsCallInput(el) { el.value = el.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+function soundingCallInput(el) { el.value = el.value.toUpperCase().replace(/[^A-Z0-9-]/g, ''); }
 function horusCallInput(el) { el.value = el.value.replace(/[^A-Za-z0-9\/-]/g, ''); }
 function factorySerialInput(el) { uppercaseInput(el); factoryCalDirty(); }
 function captchaKeydown(e) { if (e.key === 'Enter') submitCaptcha(); }
@@ -52,7 +53,8 @@ function scrollToVerify(e) {
 // Every page has an address, so that it can be linked to and the Back button works.
 const ASSETS = new URL(document.documentElement.dataset.assets, document.baseURI).href;   // the address of the static files, with their version
 const PAGES = { home: ['', 'RS41-NFW - Versatile Radiosonde Firmware'], fw: ['builder', 'Firmware Builder - RS41-NFW'],
-  gcs: ['ground-control', 'Ground Control - RS41-NFW'], guides: ['guides', 'Guides - RS41-NFW'], sonde: ['sonde', 'Your sonde - RS41-NFW'] };
+  gcs: ['ground-control', 'Ground Control - RS41-NFW'], guides: ['guides', 'Guides - RS41-NFW'], sounding: ['sounding', 'Sounding - RS41-NFW'],
+  sonde: ['sonde', 'Your sonde - RS41-NFW'] };
 let currentPage = null, nextPage = null;   // the browser changes the page a moment later, with an effect
 
 function switchApp(app) {
@@ -81,6 +83,7 @@ function showPage(app) {
     if (app === 'home') { hints(); load('home').then(m => m.open()); }
     if (app === 'guides') loadGuides().then(m => m.list());
     if (app === 'gcs') load('ground').then(m => m.open());
+    if (app === 'sounding') load('sounding').then(m => m.open());
     if (app === 'sonde') load('sonde').then(m => m.open());
     if (app === 'fw') { load('builder').then(m => m.show()); pollQueue(); }
   };
@@ -101,7 +104,7 @@ let guides = null;
 const loadGuides = () => load('guides').then(m => guides = m);
 function openGuide(id) { loadGuides().then(m => m.show(id)); }
 
-// #builder, #ground-control, #guides, #guides/<name>, #sonde/<what a phone has read from a sonde>
+// #builder, #ground-control, #sounding, #sounding/<code of a session>, #guides, #guides/<name>, #sonde/<what a phone has read from a sonde>
 function followAddress() {
   if (keepSonde() && currentPage === 'sonde') load('sonde').then(m => m.open());      // read again
   const [page, guide] = location.hash.slice(1).split('/');
@@ -113,6 +116,7 @@ function followAddress() {
   guides?.close();
   const app = Object.keys(PAGES).find(name => PAGES[name][0] === page) || 'home';
   if (app !== nextPage) showPage(app);
+  else if (page === 'sounding' && guide) load('sounding').then(m => m.open());        // the code of a session
 }
 window.addEventListener('popstate', followAddress);
 
@@ -470,6 +474,9 @@ function updatePowerEstimate() {
     else                              { mA += 32; parts.push('GPS intelligent +32'); }
   }
   // gpsMode '0' (GNSS disabled) adds nothing.
+  // 0.31 s in every second, with the supply currents of the Si4032 datasheet between the levels it gives
+  if (chk('cfg-soundingEnable') && chk('cfg-radioEnablePA') && !station && !chk('cfg-foxHuntMode'))
+    add(true, .31 * ([18, 19, 20, 23, 28, 35, 50, 75][val('cfg-soundingRadioPower')] ?? 75), 'NFW Sounding');
 
   const avg = document.getElementById('power-avg-value');
   if (avg) avg.textContent = '~' + mA + ' mA';
@@ -933,6 +940,7 @@ async function submitCaptcha() {
       authExpiry = Date.now() + (Number(d.expires_in) || 3600) * 1000;
       sessionStorage.setItem('nfwAuthExp', String(authExpiry));
       setVerified(true);
+      emit('verified');
     } else {
       say(msg, d.error || 'That was not right. Here is a new picture.', false);
       loadCaptcha();
@@ -1068,7 +1076,7 @@ const FW_BOOL_FIELDS = new Set([
   'horusV3Enable','horusV3ExtraSensorsEnable',
   'horusEnable',
   'aprsEnable','aprsToneCalibrationMode',
-  'rttyEnable','morseEnable','morseBeaconMode',
+  'rttyEnable','morseEnable','morseBeaconMode','soundingEnable',
   'foxHuntMode','foxHuntFmMelody','foxHuntCwTone','foxHuntMorseMarker',
   'weatherStationMode',
   'foxHuntLowVoltageAdditionalMarker',
@@ -1155,6 +1163,7 @@ function collectConfig() {
   });
   // The Horus V3 encoder knows only these characters: with any other one nothing would be sent.
   if (typeof cfg.HORUS_V3_CALLSIGN === 'string') cfg.HORUS_V3_CALLSIGN = cfg.HORUS_V3_CALLSIGN.replace(/[^A-Za-z0-9\/-]/g, '').slice(0, 15);
+  if (typeof cfg.soundingCallsign === 'string') cfg.soundingCallsign = cfg.soundingCallsign.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 10);
   // APRS callsigns are 6 uppercase letters or digits at most; force it here so that a loaded
   // value like "sp5abc-11" can never reach the firmware.
   if (typeof cfg.aprsCall === 'string') cfg.aprsCall = cfg.aprsCall.toUpperCase().replace(/-.*/, '').replace(/[^A-Z0-9]/g, '').slice(0, 6);

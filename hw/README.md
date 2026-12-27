@@ -1,4 +1,7 @@
 # RSM425 and RSM414 hardware
+
+> This page describes the electronics of the sonde. To build, flash and configure the firmware, go to **[nfw.flada.ovh](https://nfw.flada.ovh)**: it has step-by-step instructions and shows where each connector and part is on the board.
+
 * [References](#references)
 * [Older vs newer](#older-vs-newer---how-do-i-know-which-one-im-holding-now)
 * [Key components](#key-components)

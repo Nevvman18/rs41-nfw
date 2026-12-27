@@ -31,6 +31,7 @@ function modesOnAir() {
   const unit = num('morseUnitTime') || 40;
   add('morse', 'morseEnable', 'morse', [num('morseFrequencyMhz')],
     on('morseBeaconMode') ? morseUnits(field('morseBeaconText').value) * Math.max(1, num('morseBeaconRepeat')) * unit / 1000 : 33 * unit / 40);
+  if (is4x4 && on('soundingEnable') && num('soundingFrequencyMhz')) modes.sounding = { period: 1, mhz: num('soundingFrequencyMhz') };
   return modes;
 }
 
@@ -42,8 +43,8 @@ function drawSchedule() {
   modes = modesOnAir();
   if (!air) air = new RadioView($('fw-air'), () => [{ name: '', modes }], { waterfall: false });
   else if (JSON.stringify(modes) !== before) { air.lines.style.height = air.height() + 'px'; air.wake(); }
-  const list = Object.entries(modes), note = $('fw-air-note'), clock = list.filter(([, m]) => m.period > 0);
-  const loop = list.some(([id, m]) => id !== 'pip' && m.period < 5);
+  const list = Object.entries(modes), note = $('fw-air-note'), clock = list.filter(([id, m]) => id !== 'sounding' && m.period > 0);
+  const loop = list.some(([id, m]) => id !== 'pip' && id !== 'sounding' && m.period < 5);
   const need = clock.reduce((sum, [, m]) => sum + m.seconds / m.period, 0);
   note.classList.toggle('hidden', !list.length);
   note.classList.toggle('over', !loop && need > .9);
@@ -60,7 +61,7 @@ function drawSchedule() {
 
 /* ── List of sections ───────────────────────────────────────────────────────────────────────── */
 // The dot behind a section that can be switched off
-const SWITCH = { 'sec-pip': 'pipEnable', 'sec-horusv3': 'horusV3Enable', 'sec-horusv2': 'horusEnable', 'sec-aprs': 'aprsEnable', 'sec-rtty': 'rttyEnable', 'sec-morse': 'morseEnable', 'sec-fox': 'foxHuntMode',
+const SWITCH = { 'sec-pip': 'pipEnable', 'sec-horusv3': 'horusV3Enable', 'sec-horusv2': 'horusEnable', 'sec-aprs': 'aprsEnable', 'sec-rtty': 'rttyEnable', 'sec-morse': 'morseEnable', 'sec-sounding': 'soundingEnable', 'sec-fox': 'foxHuntMode',
   'sec-station': 'weatherStationMode', 'sec-leds': 'ledStatusEnable', 'sec-boom': 'sensorBoomEnable', 'sec-humidity': 'humidityModuleEnable', 'sec-private': 'privateLandingModeEnable', 'sec-nfc': 'nfcEnable', 'sec-recorder': 'dataRecorderEnable' };
 const cards = [...document.querySelectorAll('.fw-cards > .card')];
 const titleOf = card => { const h = card.querySelector('h3'); return [...h.childNodes].filter(n => !(n.classList?.contains('no'))).map(n => n.textContent).join('').trim(); };

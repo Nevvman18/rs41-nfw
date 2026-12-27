@@ -5,7 +5,7 @@
 import { demo } from './radio.js';
 import { calm, Stage } from './stage.js';
 import {
-  createBalloon, createDriver, createJumper, createParachute, createRing, createSonde, createStlink, createTweezers, createUart, FLIGHT_BEND, LATCHES, LOOSE_BEND, onBoard, pinPosition, PINS, STICK_END,
+  createAntenna, createBalloon, createCoax, createDriver, createJumper, createLaptop, createParachute, createReceiver, createRing, createSonde, createStlink, createTweezers, createUart, FLIGHT_BEND, LATCHES, LOOSE_BEND, onBoard, pinPosition, PINS, STICK_END,
 } from './models.js';
 import { Color, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, TextureLoader, Vector3 } from '../vendor/three/three.js';
 
@@ -273,7 +273,7 @@ const GUIDES = {
     ],
   },
   start: {
-    title: 'Start and LED signals', about: 'What the lamp says while the sonde prepares itself.',
+    title: 'Start and LED signals', about: 'What the LED shows during start-up and before the launch.',
     build: stage => bench(stage),
     steps: [
       { title: 'Switch it on', text: 'Press the button under the power symbol briefly, or hold a phone with NFC against the lower end of the sonde. The LED lights up red.', eye: [5, -6, 24], look: [0, -4.6, 1], set: { ...CLOSED, led: 'red' } },
@@ -281,7 +281,7 @@ const GUIDES = {
         warn: 'Do not touch the sensors until a minute after the blinking has stopped.', labels: s => [[s.sonde.getObjectByName('humidity'), 'Very hot', 70, -20]] },
       { title: 'Five green blinks: ready', text: 'The start-up is finished and transmission begins.', eye: [5, -6, 24], look: [0, -4.6, 1], set: { ...CLOSED, led: 'five' } },
       { title: 'Orange: waiting for satellites', text: 'Fewer than five satellites are in use. Put the sonde outdoors with a free view of the sky.', eye: [5, -6, 24], look: [0, -4.6, 1], set: { ...CLOSED, led: 'orange' } },
-      { title: 'Green: ready to fly', text: 'Position and sensors are fine. Above 1000 m the LED goes out to save energy.', eye: [5, -6, 24], look: [0, -4.6, 1], set: { ...CLOSED, led: 'green' } },
+      { title: 'Green: ready for launch', text: 'Position and sensors are fine. Above 1000 m the LED goes out to save energy.', eye: [5, -6, 24], look: [0, -4.6, 1], set: { ...CLOSED, led: 'green' } },
       { title: 'Red: a fault', text: 'A sensor, the pressure module, the calibration or the battery. Ground Control names the cause.', eye: [5, -6, 24], look: [0, -4.6, 1], set: { ...CLOSED, led: 'red' } },
     ],
   },
@@ -309,6 +309,25 @@ const GUIDES = {
       { title: 'Let go', text: 'Hold the sonde until the balloon pulls the string tight, then release it. The sonde detects the flight, the burst and the landing by itself.', eye: [150, -10, 700], look: [0, 220, 0], set: { ...CLOSED, train: 1, rise: 1 } },
     ],
   },
+  receiver: {
+    title: 'Set up the receiver', about: 'RTL-SDR, antenna and driver for the page Sounding.',
+    build: receiverScene, away: 1.15,
+    steps: [
+      { title: 'Receiver and antenna', text: 'The NFW Sounding Protocol is received with an RTL-SDR stick (RTL2832U with an R820T, R828D or R860 tuner) and a vertically polarised antenna for 437 MHz. The browser needs WebUSB: Chrome or Edge on Windows, macOS, Linux and Android.', eye: [34, 4, 74], look: [6, -4, 0], set: { laptop: 0 },
+        labels: s => [[() => s.antenna.localToWorld(new Vector3(0, 12, 0)), 'Antenna', 80, -10], [() => s.stick.localToWorld(new Vector3(0, .6, 0)), 'RTL-SDR stick', 60, -70]] },
+      { title: 'Antenna for 437.7 MHz', text: 'Quarter-wave ground plane antenna: a vertical element of 16.3 cm and four radials of 17 cm, inclined downwards by 45°. The cable has its inner conductor on the element and its screen on the radials.', eye: [30, 16, 56], look: [0, 6, 0], set: { laptop: 0 },
+        note: 'With a telescopic dipole set both arms to 16 cm and mount it vertically.',
+        labels: s => [[() => s.antenna.localToWorld(new Vector3(0, 13, 0)), '16.3 cm', 80, -10], [() => s.antenna.localToWorld(new Vector3(6.5, -6.6, 6.5)), '17 cm', 80, 20]] },
+      { title: 'Location of the antenna', text: 'Mount it outdoors, as high as possible and with a free view to the horizon: at a distance of 200 km a radiosonde at 20 km altitude is only 5° above it. Buildings, trees and closed windows attenuate the signal.', eye: [-26, -26, 66], look: [0, 2, 0], set: { laptop: 0 },
+        note: 'With more than about 10 m of cable, use a preamplifier at the antenna. The bias tee in the receiver settings can supply it.' },
+      { title: 'Driver', text: 'Required once per computer:', more: [['#4da3ff', 'Windows: open Zadig, select “Bulk-In, Interface (Interface 0)” and replace its driver with WinUSB'], ['#35c06a', 'Linux: install the package rtl-sdr, which grants access and disables the TV driver, then restart'], ['#f0b429', 'macOS and Android: no driver required']],
+        eye: [22, -9, 27], look: [11, -20, 5], set: { laptop: 0 } },
+      { title: 'Connect', text: 'Plug in the stick, open Sounding, click “Connect receiver” and select the stick in the window of the browser. It is usually listed as RTL2838UHIDIR or Bulk-In, Interface.', eye: [20, 6, 66], look: [24, -12, 0], set: { laptop: 1 },
+        warn: 'Close other programs that use the stick, only one can use it at a time.' },
+      { title: 'Frequency and gain', text: 'Set the frequency from the Firmware Builder, 437.700 MHz by default. Deviations of up to ±40 kHz are corrected automatically. The tab Receiver shows the spectrum, the signal-to-noise ratio and the corrected bytes of each frame.', eye: [31, -4, 44], look: [31, -11, 0], set: { laptop: 1 },
+        note: 'If a strong transmitter is nearby, or during tests next to the radiosonde, set a fixed low gain.' },
+    ],
+  },
   ozone: {
     title: 'Ozone sounding', about: 'An ECC ozone sensor with the OIF411 interface.',
     build: ozoneScene, away: 1.3,
@@ -326,7 +345,18 @@ const GUIDES = {
     ],
   },
 };
-const ORDER = ['sonde', 'open', 'board', 'serial', 'slots', 'stlink', 'cable', 'start', 'launch', 'rpm411', 'ozone'];
+const ORDER = ['sonde', 'open', 'board', 'serial', 'slots', 'stlink', 'cable', 'start', 'launch', 'receiver', 'rpm411', 'ozone'];
+
+// The antenna on its mast, the stick beside it, the computer comes from the right until its socket holds the stick
+function receiverScene(stage) {
+  const rig = new Group(), antenna = Stage.solid(createAntenna()), stick = Stage.solid(createReceiver()), laptop = Stage.solid(createLaptop());
+  antenna.position.set(0, 4, 0);
+  stick.rotation.y = Math.PI / 2; stick.position.set(12, -20, 5);
+  const coax = Stage.solid(createCoax([[0, 2.6, 1.25], [0, -4, 1.3], [0, -13, 1.35], [.6, -18.4, 2.2], [3.4, -20.2, 4.2], [6.4, -20, 5], [8, -20, 5]]));
+  rig.add(antenna, stick, coax, laptop);
+  stage.scene.add(rig);
+  return { defaults: { laptop: 0 }, antenna, stick, apply(p) { laptop.visible = p.laptop > .01; laptop.position.set(31.9 + 46 * (1 - p.laptop), -20, 5); } };
+}
 
 function ozoneScene(stage) {
   const s = { defaults: { ghost: 0, run: 0, sonde: 1 } }, rig = new Group();

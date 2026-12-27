@@ -1,0 +1,120 @@
+// The RTL-SDR stick on the USB port. It goes on by itself after it was unplugged and put back.
+import { RTL2832U_Provider } from '../../vendor/rtlsdr/rtlsdr/rtl2832u.js';
+import { BELOW, RATE } from './demod.js';
+
+const SAMPLES = 16384, WAITING = 6;        // 68 ms in every piece, and six of them ordered in advance: the stick itself keeps next to nothing
+
+// Why it does not work, in words that help
+function reason(e) {
+  const text = `${e?.message ?? e} ${e?.cause?.message ?? ''}`;
+  if (/No device selected|NotFoundError/i.test(`${e?.name} ${text}`)) return null;                     // the window was closed
+  if (/does not support the WebUSB/i.test(text)) return 'This browser cannot use USB devices. Open the page in Chrome or Edge, on a computer or an Android phone.';
+  if (/unsupported tuner/i.test(text)) return 'This stick has a tuner that is not supported. Sticks with an R820T, R828D or R860 work.';
+  if (/Access denied|claim|Unable to claim|SecurityError/i.test(`${e?.name} ${text}`)) return navigator.userAgent.includes('Windows')
+    ? 'Windows does not let the browser use the stick. It needs the WinUSB driver, see the guide. Also close other programs that use it.'
+    : 'Another program is using the stick. Close it, or on Linux unload the TV driver: sudo rmmod dvb_usb_rtl28xxu';
+  return `The stick does not respond (${e?.message ?? e}). Unplug it and plug it in again.`;
+}
+
+export class Stick {
+  // onSamples(ArrayBuffer), onState('open' | 'lost' | 'closed', message)
+  constructor(onSamples, onState) { this.onSamples = onSamples; this.onState = onState; this.jobs = Promise.resolve(); }
+
+  // Call it from a click. Returns false when no stick was chosen, throws with a text for the user
+  async open(settings) {
+    this.settings = { ...settings };
+    try {
+      if (!navigator.usb) throw new Error('This browser does not support the WebUSB API');
+      const provider = new RTL2832U_Provider();
+      this.device = provider.device = await provider.getDevice();
+      await this._start(provider);
+    } catch (e) {
+      const why = reason(e);
+      await this.device?.close().catch(() => {});
+      if (!why) return false;
+      throw new Error(why);
+    }
+    this.wanted = true;
+    this._running = this._run();
+    return true;
+  }
+
+  async _start(provider) {
+    const s = this.settings;
+    this.radio = await provider.get();
+    await this.radio.setSampleRate(RATE);
+    await this.radio.setFrequencyCorrection(s.ppm);
+    await this.radio.setGain(s.gain);
+    await this.radio.setCenterFrequency(s.frequency - BELOW);
+    await this.radio.enableBiasTee(s.bias);
+    await this.radio.resetBuffer();
+  }
+
+  // One after the other: every change takes several transfers
+  set(changes) {
+    Object.assign(this.settings, changes);
+    this.jobs = this.jobs.then(async () => {
+      if (!this.radio) return;
+      if ('ppm' in changes) await this.radio.setFrequencyCorrection(changes.ppm);
+      if ('gain' in changes) await this.radio.setGain(changes.gain);
+      if ('frequency' in changes) await this.radio.setCenterFrequency(changes.frequency - BELOW);
+      if ('bias' in changes) await this.radio.enableBiasTee(changes.bias);
+    }).catch(() => {});                    // unplugged meanwhile. It gets all settings when it is back
+    return this.jobs;
+  }
+
+  async _run() {
+    while (this.wanted) {
+      this.onState('open');
+      await this._read();
+      if (!this.wanted) break;
+      const { radio, device } = this;
+      this.radio = null;
+      await radio.close().catch(() => {});
+      await device.close().catch(() => {});
+      this.onState('lost');
+      await this._pluggedIn();
+    }
+    await this.jobs;
+    await this.radio?.enableBiasTee(false).catch(() => {});      // no voltage on the antenna socket of a stick that nobody uses
+    await this.radio?.close().catch(() => {});
+    this.radio = null;
+    this.onState('closed');
+  }
+
+  // Returns when the stick is gone, or when it is no longer wanted
+  async _read() {
+    const orders = [], order = () => { const p = this.radio.readSamples(SAMPLES); p.catch(() => {}); orders.push(p); };
+    try {
+      for (let i = 0; i < WAITING; i++) order();
+      while (this.wanted) {
+        const { data } = await orders.shift();
+        order();
+        this.onSamples(data);
+      }
+    } catch { /* unplugged */ }
+    await Promise.allSettled(orders);
+  }
+
+  async _pluggedIn() {
+    while (this.wanted) {
+      await new Promise(resolve => { this._wake = resolve; setTimeout(resolve, 1500); });
+      if (!this.wanted) return;
+      const { vendorId, productId, serialNumber } = this.device;
+      const back = (await navigator.usb.getDevices()).find(d => d.vendorId === vendorId && d.productId === productId && d.serialNumber === serialNumber);
+      if (!back) continue;
+      try {
+        const provider = new RTL2832U_Provider();
+        this.device = provider.device = back;
+        await this._start(provider);
+        return;
+      } catch { await back.close().catch(() => {}); }
+    }
+  }
+
+  async close() {
+    this.wanted = false;
+    this._wake?.();
+    await this._running;
+  }
+}

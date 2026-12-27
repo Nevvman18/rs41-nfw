@@ -54,6 +54,7 @@ keepSonde();
     <button id="sw-btn-home" class="sw-btn sw-active" data-on-click="switchApp('home')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg><span>Home</span></button>
     <button id="sw-btn-fw" class="sw-btn" data-on-click="switchApp('fw')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20v2" /><path d="M12 2v2" /><path d="M17 20v2" /><path d="M17 2v2" /><path d="M2 12h2" /><path d="M2 17h2" /><path d="M2 7h2" /><path d="M20 12h2" /><path d="M20 17h2" /><path d="M20 7h2" /><path d="M7 20v2" /><path d="M7 2v2" /><rect x="4" y="4" width="16" height="16" rx="2" /><rect x="8" y="8" width="8" height="8" rx="1" /></svg><span><i>Firmware </i>Builder</span></button>
     <button id="sw-btn-gcs" class="sw-btn" data-on-click="switchApp('gcs')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 12a6 6 0 0 0-6-6" /><path d="M2.824 10.459a8 8 0 0 0 10.717 10.717c.558-.276.623-1.012.183-1.452l-9.448-9.448c-.44-.44-1.176-.375-1.452.183" /><path d="M22 12A10 10 0 0 0 12 2" /><path d="m9 15 4-4" /></svg><span>Ground Control</span></button>
+    <button id="sw-btn-sounding" class="sw-btn" data-on-click="switchApp('sounding')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16" /><path d="M8 17c0-3 3-3.500 3-6s-2-2.500-2-5" /><path d="M13 17c2-3 5-4 5-7s-3-3-3-6" /></svg><span>Sounding</span></button>
     <button id="sw-btn-guides" class="sw-btn" data-on-click="switchApp('guides')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z" /><circle cx="12" cy="12" r="10" /></svg><span>Guides</span></button>
   </nav>
   <a class="sw-icon" href="https://github.com/Nevvman18/rs41-nfw" target="_blank" rel="noopener" aria-label="The project on GitHub" title="The project on GitHub"><svg class="ico fill" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
@@ -73,11 +74,34 @@ keepSonde();
   <section class="h-hero" data-scene="hero">
     <div>
       <h1>The most advanced Vaisala RS41 sounding firmware</h1>
-      <p class="h-lead">Factory-calibrated temperature, humidity and pressure, multi-constellation GNSS, and telemetry over Horus Binary, APRS, RTTY, Morse and Pip. Configure, compile and flash it in the browser.</p>
+      <p class="h-lead">Atmospheric soundings with factory-calibrated temperature, humidity and pressure, multi-constellation GNSS and a radio protocol of its own, with one frame per second. Horus Binary, APRS, RTTY, Morse and Pip for tracking. Configure, compile, flash and receive in the browser.</p>
       <div class="h-cta">
         <button class="cta" data-on-click="switchApp('fw')">Build firmware</button>
         <button class="cta quiet" data-on-click="openGuide('sonde')">Look inside the sonde</button>
       </div>
+    </div>
+  </section>
+
+  <section class="h-wide" data-scene="sounding">
+    <div class="h-panel h-sounding">
+      <div>
+        <h2>Atmospheric soundings</h2>
+        <p class="h-lead">With the NFW Sounding Protocol, RSM4x4 and RSM4x5 transmit all measurements with their raw values, position and velocity once per second. An RTL-SDR and this page are the ground station.</p>
+        <dl>
+          <div><dt>Radio signal</dt><dd>GFSK, 4800 bit/s, 100 mW. The Reed-Solomon code repairs up to 32 of the 175 bytes of a frame</dd></div>
+          <div><dt>During the flight</dt><dd>Skew-T diagram, hodograph, profiles and map, also on other devices with a session code</dd></div>
+          <div><dt>Analysis</dt><dd>Wind without the swinging of the sonde, CAPE and CIN, stability indices, tropopause, inversions</dd></div>
+          <div><dt>Export</dt><dd>WMO BUFR, CSV, SHARPpy, KML</dd></div>
+        </dl>
+        <div class="h-cta">
+          <button class="cta" data-on-click="switchApp('sounding')">Open Sounding</button>
+          <button class="cta quiet" data-on-click="openGuide('receiver')">Set up the receiver</button>
+        </div>
+      </div>
+      <figure>
+        <div class="plot"><canvas id="home-skewt" aria-label="Skew-T diagram of a simulated flight"></canvas></div>
+        <figcaption><span data-c="temp">Temperature</span><span data-c="hum">Dew point</span><span>Simulated flight</span></figcaption>
+      </figure>
     </div>
   </section>
 
@@ -104,7 +128,7 @@ keepSonde();
     </article>
     <article data-scene="radio" class="low">
       <h2>Radio</h2>
-      <p>Horus Binary V3 and V2, APRS, RTTY, Morse and Pip, each with its own frequency, power and interval. Packets received by amateur stations are shown on SondeHub Amateur and aprs.fi.</p>
+      <p>Horus Binary V3 and V2, APRS, RTTY, Morse, Pip and the NFW Sounding Protocol, each with its own frequency and power. Packets received by amateur stations are shown on SondeHub Amateur and aprs.fi.</p>
     </article>
   </section>
 
@@ -132,7 +156,7 @@ keepSonde();
       </div>
       <div class="h-panel">
         <h3>Ends in 1 or 2</h3>
-        <p>STM32F100 with 64 KB of flash, u-blox 6 receiver. The same measurements, without Horus V2, RTTY and low-altitude fast transmission.</p>
+        <p>STM32F100 with 64 KB of flash, u-blox 6 receiver. The same measurements, without the NFW Sounding Protocol, Horus V2, RTTY, NFC and low-altitude fast transmission.</p>
       </div>
     </div>
   </section>
@@ -158,10 +182,10 @@ keepSonde();
       <div class="h-table"><table><thead><tr><th scope="col"></th><th scope="col">Vaisala sounding</th><th scope="col">RS41-NFW using factory calibrations</th><th scope="col">RS41-NFW using fallback calibration method (old)</th></tr></thead><tbody><tr><th scope="row">Temperature, up to 16 km</th><td>0.3 °C</td><td>0.3 °C</td><td>0.6 °C</td></tr><tr><th scope="row">Temperature, above 16 km</th><td>0.4 °C</td><td>0.5 °C</td><td>0.8 °C</td></tr><tr><th scope="row">Humidity, air above −60 °C</th><td>4 %RH</td><td>5 %RH</td><td>6 %RH</td></tr><tr><th scope="row">Pressure with RPM411, up to 16 km</th><td>1.0 hPa</td><td>1.0 hPa</td><td>1.0 hPa</td></tr><tr><th scope="row">Pressure with RPM411, above 16 km</th><td>0.6 hPa</td><td>0.6 hPa</td><td>0.6 hPa</td></tr></tbody></table></div>
       <p class="h-note">Vaisala: data sheet of the RS41-SGP. RS41-NFW: from simulations. The complete firmware processed the raw sensor data of 40 real RS41 flights from December 2026, and what its readings differ from the official soundings was added to the uncertainty of the sensors. The fallback method needs no calibration data, only the air temperature at the start. <a href="https://github.com/Nevvman18/rs41-nfw/blob/main/fw/OPERATION_MANUAL.md#accuracy" target="_blank" rel="noopener">How the numbers were made</a></p>
       <div class="h-cols">
-        <div><h3>Radio</h3><dl><div><dt>Modes</dt><dd>Horus Binary V3 and V2, APRS, RTTY, Morse, Pip</dd></div><div><dt>Power</dt><dd>0.8 to 100 mW, set for each mode</dd></div><div><dt>Transmitter</dt><dd>Si4032, 70 cm band</dd></div><div><dt>Timing</dt><dd>Slots synchronised to GNSS time, within 0.2 s</dd></div></dl></div>
+        <div><h3>Radio</h3><dl><div><dt>Modes</dt><dd>NFW Sounding Protocol, Horus Binary V3 and V2, APRS, RTTY, Morse, Pip</dd></div><div><dt>Power</dt><dd>0.8 to 100 mW, set for each mode</dd></div><div><dt>Transmitter</dt><dd>Si4032, 70 cm band</dd></div><div><dt>Timing</dt><dd>Slots synchronised to GNSS time, within 0.2 s</dd></div></dl></div>
         <div><h3>GNSS</h3><dl><div><dt>RSM4x4, RSM4x5</dt><dd>u-blox M10: GPS, Galileo, BeiDou, GLONASS, SBAS</dd></div><div><dt>RSM4x2, RSM4x1</dt><dd>u-blox 6: GPS</dd></div><div><dt>Protection</dt><dd>Detects jamming and false positions</dd></div></dl></div>
         <div><h3>Hardware</h3><dl><div><dt>Processor</dt><dd>STM32L412 (RSM4x4, RSM4x5) or STM32F100 (RSM4x2, RSM4x1)</dd></div><div><dt>Supply</dt><dd>2 × AA lithium cells, 3 V</dd></div><div><dt>Size and mass</dt><dd>157 × 59 × 50 mm, 94 g with batteries</dd></div><div><dt>Ports</dt><dd>XDATA: serial cable, ST-Link, OIF411 ozone interface; RPM411 connector</dd></div></dl></div>
-        <div><h3>Software</h3><dl><div><dt>Firmware</dt><dd>Built for your sonde, 90 % of the flash on RSM4x4 and 90 % on RSM4x2 with the default settings</dd></div><div><dt>Telemetry on the cable</dt><dd>168 values per line, 115200 baud</dd></div><div><dt>Flash and Ground Control</dt><dd>Chrome, Edge or Opera on a computer</dd></div><div><dt>Licence</dt><dd>GPL-3.0, some modules source-available</dd></div></dl></div>
+        <div><h3>Software</h3><dl><div><dt>Firmware</dt><dd>Built for your sonde, 93 % of the flash on RSM4x4 and 90 % on RSM4x2 with the default settings</dd></div><div><dt>Telemetry on the cable</dt><dd>172 values per line, 115200 baud</dd></div><div><dt>Flash and Ground Control</dt><dd>Chrome, Edge or Opera on a computer</dd></div><div><dt>Licence</dt><dd>GPL-3.0, some modules source-available</dd></div></dl></div>
       </div>
     </div>
   </section>
@@ -195,12 +219,12 @@ keepSonde();
 <div id="app-gcs" class="hidden">
   <div class="gc-bar">
     <div class="gc-bar-in">
-      <i id="gc-lamp" data-kind="idle"></i>
-      <p class="gc-title"><b id="gc-state">Connect your sonde</b><span id="gc-source">No sonde connected</span></p>
+      <i class="gc-lamp" id="gc-lamp" data-kind="idle"></i>
+      <p class="gc-title"><b id="gc-state">Radiosonde connection</b><span id="gc-source">No radiosonde connected</span></p>
       <dl class="gc-vitals">
         <div><dt>UTC</dt><dd id="gc-bar-utc">–</dd></div>
         <div><dt>Satellites</dt><dd id="gc-bar-sats">–</dd></div>
-        <div><dt>Batteries</dt><dd id="gc-bar-batt">–</dd></div>
+        <div><dt>Battery</dt><dd id="gc-bar-batt">–</dd></div>
         <div><dt>Last data</dt><dd id="gc-age">–</dd></div>
       </dl>
       <button type="button" class="btn btn-green" data-do="connect"><svg class="ico" aria-hidden="true"><use href="#i-usb"/></svg><span>Connect</span></button>
@@ -220,18 +244,18 @@ keepSonde();
   <main class="gc-main">
     <div id="gc-check-panel" role="tabpanel" aria-labelledby="gc-check-tab">
       <section class="gc-now" id="gc-now" data-kind="idle">
-        <canvas id="gc-sky" aria-hidden="true"></canvas>
-        <div id="gc-stage" aria-hidden="true"></div>
+        <canvas class="gc-sky" id="gc-sky" aria-hidden="true"></canvas>
+        <div class="gc-stage" id="gc-stage" aria-hidden="true"></div>
         <div class="gc-words">
-          <h1 id="gc-title">Connect your sonde</h1>
+          <h1 id="gc-title">Radiosonde connection</h1>
           <p id="gc-text" aria-live="polite"></p>
           <div class="gc-start" id="gc-start">
             <button type="button" class="cta" id="gc-start-connect" data-do="connect"><svg class="ico" aria-hidden="true"><use href="#i-usb"/></svg><span>Connect</span></button>
-            <button type="button" class="cta quiet" id="gc-play" data-do="play"><svg class="ico" aria-hidden="true"><use href="#i-circle-play"/></svg><span>Play a simulated flight</span></button>
-            <button type="button" class="link-btn" data-do="wiring">How to wire the adapter</button>
+            <button type="button" class="cta quiet" id="gc-play" data-do="play"><svg class="ico" aria-hidden="true"><use href="#i-circle-play"/></svg><span>Simulated flight</span></button>
+            <button type="button" class="link-btn" data-do="wiring">Adapter wiring</button>
           </div>
-          <button type="button" class="link-btn" id="gc-wiring" data-do="wiring" hidden>How to wire the adapter</button>
-          <button type="button" class="link-btn" id="gc-guide-link" data-do="guide" hidden>Show me</button>
+          <button type="button" class="link-btn" id="gc-wiring" data-do="wiring" hidden>Adapter wiring</button>
+          <button type="button" class="link-btn" id="gc-guide-link" data-do="guide" hidden>Open the guide</button>
           <button type="button" class="link-btn" id="gc-log-link" data-do="log" hidden>Open the log</button>
         </div>
         <ol class="gc-steps" id="gc-steps"></ol>
@@ -239,11 +263,11 @@ keepSonde();
 
       <div class="gc-tiles">
       <div class="gc-tile"><span>Air temperature</span><p><b id="tile-air">–</b><i>°C</i></p><canvas id="spark-air"></canvas></div>
-      <div class="gc-tile"><span>Humidity</span><p><b id="tile-rh">–</b><i>%</i></p><canvas id="spark-rh"></canvas></div>
+      <div class="gc-tile"><span>Relative humidity</span><p><b id="tile-rh">–</b><i>%</i></p><canvas id="spark-rh"></canvas></div>
       <div class="gc-tile"><span>Pressure</span><p><b id="tile-pres">–</b><i>hPa</i></p><canvas id="spark-pres"></canvas></div>
-      <div class="gc-tile"><span>Altitude</span><p><b id="tile-alt">–</b><i>m</i></p><canvas id="spark-alt"></canvas></div>
-      <div class="gc-tile"><span>Satellites</span><p><b id="tile-sats">–</b></p><canvas id="spark-sats"></canvas></div>
-      <div class="gc-tile"><span>Batteries</span><p><b id="tile-batt">–</b><i>V</i></p><canvas id="spark-batt"></canvas></div>
+      <div class="gc-tile"><span>Altitude (MSL)</span><p><b id="tile-alt">–</b><i>m</i></p><canvas id="spark-alt"></canvas></div>
+      <div class="gc-tile"><span>Satellites used</span><p><b id="tile-sats">–</b></p><canvas id="spark-sats"></canvas></div>
+      <div class="gc-tile"><span>Battery voltage</span><p><b id="tile-batt">–</b><i>V</i></p><canvas id="spark-batt"></canvas></div>
       </div>
 
       <section class="card gc-ozone only-ozone">
@@ -260,85 +284,85 @@ keepSonde();
       </section>
 
       <div class="gc-pair">
-        <section class="card"><header><h2>Is everything in order?</h2><button type="button" class="show-me" data-do="lamps"><svg class="ico" aria-hidden="true"><use href="#i-lightbulb"/></svg>What the LEDs mean</button></header>
-          <ul class="gc-checks" id="gc-checks"></ul><p class="gc-none" id="gc-checks-none">The checks appear here once the sonde sends data.</p>
+        <section class="card"><header><h2>System status</h2><button type="button" class="show-me" data-do="lamps"><svg class="ico" aria-hidden="true"><use href="#i-lightbulb"/></svg>LED signals</button></header>
+          <ul class="gc-checks" id="gc-checks"></ul><p class="gc-none" id="gc-checks-none">Shown once the radiosonde sends data.</p>
         </section>
         <section class="card"><header><h2>Commands</h2></header>
           <div class="gc-commands">
-            <button type="button" class="btn btn-slate only-factory" data-command="humcheck"><svg class="ico" aria-hidden="true"><use href="#i-flame"/></svg>Check the humidity sensor</button>
-            <button type="button" class="btn btn-slate only-nfw" data-command="tempcal"><svg class="ico" aria-hidden="true"><use href="#i-thermometer"/></svg>Calibrate the temperature</button>
-            <button type="button" class="btn btn-slate only-nfw" data-command="recondition"><svg class="ico" aria-hidden="true"><use href="#i-flame"/></svg>Clean the humidity sensor</button>
-            <button type="button" class="btn btn-slate only-nfw" data-command="zerohum"><svg class="ico" aria-hidden="true"><use href="#i-flame"/></svg>Find the dry point</button>
-            <button type="button" class="btn btn-slate only-nfw" data-command="range"><svg class="ico" aria-hidden="true"><use href="#i-droplets"/></svg>Calibrate the humidity range</button>
+            <button type="button" class="btn btn-slate only-factory" data-command="humcheck"><svg class="ico" aria-hidden="true"><use href="#i-flame"/></svg>Humidity sensor check</button>
+            <button type="button" class="btn btn-slate only-nfw" data-command="tempcal"><svg class="ico" aria-hidden="true"><use href="#i-thermometer"/></svg>Temperature calibration</button>
+            <button type="button" class="btn btn-slate only-nfw" data-command="recondition"><svg class="ico" aria-hidden="true"><use href="#i-flame"/></svg>Humidity sensor reconditioning</button>
+            <button type="button" class="btn btn-slate only-nfw" data-command="zerohum"><svg class="ico" aria-hidden="true"><use href="#i-flame"/></svg>Zero humidity calibration</button>
+            <button type="button" class="btn btn-slate only-nfw" data-command="range"><svg class="ico" aria-hidden="true"><use href="#i-droplets"/></svg>Humidity range calibration</button>
             <button type="button" class="btn btn-slate" data-command="restart"><svg class="ico" aria-hidden="true"><use href="#i-refresh-cw"/></svg>Restart</button>
             <button type="button" class="btn btn-slate" data-command="off"><svg class="ico" aria-hidden="true"><use href="#i-power"/></svg>Switch off</button>
           </div>
           <dl class="gc-rows one">
-            <div><dt><label for="gc-speed">Speed of the port</label></dt><dd><select id="gc-speed" class="input-base"><option value="auto">Automatic</option><option value="115200">115200 baud (modes 1 and 4)</option><option value="9600">9600 baud (mode 3)</option></select></dd></div>
+            <div><dt><label for="gc-speed">Baud rate</label></dt><dd><select id="gc-speed" class="input-base"><option value="auto">Automatic</option><option value="115200">115200 baud (modes 1 and 4)</option><option value="9600">9600 baud (mode 3)</option></select></dd></div>
             <div><dt>Lines received</dt><dd id="gc-frames">0</dd></div>
           </dl>
         </section>
       </div>
-      <section class="card"><header><h2>Latest messages</h2><button type="button" class="show-me" data-do="log"><svg class="ico" aria-hidden="true"><use href="#i-list"/></svg>Whole log</button></header><div class="gc-lines" id="gc-latest"></div></section>
+      <section class="card"><header><h2>Recent log entries</h2><button type="button" class="show-me" data-do="log"><svg class="ico" aria-hidden="true"><use href="#i-list"/></svg>Open the log</button></header><div class="gc-lines" id="gc-latest"></div></section>
     </div>
 
     <div id="gc-sensors-panel" role="tabpanel" aria-labelledby="gc-sensors-tab" hidden>
-      <div class="gc-tools"><div class="seg" role="group" aria-label="Time shown in the charts"><button type="button" data-span="300" aria-pressed="false">5 minutes</button><button type="button" data-span="3600" aria-pressed="false">1 hour</button><button type="button" data-span="0" aria-pressed="true">Everything</button></div>
-        <button type="button" class="btn btn-slate" id="gc-csv" data-do="csv" disabled><svg class="ico" aria-hidden="true"><use href="#i-file-down"/></svg>Save as CSV</button></div>
+      <div class="gc-tools"><div class="seg" role="group" aria-label="Time shown in the charts"><button type="button" data-span="300" aria-pressed="false">5 min</button><button type="button" data-span="3600" aria-pressed="false">1 h</button><button type="button" data-span="0" aria-pressed="true">Entire session</button></div>
+        <button type="button" class="btn btn-slate" id="gc-csv" data-do="csv" disabled><svg class="ico" aria-hidden="true"><use href="#i-file-down"/></svg>Export CSV</button></div>
       <div class="gc-grid two">
       <section class="card gc-chart"><header><h2>Air temperature</h2><b data-f="mainTemperatureValue">–</b></header><div class="plot" style="height:170px"><canvas id="chart-air"></canvas></div></section>
-      <section class="card gc-chart"><header><h2>Humidity</h2><b data-f="humidityValue">–</b></header><div class="plot" style="height:170px"><canvas id="chart-rh"></canvas></div></section>
+      <section class="card gc-chart"><header><h2>Relative humidity</h2><b data-f="humidityValue">–</b></header><div class="plot" style="height:170px"><canvas id="chart-rh"></canvas></div></section>
       <section class="card gc-chart"><header><h2>Pressure</h2><b data-f="pressureValue">–</b></header><div class="plot" style="height:170px"><canvas id="chart-pres"></canvas></div></section>
-      <section class="card gc-chart"><header><h2>Humidity sensor, temperature</h2><b data-f="extHeaterTemperatureValue">–</b></header><div class="plot" style="height:170px"><canvas id="chart-module"></canvas></div></section>
+      <section class="card gc-chart"><header><h2>Humidity sensor temperature</h2><b data-f="extHeaterTemperatureValue">–</b></header><div class="plot" style="height:170px"><canvas id="chart-module"></canvas></div></section>
       </div>
       <div class="gc-grid four">
-      <section class="card gc-chart"><header><h2>Board</h2><b data-f="thermistorTemp">–</b></header><div class="plot" style="height:84px"><canvas id="chart-board"></canvas></div></section>
-      <section class="card gc-chart"><header><h2>Processor</h2><b data-f="mcuTemperature">–</b></header><div class="plot" style="height:84px"><canvas id="chart-mcu"></canvas></div></section>
-      <section class="card gc-chart"><header><h2>Radio</h2><b data-f="radioTemp">–</b></header><div class="plot" style="height:84px"><canvas id="chart-radio"></canvas></div></section>
-      <section class="card gc-chart"><header><h2>RPM411</h2><b data-f="rpm411InternalTemperature">–</b></header><div class="plot" style="height:84px"><canvas id="chart-rpm"></canvas></div></section>
+      <section class="card gc-chart"><header><h2>Circuit board temperature</h2><b data-f="thermistorTemp">–</b></header><div class="plot" style="height:84px"><canvas id="chart-board"></canvas></div></section>
+      <section class="card gc-chart"><header><h2>Processor temperature</h2><b data-f="mcuTemperature">–</b></header><div class="plot" style="height:84px"><canvas id="chart-mcu"></canvas></div></section>
+      <section class="card gc-chart"><header><h2>Transmitter temperature</h2><b data-f="radioTemp">–</b></header><div class="plot" style="height:84px"><canvas id="chart-radio"></canvas></div></section>
+      <section class="card gc-chart"><header><h2>RPM411 temperature</h2><b data-f="rpm411InternalTemperature">–</b></header><div class="plot" style="height:84px"><canvas id="chart-rpm"></canvas></div></section>
       </div>
       <div class="gc-grid two only-ozone">
-      <section class="card gc-chart"><header><h2>Ozone, partial pressure</h2><b data-f="ozoneP3mPa">–</b></header><div class="plot" style="height:150px"><canvas id="chart-o3"></canvas></div></section>
-      <section class="card gc-chart"><header><h2>Ozone, mixing ratio</h2><b data-f="ozonePpb">–</b></header><div class="plot" style="height:150px"><canvas id="chart-ppb"></canvas></div></section>
-      <section class="card gc-chart"><header><h2>Current of the cell</h2><b data-f="ozoneCurrentUa">–</b></header><div class="plot" style="height:150px"><canvas id="chart-cell"></canvas></div></section>
+      <section class="card gc-chart"><header><h2>Ozone partial pressure</h2><b data-f="ozoneP3mPa">–</b></header><div class="plot" style="height:150px"><canvas id="chart-o3"></canvas></div></section>
+      <section class="card gc-chart"><header><h2>Ozone mixing ratio</h2><b data-f="ozonePpb">–</b></header><div class="plot" style="height:150px"><canvas id="chart-ppb"></canvas></div></section>
+      <section class="card gc-chart"><header><h2>Cell current</h2><b data-f="ozoneCurrentUa">–</b></header><div class="plot" style="height:150px"><canvas id="chart-cell"></canvas></div></section>
       <section class="card gc-chart"><header><h2>Pump temperature</h2><b data-f="ozonePumpTemperature">–</b></header><div class="plot" style="height:150px"><canvas id="chart-pump"></canvas></div></section>
       </div>
       <section class="card only-ozone"><header><h2>Ozone instrument</h2></header><dl class="gc-rows" id="gc-ozone-rows"></dl></section>
       <div class="gc-pair">
-        <section class="card"><header><h2>Corrections and raw readings</h2></header><dl class="gc-rows one" id="gc-corrections"></dl></section>
+        <section class="card"><header><h2>Corrections and uncorrected readings</h2></header><dl class="gc-rows one" id="gc-corrections"></dl></section>
         <section class="card"><header><h2>Calibration</h2></header><dl class="gc-rows one" id="gc-calibration"></dl></section>
       </div>
     </div>
 
     <div id="gc-power-panel" role="tabpanel" aria-labelledby="gc-power-tab" hidden>
       <div class="gc-grid two">
-      <section class="card gc-chart"><header><h2>Batteries</h2><b data-f="batV">–</b></header><div class="plot" style="height:170px"><canvas id="chart-batt"></canvas></div></section>
-        <section class="card"><header><h2>Power</h2></header><dl class="gc-rows one" id="gc-power"></dl></section>
-      <section class="card gc-chart"><header><h2>Heater of the humidity sensor</h2></header><div class="plot" style="height:210px"><canvas id="chart-heat"></canvas></div><p class="gc-note">Keeps the sensor a little warmer than the air, so that no dew and no ice form on it. For the check at start-up it goes far above 100 °C.</p></section>
-      <section class="card gc-chart"><header><h2>Heater of the reference resistors</h2></header><div class="plot" style="height:210px"><canvas id="chart-ref"></canvas></div><p class="gc-note">Holds the part of the board with the reference resistors near <span data-f="referenceAreaTargetTemperature">18 °C</span>. The sensors are measured against them.</p></section>
+      <section class="card gc-chart"><header><h2>Battery voltage</h2><b data-f="batV">–</b></header><div class="plot" style="height:170px"><canvas id="chart-batt"></canvas></div></section>
+        <section class="card"><header><h2>Power supply</h2></header><dl class="gc-rows one" id="gc-power"></dl></section>
+      <section class="card gc-chart"><header><h2>Humidity sensor heating</h2></header><div class="plot" style="height:210px"><canvas id="chart-heat"></canvas></div><p class="gc-note">Keeps the sensor a few degrees above the air temperature, which prevents condensation and icing. During the check at start-up the sensor is heated far above 100 °C.</p></section>
+      <section class="card gc-chart"><header><h2>Reference area heating</h2></header><div class="plot" style="height:210px"><canvas id="chart-ref"></canvas></div><p class="gc-note">Keeps the reference resistors on the circuit board near <span data-f="referenceAreaTargetTemperature">18 °C</span>. All sensors of the boom are measured against them.</p></section>
       </div>
     </div>
 
     <div id="gc-gps-panel" role="tabpanel" aria-labelledby="gc-gps-tab" hidden>
       <div class="gc-grid map">
-        <section class="card gc-map-card"><div id="gc-map"></div><p class="gc-none" id="gc-map-note">The map follows the sonde. The line shows where it has been.</p></section>
+        <section class="card gc-map-card"><div class="gc-map" id="gc-map"></div><p class="gc-none" id="gc-map-note">Ground track of the radiosonde</p></section>
         <section class="card"><header><h2>Position</h2><b data-f="gpsFixType">–</b></header><dl class="gc-rows one" id="gc-place"></dl></section>
       </div>
       <div class="gc-grid two">
-      <section class="card gc-chart"><header><h2>Altitude</h2><b data-f="gpsAlt">–</b></header><div class="plot" style="height:150px"><canvas id="chart-alt"></canvas></div></section>
-      <section class="card gc-chart"><header><h2>Climb rate</h2><b data-f="vVCalc">–</b></header><div class="plot" style="height:150px"><canvas id="chart-climb"></canvas></div></section>
+      <section class="card gc-chart"><header><h2>Altitude (MSL)</h2><b data-f="gpsAlt">–</b></header><div class="plot" style="height:150px"><canvas id="chart-alt"></canvas></div></section>
+      <section class="card gc-chart"><header><h2>Vertical speed</h2><b data-f="vVCalc">–</b></header><div class="plot" style="height:150px"><canvas id="chart-climb"></canvas></div></section>
       </div>
       <div class="gc-pair">
-        <section class="card"><header><h2>Satellites in use</h2></header><div class="gc-systems" id="gc-systems"></div><p class="gc-note only-m10">SBAS satellites send corrections. They count as soon as they are received.</p><p class="gc-note only-u6">The u-blox 6 of this board uses GPS and SBAS and does not report the numbers for each system.</p>
+        <section class="card"><header><h2>Satellites used</h2></header><div class="gc-systems" id="gc-systems"></div><p class="gc-note only-m10">SBAS satellites transmit corrections and are counted as soon as they are received.</p><p class="gc-note only-u6">The u-blox 6 of this board uses GPS and SBAS and does not report the satellites of each system.</p>
           <header><h2>Flight</h2></header><dl class="gc-rows one" id="gc-flight"></dl></section>
         <section class="card"><header><h2>Receiver</h2></header><dl class="gc-rows one" id="gc-receiver"></dl></section>
       </div>
     </div>
 
     <div id="gc-radio-panel" role="tabpanel" aria-labelledby="gc-radio-tab" hidden>
-      <section class="card"><header><h2>On the air</h2></header><div class="gc-air radio-demo" id="gc-air"></div><p class="gc-none" id="gc-air-none" hidden></p></section>
+      <section class="card"><header><h2>Transmission schedule</h2></header><div class="gc-air radio-demo" id="gc-air"></div><p class="gc-none" id="gc-air-none" hidden></p></section>
       <div class="gc-grid radio">
-        <section class="card"><header><h2>Modes</h2></header><div class="gc-scroll"><table class="gc-table"><thead><tr><th>Mode</th><th>Frequency</th><th>Every</th><th>Power</th><th>Callsign</th></tr></thead><tbody id="gc-modes"></tbody></table></div></section>
+        <section class="card"><header><h2>Modes</h2></header><div class="gc-scroll"><table class="gc-table"><thead><tr><th>Mode</th><th>Frequency</th><th>Interval</th><th>Power</th><th>Callsign</th></tr></thead><tbody id="gc-modes"></tbody></table></div></section>
         <section class="card"><header><h2>Transmitter and recorder</h2></header><dl class="gc-rows one" id="gc-recorder"></dl></section>
       </div>
     </div>
@@ -346,19 +370,19 @@ keepSonde();
     <div id="gc-log-panel" role="tabpanel" aria-labelledby="gc-log-tab" hidden>
       <div class="gc-tools"><div class="seg" role="group" aria-label="Lines shown"><button type="button" data-lines="all" aria-pressed="true">All lines</button><button type="button" data-lines="faults" aria-pressed="false">Warnings and errors</button></div>
         <button type="button" class="btn btn-slate" data-do="save-log"><svg class="ico" aria-hidden="true"><use href="#i-file-down"/></svg>Save</button><button type="button" class="btn btn-slate" data-do="clear"><svg class="ico" aria-hidden="true"><use href="#i-trash-2"/></svg>Clear</button></div>
-      <div class="gc-log-box"><div class="gc-lines" id="gc-log" tabindex="0"></div><button type="button" class="btn btn-green" id="gc-follow" data-do="follow" hidden><svg class="ico" aria-hidden="true"><use href="#i-arrow-down-to-line"/></svg>Newest line</button></div>
+      <div class="gc-log-box"><div class="gc-lines" id="gc-log" tabindex="0"></div><button type="button" class="btn btn-green" id="gc-follow" data-do="follow" hidden><svg class="ico" aria-hidden="true"><use href="#i-arrow-down-to-line"/></svg>Latest entry</button></div>
     </div>
 
     <div id="gc-all-panel" role="tabpanel" aria-labelledby="gc-all-tab" hidden>
-      <div class="gc-tools"><label class="fw-find"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="gc-find" placeholder="Search a name" aria-label="Search a value"></label></div>
+      <div class="gc-tools"><label class="fw-find"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="gc-find" placeholder="Search by name" aria-label="Search a value"></label></div>
       <div class="gc-all" id="gc-all"></div>
     </div>
 
     <!-- Settings kept in the sonde, RSM4x4. The form of the Firmware Builder comes in here, see ui/settings.js -->
     <div id="gc-settings-panel" role="tabpanel" aria-labelledby="gc-settings-tab" hidden>
       <header class="set-head">
-        <div><h1>Settings of the sonde <span class="badge" id="set-badge"></span></h1><p id="set-about"></p></div>
-        <button type="button" class="btn btn-slate" id="set-build"><svg class="ico" aria-hidden="true"><use href="#i-refresh-cw"/></svg>Settings of the build</button>
+        <div><h1>Radiosonde settings <span class="badge" id="set-badge"></span></h1><p id="set-about"></p></div>
+        <button type="button" class="btn btn-slate" id="set-build"><svg class="ico" aria-hidden="true"><use href="#i-refresh-cw"/></svg>Restore the build settings</button>
       </header>
       <div class="card set-wait" id="set-wait"><p id="set-wait-text" aria-live="polite"></p><button type="button" class="btn btn-slate" id="set-again" hidden><svg class="ico" aria-hidden="true"><use href="#i-refresh-cw"/></svg>Try again</button></div>
       <div id="set-form"></div>
@@ -367,29 +391,212 @@ keepSonde();
         <div class="fw-dock-in">
           <p id="set-say" aria-live="polite"></p>
           <button type="button" class="btn btn-slate" id="set-discard"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg>Discard</button>
-          <button type="button" class="btn btn-green" id="set-save"><svg class="ico" aria-hidden="true"><use href="#i-save"/></svg>Save in the sonde</button>
+          <button type="button" class="btn btn-green" id="set-save"><svg class="ico" aria-hidden="true"><use href="#i-save"/></svg>Save to the radiosonde</button>
         </div>
       </div>
     </div>
   </main>
 
-  <div class="gc-player" id="gc-player" hidden>
-    <button type="button" class="round" id="gc-pause" data-do="pause" aria-label="Pause"><svg class="ico" aria-hidden="true"><use href="#i-pause"/></svg></button>
-    <p><b>Simulated flight</b><span id="gc-clock">0:00:00</span></p>
-    <div class="track"><canvas id="gc-profile" aria-hidden="true"></canvas><input type="range" id="gc-seek" min="0" max="100" step="1" value="0" aria-label="Time of the flight"></div>
-    <div class="seg" role="group" aria-label="Speed"><button type="button" data-rate="1" aria-pressed="false">1×</button><button type="button" data-rate="10" aria-pressed="false">10×</button><button type="button" data-rate="60" aria-pressed="false">60×</button></div>
-    <button type="button" class="round" data-do="stop" aria-label="Leave the simulated flight"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
-  </div>
+  <div class="gc-player" id="gc-player" hidden></div>
 
   <div class="dialog-back hidden" id="gc-range" role="dialog" aria-modal="true" aria-labelledby="range-title">
     <div class="dialog">
-      <h3 id="range-title">Humidity range</h3>
+      <h3 id="range-title">Humidity range calibration</h3>
       <p id="range-text"></p>
-      <dl class="gc-range"><div><dt>Capacitance</dt><dd><b id="range-cap">–</b> pF</dd></div><div><dt>Humidity now</dt><dd><b id="range-now">–</b> %</dd></div><div><dt>Scale so far</dt><dd><b id="range-scale">–</b></dd></div></dl>
-      <div class="dialog-buttons"><button type="button" class="btn btn-slate" data-do="range-close">Stop</button><button type="button" class="btn btn-green" id="range-copy" data-do="range-copy">Use it in the builder</button></div>
+      <dl class="gc-range"><div><dt>Capacitance</dt><dd><b id="range-cap">–</b> pF</dd></div><div><dt>Current humidity</dt><dd><b id="range-now">–</b> %</dd></div><div><dt>Range scale</dt><dd><b id="range-scale">–</b></dd></div></dl>
+      <div class="dialog-buttons"><button type="button" class="btn btn-slate" data-do="range-close">Stop</button><button type="button" class="btn btn-green" id="range-copy" data-do="range-copy">Apply in the Firmware Builder</button></div>
     </div>
   </div>
 </div><!-- /app-gcs -->
+
+<!-- NFW SOUNDING PROTOCOL: filled in by ui/sounding.js -->
+<div id="app-sounding" class="hidden">
+  <div class="gc-bar">
+    <div class="gc-bar-in">
+      <i class="gc-lamp" id="sd-lamp" data-kind="idle"></i>
+      <p class="gc-title"><b id="sd-state">Sounding</b><span id="sd-source">No receiver connected</span></p>
+      <select class="input-base" id="sd-choice" aria-label="Radiosonde" hidden></select>
+      <dl class="gc-vitals">
+        <div><dt>UTC</dt><dd id="sd-utc">–</dd></div>
+        <div><dt>SNR</dt><dd id="sd-signal">–</dd></div>
+        <div><dt>Frames received</dt><dd id="sd-share">–</dd></div>
+        <div><dt>Last frame</dt><dd id="sd-age">–</dd></div>
+      </dl>
+      <button type="button" class="btn btn-green" data-do="connect"><svg class="ico" aria-hidden="true"><use href="#i-usb"/></svg><span>Connect</span></button>
+    </div>
+    <div class="gc-tabs" id="sd-tabs" role="tablist" aria-label="Sounding">
+      <button type="button" role="tab" id="sd-now-tab" data-tab="now" aria-controls="sd-now-panel" aria-selected="true">Overview</button>
+      <button type="button" role="tab" id="sd-profile-tab" data-tab="profile" aria-controls="sd-profile-panel" aria-selected="false" tabindex="-1">Profiles</button>
+      <button type="button" role="tab" id="sd-charts-tab" data-tab="charts" aria-controls="sd-charts-panel" aria-selected="false" tabindex="-1">Time series</button>
+      <button type="button" role="tab" id="sd-map-tab" data-tab="map" aria-controls="sd-map-panel" aria-selected="false" tabindex="-1">Map</button>
+      <button type="button" role="tab" id="sd-receiver-tab" data-tab="receiver" aria-controls="sd-receiver-panel" aria-selected="false" tabindex="-1">Receiver</button>
+      <button type="button" role="tab" id="sd-sonde-tab" data-tab="sonde" aria-controls="sd-sonde-panel" aria-selected="false" tabindex="-1">Radiosonde</button>
+      <button type="button" role="tab" id="sd-data-tab" data-tab="data" aria-controls="sd-data-panel" aria-selected="false" tabindex="-1">Data</button>
+    </div>
+  </div>
+
+  <main class="gc-main">
+    <section class="card sd-ask" id="sd-ask" hidden>
+      <div><h2>Session: verification required</h2><p>Received frames are stored on this server under a session code. With the code the flight can be followed live on other devices and opened again later. The session starts as soon as the characters are entered, frames received before that are included.</p></div>
+      <div id="sd-ask-form"></div>
+      <button type="button" class="link-btn" data-do="no-copy">Receive without a session</button>
+    </section>
+
+    <div id="sd-now-panel" role="tabpanel" aria-labelledby="sd-now-tab">
+      <section class="gc-now" id="sd-hero" data-kind="idle">
+        <canvas class="gc-sky" id="sd-sky" aria-hidden="true"></canvas>
+        <div class="gc-stage" id="sd-stage" aria-hidden="true"></div>
+        <div class="gc-words">
+          <h1 id="sd-title">Sounding</h1>
+          <p id="sd-text" aria-live="polite"></p>
+          <div class="gc-start" id="sd-start">
+            <button type="button" class="cta" id="sd-start-connect" data-do="connect"><svg class="ico" aria-hidden="true"><use href="#i-usb"/></svg><span>Connect receiver</span></button>
+            <button type="button" class="cta quiet" id="sd-play" data-do="play"><svg class="ico" aria-hidden="true"><use href="#i-circle-play"/></svg><span>Simulated flight</span></button>
+          </div>
+          <button type="button" class="link-btn" id="sd-continue" data-do="continue" hidden></button>
+          <button type="button" class="link-btn" id="sd-open-link" data-do="join">Open a session or a file</button>
+          <button type="button" class="link-btn" id="sd-guide-link" data-do="guide">Receiver setup</button>
+        </div>
+        <ol class="gc-steps" id="sd-steps"></ol>
+      </section>
+      <section class="card sd-flight" id="sd-phases" aria-label="Flight" hidden><div class="sd-status"><h2 id="sd-phase"></h2><p id="sd-phase-text" aria-live="polite"></p></div><ol id="sd-line"></ol></section>
+
+      <div class="gc-tiles">
+        <div class="gc-tile"><span id="sd-alt-name">Altitude (MSL)</span><p><b id="sd-alt">–</b><i>m</i></p><canvas id="sd-spark-alt"></canvas></div>
+        <div class="gc-tile"><span id="sd-pres-name">Pressure</span><p><b id="sd-pres">–</b><i>hPa</i></p><canvas id="sd-spark-pres"></canvas></div>
+        <div class="gc-tile"><span id="sd-air-name">Air temperature</span><p><b id="sd-air">–</b><i>°C</i></p><canvas id="sd-spark-air"></canvas></div>
+        <div class="gc-tile"><span id="sd-rh-name">Relative humidity</span><p><b id="sd-rh">–</b><i>%</i></p><canvas id="sd-spark-rh"></canvas></div>
+        <div class="gc-tile"><span id="sd-wind-name">Wind</span><p><b id="sd-wind">–</b><i>m/s</i></p><canvas id="sd-spark-wind"></canvas></div>
+        <div class="gc-tile"><span id="sd-climb-name">Vertical speed</span><p><b id="sd-climb">–</b><i>m/s</i></p><canvas id="sd-spark-climb"></canvas></div>
+      </div>
+
+      <div class="gc-grid map">
+        <section class="card gc-chart sd-skewt"><header><h2 data-help="Air temperature (orange) and dew point (blue) of the ascent against the pressure on a logarithmic scale. The lines of equal temperature lean to the right.&#10;Dashed: temperature of an air parcel lifted from the ground. To the right of the air temperature the parcel is buoyant; the shaded area corresponds to the CAPE.&#10;Thin lines: dry adiabats (orange), moist adiabats (green) and mixing ratio in g/kg (blue).">Skew-T log-p diagram</h2><ul class="sd-legend"><li data-c="temp">Temperature</li><li data-c="hum">Dew point</li><li data-c="lift">Surface parcel</li></ul></header><div class="plot"><canvas id="sd-skewt"></canvas></div></section>
+        <div class="sd-stack">
+        <section class="card gc-chart"><header><h2 data-help="End points of the wind vectors with increasing height above the ground, as means over 200 m. The rings give the wind speed in m/s, the numbers at the points the height in km.&#10;Long segments mean strong wind shear, a curved line means that the wind turns with height. RM: expected motion of a right-moving supercell.">Hodograph</h2><ul class="sd-legend"><li data-c="h1">0–1</li><li data-c="h2">1–3</li><li data-c="h3">3–6</li><li data-c="h4">6–12 km</li></ul></header><div class="plot sd-hodo"><canvas id="sd-hodograph"></canvas></div></section>
+        <section class="card"><header><h2>Flight data</h2></header><dl class="gc-rows one" id="sd-flight"></dl></section>
+        </div>
+      </div>
+
+      <h2 class="sd-heading">Analysis <span id="sd-analysed"></span></h2>
+      <div class="sd-analysis">
+        <section class="card wide"><header><h2>Parcel ascent</h2></header><div class="gc-scroll"><table class="sd-table"><thead><tr><th scope=col></th><th scope=col>Surface</th><th scope=col>Mixed layer</th><th scope=col>Most unstable</th></tr></thead><tbody id="sd-parcels"></tbody></table></div></section>
+        <section class="card"><header><h2>Stability indices</h2></header><dl class="gc-rows one" id="sd-stability"></dl></section>
+        <section class="card"><header><h2>Wind and shear</h2></header><dl class="gc-rows one" id="sd-shear"></dl></section>
+        <section class="card"><header><h2>Characteristic levels</h2></header><dl class="gc-rows one" id="sd-heights"></dl></section>
+        <section class="card"><header><h2>Temperature inversions</h2></header><div class="gc-scroll"><table class="sd-table"><thead><tr><th scope=col>Base</th><th scope=col>Top</th><th scope=col>Thickness</th><th scope=col>Δ T</th></tr></thead><tbody id="sd-inversions"></tbody></table></div></section>
+        <section class="card full"><header><h2>Standard pressure levels</h2></header><div class="gc-scroll"><table class="sd-table"><thead><tr><th scope=col>Pressure<i>hPa</i></th><th scope=col>Height<i>gpm</i></th><th scope=col>Temperature<i>°C</i></th><th scope=col>Dew point<i>°C</i></th><th scope=col>Humidity<i>%</i></th><th scope=col>Mixing ratio<i>g/kg</i></th><th scope=col>Pot. temperature<i>K</i></th><th scope=col>Wind<i>° / m/s</i></th></tr></thead><tbody id="sd-standard"></tbody></table></div></section>
+      </div>
+      <p class="gc-note sd-method">Parcels: pseudoadiabatic ascent with virtual temperature correction; mixed layer = lowest 100 hPa, most unstable parcel from the lowest 300 hPa. Tropopause after WMO. Storm motion and helicity after Bunkers et al. (2000), right-moving. Layers for shear, helicity and lapse rate are measured from the ground.</p>
+    </div>
+
+    <div id="sd-profile-panel" role="tabpanel" aria-labelledby="sd-profile-tab" hidden>
+      <div class="gc-tools"><div class="seg" role="group" aria-label="Part of the flight"><button type="button" data-way="up" aria-pressed="true">Ascent</button><button type="button" data-way="down" aria-pressed="false">Descent</button></div><p class="gc-none">Vertical axis: altitude above mean sea level, km</p></div>
+      <div class="sd-columns">
+        <section class="card gc-chart"><header><h2>Temperature</h2><ul class="sd-legend"><li data-c="temp">Air</li><li data-c="hum">Dew point</li></ul></header><div class="plot sd-column"><canvas id="sd-column-temp"></canvas></div></section>
+        <section class="card gc-chart"><header><h2>Relative humidity</h2></header><div class="plot sd-column"><canvas id="sd-column-rh"></canvas></div></section>
+        <section class="card gc-chart"><header><h2>Wind speed</h2></header><div class="plot sd-column"><canvas id="sd-column-speed"></canvas></div></section>
+        <section class="card gc-chart"><header><h2>Wind direction</h2></header><div class="plot sd-column"><canvas id="sd-column-from"></canvas></div></section>
+        <section class="card gc-chart"><header><h2>Vertical speed</h2></header><div class="plot sd-column"><canvas id="sd-column-climb"></canvas></div></section>
+        <section class="card gc-chart only-ozone"><header><h2>Ozone</h2></header><div class="plot sd-column"><canvas id="sd-column-ozone"></canvas></div></section>
+      </div>
+      <section class="card"><header><h2>Wind calculation</h2></header>
+        <div class="sd-form wide"><span class="sd-name" data-help="Distance between the balloon and the radiosonde. It determines the period of the swinging: 14.9 s for 55 m, 11.0 s for 30 m.&#10;Without an entry the length is determined from the measurements above 12 km. Until then 30 m is assumed."><label for="sd-string">Suspension length, balloon to radiosonde</label></span><span class="unit-wrap"><input type="number" class="input-base" id="sd-string" min="1" max="200" step="1" inputmode="decimal" placeholder="Auto"><span class="unit-label">m</span></span></div>
+        <p class="gc-note" id="sd-string-text"></p>
+      </section>
+    </div>
+
+    <div id="sd-charts-panel" role="tabpanel" aria-labelledby="sd-charts-tab" hidden>
+      <div class="gc-tools"><div class="seg" role="group" aria-label="Time range"><button type="button" data-span="300" aria-pressed="false">5 min</button><button type="button" data-span="3600" aria-pressed="false">1 h</button><button type="button" data-span="0" aria-pressed="true">Entire flight</button></div></div>
+      <div class="gc-grid two">
+        <section class="card gc-chart"><header><h2>Air temperature</h2><b id="sd-now-air">–</b></header><div class="plot" style="height:170px"><canvas id="sd-chart-air"></canvas></div></section>
+        <section class="card gc-chart"><header><h2>Relative humidity</h2><b id="sd-now-rh">–</b></header><div class="plot" style="height:170px"><canvas id="sd-chart-rh"></canvas></div></section>
+        <section class="card gc-chart"><header><h2>Pressure</h2><b id="sd-now-pres">–</b></header><div class="plot" style="height:170px"><canvas id="sd-chart-pres"></canvas></div></section>
+        <section class="card gc-chart"><header><h2>Altitude (MSL)</h2><b id="sd-now-alt">–</b></header><div class="plot" style="height:170px"><canvas id="sd-chart-alt"></canvas></div></section>
+        <section class="card gc-chart"><header><h2>Vertical speed</h2><b id="sd-now-climb">–</b></header><div class="plot" style="height:170px"><canvas id="sd-chart-climb"></canvas></div></section>
+        <section class="card gc-chart"><header><h2>Ground speed</h2><b id="sd-now-wind">–</b></header><div class="plot" style="height:170px"><canvas id="sd-chart-wind"></canvas></div></section>
+      </div>
+      <div class="gc-grid two only-ozone">
+        <section class="card gc-chart"><header><h2>Ozone partial pressure</h2><b id="sd-now-ozone">–</b></header><div class="plot" style="height:150px"><canvas id="sd-chart-ozone"></canvas></div></section>
+        <section class="card gc-chart"><header><h2>Ozone cell current</h2><b id="sd-now-cell">–</b></header><div class="plot" style="height:150px"><canvas id="sd-chart-cell"></canvas></div></section>
+      </div>
+      <div class="gc-grid four">
+        <section class="card gc-chart"><header><h2>Humidity sensor temperature</h2><b id="sd-now-sensor">–</b></header><div class="plot" style="height:84px"><canvas id="sd-chart-sensor"></canvas></div></section>
+        <section class="card gc-chart"><header><h2>Internal temperature</h2><b id="sd-now-inside">–</b></header><div class="plot" style="height:84px"><canvas id="sd-chart-inside"></canvas></div></section>
+        <section class="card gc-chart"><header><h2>Battery voltage</h2><b id="sd-now-batt">–</b></header><div class="plot" style="height:84px"><canvas id="sd-chart-batt"></canvas></div></section>
+        <section class="card gc-chart"><header><h2>Satellites used</h2><b id="sd-now-sats">–</b></header><div class="plot" style="height:84px"><canvas id="sd-chart-sats"></canvas></div></section>
+      </div>
+    </div>
+
+    <div id="sd-map-panel" role="tabpanel" aria-labelledby="sd-map-tab" hidden>
+      <div class="gc-grid map">
+        <section class="card gc-map-card"><div class="gc-map" id="sd-map"></div><p class="gc-none" id="sd-map-note">Ground track with launch, burst and landing positions</p></section>
+        <section class="card"><header><h2>GNSS position</h2><b id="sd-fix">–</b></header><dl class="gc-rows one" id="sd-place"></dl></section>
+      </div>
+      <section class="card"><header><h2>Satellites used</h2></header><div class="gc-systems" id="sd-systems"></div></section>
+    </div>
+
+    <div id="sd-receiver-panel" role="tabpanel" aria-labelledby="sd-receiver-tab" hidden>
+      <div class="gc-grid map">
+        <section class="card gc-chart"><header><h2 data-help="Received radio spectrum over time, newest line at the top. Each frame of the radiosonde appears as a bright block about 5 kHz wide.">Spectrogram</h2><b id="sd-now-offset"></b></header><div class="sd-fall"><canvas id="sd-waterfall" aria-label="Radio spectrum around the frequency, newest on top" role="img"></canvas><p id="sd-fall-note" class="gc-none">No receiver connected</p></div><ol class="sd-scale" id="sd-scale" aria-hidden="true"></ol>
+          <p class="gc-note">One frame per second, about 5 kHz wide. Carrier offsets of up to ±40 kHz are tracked automatically.</p></section>
+        <section class="card"><header><h2>Receiver settings</h2></header>
+          <div class="sd-form">
+            <label for="sd-frequency">Frequency</label><span class="unit-wrap"><input type="number" class="input-base" id="sd-frequency" min="24" max="1766" step="0.001" inputmode="decimal"><span class="unit-label">MHz</span></span>
+            <label for="sd-gain">Tuner gain</label><select class="input-base" id="sd-gain"><option value="">Automatic</option><option value="10">10 dB</option><option value="20">20 dB</option><option value="30">30 dB</option><option value="40">40 dB</option><option value="49">49 dB</option></select>
+            <label for="sd-ppm">Frequency correction</label><span class="unit-wrap"><input type="number" class="input-base" id="sd-ppm" min="-200" max="200" step="1"><span class="unit-label">ppm</span></span>
+            <label for="sd-bias">Bias tee (4.5 V)</label><label class="toggle"><input type="checkbox" id="sd-bias"><span class="toggle-slider"></span></label>
+          </div>
+          <p class="gc-note">Use a fixed gain near strong transmitters. The bias tee supplies an external preamplifier through the antenna connector. Keep it off with DC-shorted antennas such as loops.</p>
+        </section>
+      </div>
+      <div class="gc-grid two">
+        <section class="card gc-chart"><header><h2>Signal-to-noise ratio</h2><b id="sd-now-snr">–</b></header><div class="plot" style="height:170px"><canvas id="sd-chart-snr"></canvas></div></section>
+        <section class="card gc-chart"><header><h2>Corrected bytes per frame</h2><b id="sd-now-wrong">–</b></header><div class="plot" style="height:170px"><canvas id="sd-chart-wrong"></canvas></div></section>
+      </div>
+      <section class="card"><header><h2>Reception statistics</h2></header><dl class="gc-rows" id="sd-reception"></dl></section>
+    </div>
+
+    <div id="sd-sonde-panel" role="tabpanel" aria-labelledby="sd-sonde-tab" hidden>
+      <div class="gc-pair">
+        <section class="card"><header><h2>System status</h2></header><ul class="gc-checks" id="sd-checks"></ul><p class="gc-none" id="sd-checks-none">No data received</p></section>
+        <section class="card"><header><h2>Sensor readings</h2></header><dl class="gc-rows one" id="sd-raw"></dl></section>
+      </div>
+      <div class="gc-pair" id="sd-about"></div>
+      <p class="gc-none" id="sd-about-none">The configuration is transmitted in parts, one per frame, and appears here after a few seconds of reception.</p>
+    </div>
+
+    <div id="sd-data-panel" role="tabpanel" aria-labelledby="sd-data-tab" hidden>
+      <div class="gc-pair">
+        <section class="card"><header><h2>Export</h2></header>
+        <ul class="sd-formats">
+          <li><div><b>Raw frames (JSON)</b><p>All received frames, unmodified. Can be opened again on this page.</p></div><button type="button" class="btn btn-slate" data-save="json" disabled><svg class="ico" aria-hidden="true"><use href="#i-file-down"/></svg>Export</button></li>
+          <li><div><b>CSV</b><p>One line per frame: measurements, raw sensor readings, position and reception quality.</p></div><button type="button" class="btn btn-slate" data-save="csv" disabled><svg class="ico" aria-hidden="true"><use href="#i-file-down"/></svg>Export</button></li>
+          <li><div><b>WMO BUFR</b><p>Template 3 09 057, high-resolution ascent, as exchanged between weather services.</p></div><button type="button" class="btn btn-slate" data-save="bufr" disabled><svg class="ico" aria-hidden="true"><use href="#i-file-down"/></svg>Export</button></li>
+          <li><div><b>SHARPpy</b><p>Ascent profile for the sounding analysis program SHARPpy.</p></div><button type="button" class="btn btn-slate" data-save="spc" disabled><svg class="ico" aria-hidden="true"><use href="#i-file-down"/></svg>Export</button></li>
+          <li><div><b>KML</b><p>Flight path for Google Earth.</p></div><button type="button" class="btn btn-slate" data-save="kml" disabled><svg class="ico" aria-hidden="true"><use href="#i-file-down"/></svg>Export</button></li>
+        </ul></section>
+        <div class="sd-stack">
+        <section class="card"><header><h2>Session</h2><label class="toggle"><input type="checkbox" id="sd-copy" aria-label="Store the received frames on the server"><span class="toggle-slider"></span></label></header>
+          <p class="gc-none" id="sd-copy-text"></p>
+          <p class="sd-code" id="sd-code" hidden></p>
+          <button type="button" class="btn btn-slate" id="sd-copy-link" data-do="share" hidden><svg class="ico" aria-hidden="true"><use href="#i-link"/></svg><span>Copy link</span></button>
+          <div id="sd-verify"></div>
+        </section>
+        <section class="card"><header><h2>Open a session or a file</h2></header>
+          <p class="gc-none">With the session code of another device its flight can be followed live, or opened as a recording. Frames of the same radiosonde are merged, so parts received separately can be combined.</p>
+          <form class="sd-open" id="sd-by-code"><input class="input-base" id="sd-code-input" placeholder="Session code" aria-label="Session code" autocomplete="off" spellcheck="false"><button class="btn btn-slate"><svg class="ico" aria-hidden="true"><use href="#i-cloud-download"/></svg>Open session</button></form>
+          <div class="sd-open"><button type="button" class="btn btn-slate" data-do="open"><svg class="ico" aria-hidden="true"><use href="#i-folder-open"/></svg>Open file</button><button type="button" class="btn btn-slate" id="sd-clear" data-do="clear" disabled><svg class="ico" aria-hidden="true"><use href="#i-trash-2"/></svg>Clear data</button></div>
+          <p class="gc-none" id="sd-data-note" aria-live="polite"></p>
+          <input type="file" id="sd-file" accept=".json,application/json" hidden>
+        </section>
+        </div>
+      </div>
+    </div>
+
+  </main>
+  <div class="gc-player" id="sd-player" hidden></div>
+</div><!-- /app-sounding -->
 <!-- Icons: Lucide, ISC licence, see ui/ICONS-LICENSE -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></symbol>
@@ -417,7 +624,7 @@ keepSonde();
   <symbol id="i-keyboard" viewBox="0 0 24 24"><path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></symbol>
   <symbol id="i-layers-2" viewBox="0 0 24 24"><path d="M13 13.74a2 2 0 0 1-2 0L2.5 8.87a1 1 0 0 1 0-1.74L11 2.26a2 2 0 0 1 2 0l8.5 4.87a1 1 0 0 1 0 1.74z"/><path d="m20 14.285 1.5.845a1 1 0 0 1 0 1.74L13 21.74a2 2 0 0 1-2 0l-8.5-4.87a1 1 0 0 1 0-1.74l1.5-.845"/></symbol>
   <symbol id="i-lightbulb" viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></symbol>
-  <symbol id="i-list" viewBox="0 0 24 24"><path d="M3 5h.01"/><path d="M3 12h.01"/><path d="M3 19h.01"/><path d="M8 5h13"/><path d="M8 12h13"/><path d="M8 19h13"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M3 5h.01"/><path d="M3 12h.01"/><path d="M3 19h.01"/><path d="M8 5h13"/><path d="M8 12h13"/><path d="M8 19h13"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
   <symbol id="i-map-pin" viewBox="0 0 24 24"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></symbol>
   <symbol id="i-navigation" viewBox="0 0 24 24"><path d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z"/></symbol>
@@ -879,6 +1086,38 @@ keepSonde();
   </div>
 </div>
 
+<!-- SECTION 9b - NFW SOUNDING PROTOCOL -->
+<div class="card rsm4x4-only flight-only" id="sec-sounding" data-group="Radio">
+  <div class="card-header">
+    <svg class="ico" aria-hidden="true"><use href="#i-activity"/></svg>
+    <h3><span class="no">9b</span>NFW Sounding Protocol</h3>
+    <span class="tag">RSM4x4 only</span>
+  </div>
+  <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-5">
+    <div class="flex items-start gap-3 md:col-span-2">
+      <label class="toggle mt-1"><input type="checkbox" id="cfg-soundingEnable" data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
+      <div><span class="font-bold cursor-pointer" data-on-click="toggleCheck('cfg-soundingEnable')">Enable the NFW Sounding Protocol</span>
+      <p class="field-desc">For atmospheric soundings. One frame per second with all measurements, their raw values, position, velocity and state of the sonde: GFSK, 4800 bit/s, Reed-Solomon error correction. Received in the <a href="#sounding">Sounding</a> section with an RTL-SDR.</p></div>
+    </div>
+    <div><label class="field-label">Frequency</label><div class="unit-wrap"><input type="number" step="0.001" class="input-base font-mono" id="cfg-soundingFrequencyMhz" value="437.7" data-on-change="cfgChanged()"><span class="unit-label">MHz</span></div>
+      <p class="field-desc">The signal is 5.3 kHz wide (99 % of its power). Keep at least 15 kHz of distance from the other modes and from other sondes.</p></div>
+    <div><label class="field-label">Callsign</label><input type="text" class="input-base font-mono" id="cfg-soundingCallsign" value="N0CALL" maxlength="10" data-on-input="soundingCallInput(this)" data-on-change="cfgChanged()">
+      <p class="field-desc">Up to 10 letters, digits and <span class="font-mono">-</span>. Sent in every frame.</p></div>
+    <div><label class="field-label">Power</label><select class="input-base" id="cfg-soundingRadioPower" data-on-change="cfgChanged()">
+            <option value="0">0.8 mW (−1 dBm)</option>
+            <option value="1">1.6 mW (2 dBm)</option>
+            <option value="2">3 mW (5 dBm)</option>
+            <option value="3">6 mW (8 dBm)</option>
+            <option value="4">12 mW (11 dBm)</option>
+            <option value="5">25 mW (14 dBm)</option>
+            <option value="6">50 mW (17 dBm)</option>
+            <option value="7" selected>100 mW (20 dBm)</option>
+          </select>
+      <p class="field-desc">100 mW is recommended: the bit rate is 24 times that of Horus V3, so the receiver needs a considerably stronger signal.</p></div>
+    <p class="note md:col-span-2">The protocol has no time slots. Its frames are sent in the gaps between the other modes, which keep their schedule. With Horus V3 and APRS enabled at the default intervals the frames pause for 7 to 14 s at a time, so for a complete profile use it alone or with long intervals of the other modes. After landing one frame is sent every 10 s.</p>
+  </div>
+</div>
+
 <!-- SECTION 10 - FOX HUNT -->
 <h2 class="fw-group">Special modes</h2>
 <div class="card flight-only" id="sec-fox" data-group="Special modes">
@@ -1087,7 +1326,7 @@ keepSonde();
         <div class="text-right whitespace-nowrap"><span id="power-avg-value" class="font-mono font-bold">-- mA</span><div class="text-[10px]">continuous</div></div>
       </div>
 
-      <p class="field-desc mt-2">A transmission adds about <strong>75 mA</strong> while it lasts. This is not included in the average.</p>
+      <p class="field-desc mt-2">A transmission at 100 mW adds about <strong>75 mA</strong> while it lasts. The average includes only the NFW Sounding Protocol, which transmits 31 % of the time.</p>
     </div>
   </div>
 </div>
@@ -1808,7 +2047,7 @@ sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger</pre>
 </div><!-- /fw-cards -->
 
 <footer class="fw-foot build-only">
-  <p><strong>Privacy.</strong> The configuration is processed on this server and on your device and is not shared with third parties. Visitors and IP addresses are not tracked. Every build is kept on the server of the author with its log, configuration and message for the finder, to run the service, to find errors, and so that a phone held to the sonde can look it up.</p>
+  <p><strong>Privacy.</strong> The configuration is processed on this server and on your device and is not shared with third parties. Visitors and IP addresses are not tracked. Every build is kept on the server of the author with its log, configuration and message for the finder, to run the service, to find errors, and so that a phone held to the sonde can look it up. Soundings received on the Sounding page are kept there under a session code, with callsign and position, unless this is switched off; anyone with the code can open them.</p>
   <p><strong>Disclaimer.</strong> The author (Franek SP5FRA, Nevvman18) accepts no liability for flights and transmissions made with this firmware or software. You alone are responsible for following the rules for unmanned balloons and for radio transmissions in your country.</p>
   <p>GPL-3.0</p>
 </footer>

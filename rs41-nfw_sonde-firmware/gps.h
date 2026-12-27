@@ -91,13 +91,18 @@ struct GpsLocation : GpsField {
 public:
   float lat() { updated = false; return latDeg; }
   float lng() { updated = false; return lngDeg; }
-private:
-  float latDeg = 0, lngDeg = 0;
+  int32_t latE7() const { return lat1e7; }             // 1e-7 deg, exactly as received
+  int32_t lngE7() const { return lng1e7; }
   // Whole degrees and the rest apart, so that single precision loses nothing on the way
   static float fromE7(int32_t v) { return (float)(v / 10000000) + (float)(v % 10000000) / 1e7f; }
-  void set(int32_t lat1e7, int32_t lng1e7) {           // UBX lat/lon are 1e-7 deg
-    latDeg = fromE7(lat1e7);
-    lngDeg = fromE7(lng1e7);
+private:
+  float latDeg = 0, lngDeg = 0;
+  int32_t lat1e7 = 0, lng1e7 = 0;
+  void set(int32_t lat, int32_t lng) {                 // UBX lat/lon are 1e-7 deg
+    lat1e7 = lat;
+    lng1e7 = lng;
+    latDeg = fromE7(lat);
+    lngDeg = fromE7(lng);
     touch();
   }
 };
