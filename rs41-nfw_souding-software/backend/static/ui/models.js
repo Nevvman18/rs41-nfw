@@ -930,7 +930,7 @@ export function createPhone() {
     c.fillStyle = '#eff3f8'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.fillRect(0, 0, w, 206); c.fillStyle = '#d9e0e9'; c.fillRect(0, 204, w, 2); time(c, '#10161f');
     c.fillStyle = '#10161f'; font(c, 800, 36); c.fillText('RS41-NFW', 92, 168);
     c.beginPath(); c.arc(52, 146, 14, 0, 7); c.fill(); c.fillStyle = '#ff6b2c'; c.fillRect(47, 168, 10, 12);
-    c.fillStyle = '#5a6675'; font(c, 500, 27); c.fillText('X1234567, RS41-NFW v78', 34, 268);
+    c.fillStyle = '#5a6675'; font(c, 500, 27); c.fillText('X1234567, RS41-NFW v79', 34, 268);
     c.beginPath(); c.arc(64, 328, 30, 0, 7); c.fillStyle = '#dff3e6'; c.fill();
     c.beginPath(); c.moveTo(51, 329); c.lineTo(61, 339); c.lineTo(78, 318); c.strokeStyle = '#12804a'; c.lineWidth = 6; c.lineCap = c.lineJoin = 'round'; c.stroke();
     c.fillStyle = '#10161f'; font(c, 800, 54); c.fillText('Ready for launch', 116, 347);

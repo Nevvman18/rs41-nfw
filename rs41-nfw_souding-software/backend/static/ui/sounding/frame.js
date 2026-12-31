@@ -14,8 +14,10 @@ for (let i = 0, x = 1; i < 255; i++, x = x << 1 ^ (x & 0x80 ? 0x11D : 0)) { POWE
 const times = (a, b) => a && b ? POWER[LOG[a] + LOG[b]] : 0;
 const over = (a, b) => a ? POWER[LOG[a] + 255 - LOG[b]] : 0;
 
-// Corrects the 175 bytes in place. Returns how many were wrong, -1 = too many
-export function repair(bytes, unsure = []) {
+// Corrects the bytes in place, the last ones of which are the check bytes. Returns how many were wrong, -1 = too many.
+// The highest power belongs to the first byte. The frames of the factory have the same code with 24 check bytes, see factory.js
+export function repair(bytes, unsure = [], CODE = 64) {
+  const CODED = bytes.length;
   const syndromes = new Uint8Array(CODE);
   let clean = true;
   for (let j = 0; j < CODE; j++) {

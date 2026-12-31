@@ -10,8 +10,11 @@
 import { BAUD, BITS, Memory, SYNC, decode } from './frame.js';
 
 export const RATE = 240000, BELOW = 60000;                  // samples per second, tuned this far below the sonde
-const WIDE = RATE / 2, SYMBOL = WIDE / BAUD, DEVIATION = 3 * 625 * 26 / 30;      // the crystal of the sonde has 26 MHz, not 30
-const RING = 1 << 19, FFT = 1024, BIN = WIDE / FFT, FFTS = 6, BLOCK = FFT * FFTS;
+export const WIDE = RATE / 2;
+const SYMBOL = WIDE / BAUD, DEVIATION = 3 * 625 * 26 / 30;      // the crystal of the sonde has 26 MHz, not 30
+export const FFT = 1024;
+const RING = 1 << 19, BIN = WIDE / FFT, FFTS = 6;
+export const BLOCK = FFT * FFTS;                            // samples between two looks at the spectrum
 const REACH = Math.round(47000 / BIN);                      // bins on each side in which a sonde is looked for
 const HEAD = 8 * SYNC.length;                               // bits
 
@@ -56,9 +59,9 @@ for (let k = 0, phase = 0; k < HEAD; k++) {                 // the beginning of 
 
 /* ── Fourier transform ──────────────────────────────────────────────────────────────────────── */
 const COS = Float32Array.from({ length: FFT / 2 }, (_, i) => Math.cos(2 * Math.PI * i / FFT)), SIN = Float32Array.from({ length: FFT / 2 }, (_, i) => -Math.sin(2 * Math.PI * i / FFT));
-const HANN = Float32Array.from({ length: FFT }, (_, i) => .5 - .5 * Math.cos(2 * Math.PI * i / FFT));
-const REVERSED = Uint16Array.from({ length: FFT }, (_, i) => { let r = 0; for (let b = 1; b < FFT; b <<= 1) r = r << 1 | (i & b ? 1 : 0); return r; });
-function transform(re, im) {                                // in place, the input in REVERSED order
+export const HANN = Float32Array.from({ length: FFT }, (_, i) => .5 - .5 * Math.cos(2 * Math.PI * i / FFT));
+export const REVERSED = Uint16Array.from({ length: FFT }, (_, i) => { let r = 0; for (let b = 1; b < FFT; b <<= 1) r = r << 1 | (i & b ? 1 : 0); return r; });
+export function transform(re, im) {                                // in place, the input in REVERSED order
   for (let size = 2; size <= FFT; size <<= 1) {
     const half = size >> 1, step = FFT / size;
     for (let from = 0; from < FFT; from += size) for (let i = 0; i < half; i++) {

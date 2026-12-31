@@ -51,7 +51,7 @@ You need an RS41, an ST-Link and Chrome or Edge on a computer. The rest of this 
         * Received in the browser with an RTL-SDR, see [Sounding Protocol](https://nfw.flada.ovh/#sounding)
 * Thorough support of RS41 hardware, including GPS, radio, power circuitry, heaters etc., timers ...and:
 * **Precise atmospheric measurements from the original silver sensor boom** - external air **temperature** and **relative humidity**, read through hardware timers with custom correction algorithms, using **factory calibration** data, for fast, low-noise output!
-* **Usage of original Vaisala sensor stalk calibration data** - allows to reproduce readings 1:1 of what you see when you receive one! This is the default and recommended mode. Only if SondeHub has no data for your boom, let the sonde calibrate itself at the start (NFW calibration, less accurate, on all boards)
+* **Usage of original Vaisala sensor stalk calibration data** - allows to reproduce readings 1:1 of what you see when you receive one! This is the default and recommended mode. It comes from SondeHub, from the sonde itself before you flash it, or from a file. Only if none of them is possible, let the sonde calibrate itself at the start (NFW calibration, less accurate, on all boards)
 * **Corrections known from professional soundings** - heating of the temperature sensor by sunlight and by the airflow, slow response of the humidity sensor in the cold, dependence of the humidity sensor on air pressure, the ground-check factor of the RPM411 and its error in thin air
 * **Simple usage** of sensor boom - just type in the serial number in the sounding software and the firmware will be compiled ready-to-launch, without the need for any hard calibration procedures!
 * Automatic calibration modes - **temperature check**, **humidity check** and reconditioning - all automatic to ensure best accuracy
@@ -185,6 +185,7 @@ The page is plain HTML, CSS and JavaScript without a build step, in `rs41-nfw_so
 | `ui/power.js` | the power budget and the discharge curves of the Energizer L91 |
 | `ui/sounding/` | its parts: `stick.js`, `tuners.js` (FC0013 and E4000), `demod.js` and `worker.js` (from the RTL-SDR to frames), `frame.js` (layout of a frame), `flight.js` (levels and phases), `wind.js`, `profile.js` (analysis), `diagrams.js`, `export.js`, `session.js` |
 | `ui/map.js`, `ui/player.js`, `ui/help.js` | map, playback of the simulated flights, explanations behind the question marks |
+| `ui/factory.js`, `ui/subframe.js` | calibration without SondeHub: received from a sonde with factory firmware, or from a file. The decoder is `ui/sounding/factory.js` |
 | `ui/settings.js` | settings kept in the sonde. Uses the form of the Firmware Builder, which it gets from `lendForm()` in `app.js` |
 | `ui/sonde.js` | the page that a phone opens over NFC. The data of the sonde come in the address, see `nfcRefresh()` in the firmware, and its build from the server |
 | `ui/home.js`, `ui/guides.js`, `ui/site.css` | home page and guides |
@@ -200,6 +201,26 @@ The page is plain HTML, CSS and JavaScript without a build step, in `rs41-nfw_so
 </details>
 
 ## Firmware changelog
+
+<details>
+<summary><b>v79 - steady reference heating, battery estimate, calibration without SondeHub</b></summary>
+
+* **Reference area heating.** The heater was regulated only once in the main loop. During a transmission it stayed at its last level, often the strongest one, and the reference area became much too warm. The power is now regulated twice a second, also while the sonde transmits, and the stronger resistors are used only when the weaker ones are not enough. During the measurements the heater is off, as before, because it uses the same switches. The simulator now contains the reference area. The heat capacity of the real one is not known exactly, so every case ran with several values. Target 18 C:
+
+  | | v78 | v79 |
+  | --- | --- | --- |
+  | Highest temperature with the NFW Sounding Protocol, Horus V3 and APRS | 32-68 C | 18-20 C |
+  | Highest temperature with RTTY and Morse in addition | 35-93 C | 18-20 C |
+  | Highest temperature on RSM4x2 with Horus V3 and APRS | up to 59 C | 18-20 C |
+  | Mean temperature | | 18.0 C |
+
+  The frames of the Sounding Protocol now contain the mean heating power since the last report, so the power budget is right although the level changes often.
+* **Battery charge.** The estimate trusted the voltage too much. Cells with a voltage slightly below the curve of the manufacturer were shown with 34 % after two hours. The charge is now calculated from the consumption, and the voltage corrects it only near the end of the discharge. The same voltage curve now gives 87 % after two hours, without jumps. The estimate is made for new Energizer L91 cells.
+* **Calibration without SondeHub.** If SondeHub does not know a serial number, the Firmware Builder explains what to check. It can also receive the calibration from a sonde that still has its factory firmware, with an RTL-SDR: it searches from 400 to 406 MHz, collects the 51 parts, verifies the checksum, puts the calibration into the build and saves it as a file. It decodes the older and the newer frame format and the frames of an RS41-SGM. A saved file, or hexadecimal and Base64 text, can be loaded as well. Everything runs in the browser. In a recording of a real sonde it decoded 119 frames, as many as `rs41mod`, and its results for 55 calibrations are the same as those of the server. See the [manual](./fw/OPERATION_MANUAL.md#calibration-without-sondehub).
+* **Search engines.** The page has a description, an icon with a fixed address, `robots.txt` and a sitemap.
+* **Tests.** 48 random flights with a phone at the sonde (RSM4x4) and 48 random flights on RSM4x2 ran in the simulator without a crash or a hang.
+
+</details>
 
 <details>
 <summary><b>v78 - soundings, better measurements, reliability, new Sounding Software</b></summary>
@@ -473,6 +494,7 @@ The creator of this project isn't at all responsible for any kind of harm made b
 * [**RS41ng - issues discussion about new models and supporting them**](https://github.com/mikaelnousiainen/RS41ng/issues/92)
 * [*RS41HUP* - also inspiration](https://github.com/darksidelemm/RS41HUP)<br>
 * [*radiosonde_hardware* - made reversing the new version easier](https://github.com/bazjo/radiosonde_hardware)<br>
+* [*RS* - decoders of radiosondes by Zilog80. The frame layout of the factory RS41 comes from there](https://github.com/rs1729/RS)<br>
 * [*Horus Binary* - awesome HAB radio protocol](https://github.com/projecthorus/horusdemodlib)
 
 </details>

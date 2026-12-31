@@ -43,7 +43,7 @@ I wish You high, successful flights with a lot of data gathered with this firmwa
 Franek,
 Author of RS41-NFW
 */
-#define NFW_VERSION "RS41-NFW v78, GPL-3.0 Franek Lada (nevvman, SP5FRA)"  //This is the firmware version You are running
+#define NFW_VERSION "RS41-NFW v79, GPL-3.0 Franek Lada (nevvman, SP5FRA)"  //This is the firmware version You are running
 
 //===== Libraries and lib-dependant definitions (nothing to modify)
 /* No libraries are required to be installed, all dependencies are shipped within the project folder. */
@@ -378,6 +378,7 @@ bool _hrdStopRequested = false;
 bool calibrationError = false;
 int extHeaterPwmStatus = 0;
 int referenceHeaterStatus = 0;
+float referenceHeaterTarget = NAN;     // C, NAN = off, see referenceHeaterControl()
 
 // Weather station mode: averages of the last minute before a report, NAN without any sample
 struct StationMean {
@@ -760,6 +761,8 @@ void radioDisableTx() {
   radioTransmitting = false;
 }
 
+static void referenceHeaterControl();
+
 // The watchdog restarts a sonde that hangs, in the air as well: it transmits again within two
 // minutes. Started in setup(), it runs until the next reset and has to be fed at least every
 // 17 s, however fast its oscillator (30-60 kHz) happens to be. That is done below in yield(), so by
@@ -776,6 +779,7 @@ static void startWatchdog() {
 // The weather station has its own, stricter rule, see weatherStationLoop()
 static inline void feedWatchdog() {
   if (!weatherStationMode) IWDG->KR = 0xAAAA;
+  referenceHeaterControl();
 }
 
 // Called by every loop that waits, also by the one inside delay(). The processor sleeps until the
@@ -2874,17 +2878,19 @@ void initGPS() {
   }
 }
 
-// Function to select heater and change its state (on/off)
+static float    referenceHeaterDebt = 0;    // s of level 1 still to be given, less than 0 = given too much
+static uint32_t referenceHeaterGiven = 0;   // ms of level 1 given so far
+
+// Selects the resistors that heat the references: 0 - none, 1 - the weaker ones (75 Ohm), 2 - the stronger
+// ones (33 Ohm), 3 - all of them
 // [RS41-NFW-SA] Source-Available Module - NOT under GPL-3.0. See LICENSING.md and LICENSE.source-available.
 void selectReferencesHeater(int heatingMode) {
-  bool changed = (referenceHeaterStatus != heatingMode);
+  static uint32_t since = 0;
+  const uint32_t  now = realMillis();
+  referenceHeaterDebt -= referenceHeaterStatus * (now - since) * 0.001f;
+  referenceHeaterGiven += referenceHeaterStatus * (now - since);
+  since = now;
   referenceHeaterStatus = heatingMode;
-
-  if (changed && xdataPortMode == 1) {   // log only on an actual level change, not every call
-    xdataSerial.print("[info]: ref. heating ");
-    xdataSerial.print(heatingMode);
-    xdataSerial.println("/3");
-  }
 
   switch (heatingMode) {
     case 0:                            //all OFF
@@ -2931,6 +2937,58 @@ void selectReferencesHeater(int heatingMode) {
       break;
   }
 }
+
+static void referenceHeaterOff() {
+  referenceHeaterTarget = NAN;
+  selectReferencesHeater(0);
+}
+
+// Keeps the area of the reference resistors at its temperature. Called by everything that waits and for
+// every symbol of the long transmissions, because the area warms up by a few degrees within a second and
+// a transmission can take half a minute. Twice a second it computes the power that is needed, from the
+// error and its integral, and switches between the two nearest levels so that the mean is right. The
+// stronger resistors are therefore used only when the weaker ones are not enough. The time without
+// heating during a measurement counts as well.
+// [RS41-NFW-SA] Source-Available Module - NOT under GPL-3.0. See LICENSING.md and LICENSE.source-available.
+static void referenceHeaterControl() {
+  static uint32_t last = 0;
+  static float    integral = 0;
+  const uint32_t  passed = realMillis() - last;
+  if (isnan(referenceHeaterTarget) || passed < 500) return;
+  last += passed;
+
+  const float temperature = readThermistorTemp(), error = referenceHeaterTarget - temperature;
+  if (!(temperature > -100)) {                               // broken thermistor (-273 C)
+    selectReferencesHeater(0);
+    return;
+  }
+  const float seconds = min(passed, 2000UL) * 0.001f;
+  const float power   = constrain(0.3f * error + integral, 0.0f, 3.0f);
+  if (power < 3 || error < 0) integral = constrain(integral + 0.01f * error * seconds, 0.0f, 3.0f);
+
+  selectReferencesHeater(referenceHeaterStatus);             // counts the power given so far
+  referenceHeaterDebt = constrain(referenceHeaterDebt + power * seconds, -1.5f, 1.5f);
+  const int level = min((int)power + (referenceHeaterDebt > 0), 3);
+  if (level != referenceHeaterStatus) selectReferencesHeater(level);
+}
+
+#ifdef RSM4x4
+// For the frames of the Sounding Protocol: the mean level since the last call as a whole number. The level itself
+// changes from one half second to the next. What is lost by rounding is added the next time, so the mean over
+// some frames is right.
+static uint8_t referenceHeaterMean() {
+  static uint32_t since = 0, given = 0;
+  static float    rest = 0;
+  selectReferencesHeater(referenceHeaterStatus);             // counts the power given so far
+  const uint32_t now = realMillis();
+  if (now != since) rest += (float)(referenceHeaterGiven - given) / (now - since);
+  since = now;
+  given = referenceHeaterGiven;
+  const int level = constrain(roundToInt(rest), 0, 3);
+  rest = constrain(rest - level, -0.5f, 0.5f);
+  return level;
+}
+#endif
 
 // Battery below the cut-off voltage without a break for 10 s: not just a dip under load or a single
 // bad conversion, which would end the flight.
@@ -3467,8 +3525,10 @@ void sensorBoomHandler() {
     nfcWait();
 #endif
 
-    int lastReferenceHeaterStatus = referenceHeaterStatus;
-    selectReferencesHeater(0);
+    // The heater of the references uses the same switches
+    const int   lastReferenceHeaterStatus = referenceHeaterStatus;
+    const float lastReferenceHeaterTarget = referenceHeaterTarget;
+    referenceHeaterOff();
 
     measureReferences();
 
@@ -3517,6 +3577,7 @@ void sensorBoomHandler() {
 
     selectSensorBoom(0, 0);
     selectReferencesHeater(lastReferenceHeaterStatus);
+    referenceHeaterTarget = lastReferenceHeaterTarget;
   }
   else {
     selectSensorBoom(0, 0);
@@ -5009,7 +5070,7 @@ void flightHeatingHandler() {
 
   // After the flight there is nothing left to keep warm and dry, the battery has to last until the sonde is found
   if (hasLanded) {
-    selectReferencesHeater(0);
+    referenceHeaterOff();
     extHeaterHandler(false, 0, 0);
     return;
   }
@@ -5039,32 +5100,16 @@ void flightHeatingHandler() {
   }
 
   if (referenceHeating) {
-    float cutOutTemp = readThermistorTemp();  //maintaining reference area temperature of ~20*C
     // power optimisation stages lower the target during a fast fall after burst
-    float refTarget = referenceAreaTargetTemperature - ((heaterOptStage == 2) ? 6.0f : (heaterOptStage == 1) ? 3.0f : 0.0f);
-
-    if (cutOutTemp >= refTarget + 3 || cutOutTemp < -100) {
-      selectReferencesHeater(0);  // Heating off when target+3 < temperature, or with a broken thermistor (-273 C)
-    } else if (cutOutTemp > refTarget + 1 && cutOutTemp < refTarget + 3) {
-      selectReferencesHeater(1);  // Low power when target+3 > temperature > target+1
-    } else if (cutOutTemp <= refTarget + 1 && cutOutTemp > refTarget - 1) {
-      selectReferencesHeater(2);  // Medium power when target+1 >= temperature > target -1
-    } else if (cutOutTemp <= refTarget - 1 && cutOutTemp > refTarget - 3.5f) {
-      // If at low power (1), only increase to medium (2), not high (3)
-      if (referenceHeaterStatus < 2) {
-        selectReferencesHeater(2);  // Gradual increase from 1 to 2
-      } else {
-        selectReferencesHeater(3);  // If already at 2, allow 3
-      }
-    } else if (cutOutTemp <= refTarget - 3.5f) {
-      selectReferencesHeater(3);  // Ensure high power if temp drops too much
-    } else {
-      selectReferencesHeater(0);
-    }
+    referenceHeaterTarget = referenceAreaTargetTemperature - ((heaterOptStage == 2) ? 6.0f : (heaterOptStage == 1) ? 3.0f : 0.0f);
+    referenceHeaterControl();
 
     if (xdataPortMode == 1) {
       xdataSerial.print("[info]: RefHeat T=");
-      xdataPrint(cutOutTemp);
+      xdataPrint(readThermistorTemp());
+      xdataSerial.print(" power=");
+      xdataSerial.print(referenceHeaterStatus);
+      xdataSerial.print("/3");
       if (heaterOptStage > 0) {
         xdataSerial.print(" optStage=");
         xdataSerial.print(heaterOptStage);
@@ -5348,7 +5393,7 @@ void weatherStationLoop() {
         }
       }
     } else {
-      selectReferencesHeater(0);
+      referenceHeaterOff();
       extHeaterHandler(false, 0, 0);
     }
 
@@ -6222,7 +6267,7 @@ static void settingsSet(char* text) {
 // The exchange with Ground Control. Never returns.
 static void settingsSession() {
   radioDisableTx();
-  selectReferencesHeater(0);
+  referenceHeaterOff();
   humidityModuleHeaterPowerControl(0);
   ConfigLine("OPEN").crc();
 
@@ -6734,7 +6779,7 @@ static void soundingData() {
 
   if (inner) {
     put(255, 1);
-    put(referenceHeaterStatus, 1);
+    put(referenceHeaterMean(), 1);
     const float inside[] = {readThermistorTemp(), readRadioTemp(), readMcuTemperature()};
     for (const float t : inside) if (t > -100 && t < 190) value(t, 100, -32767, 32766, 2); else put(0x7FFF, 2);
     value(air ? solarCorrection : 0, 1000, -32767, 32767, 2);
@@ -7601,7 +7646,7 @@ void setup() {
 
   // Heaters OFF before the GPS powers up (see the note above). Done here, after the Si4032
   // is initialised, because on RSM4x2 the reference heater is switched through the Si4032.
-  selectReferencesHeater(0);   //turn off reference heating
+  referenceHeaterOff();
   extHeaterHandler(false, 0, 0);
   selectSensorBoom(0, 0);      //turn off all sensor boom measurement circuits
 

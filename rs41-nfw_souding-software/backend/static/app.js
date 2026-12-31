@@ -802,6 +802,7 @@ function setFactoryCalStatus(msg, ok) { say(document.getElementById('factory-cal
 // Typing a different serial invalidates a previously loaded calibration so the
 // user cannot accidentally compile sonde A's coefficients under sonde B's serial.
 function factoryCalDirty() {
+  document.getElementById('factory-help').classList.add('hidden');
   if (!factoryCal) return;
   const inp = document.getElementById('factory-serial');
   if (inp && factoryCal.serial && inp.value.trim().toUpperCase() !== factoryCal.serial.toUpperCase()) {
@@ -809,11 +810,61 @@ function factoryCalDirty() {
     applyRpm411Factor(null);
     const ro = document.getElementById('factory-cal-readout');
     if (ro) ro.classList.add('hidden');
-    setFactoryCalStatus('The serial number has changed. Download the calibration again before compiling.', null);
+    setFactoryCalStatus('The serial number has changed. Load the calibration again before compiling.', null);
   }
 }
 
 let calDownload = null;   // AbortController while a calibration is on its way
+
+// Takes a calibration into the build and shows what is in it: d as the server returns it, or ui/subframe.js
+function useFactoryCal(d, from) {
+  const c = d.cal || {}, t = d.telemetry || {}, ro = document.getElementById('factory-cal-readout');
+  document.getElementById('factory-help').classList.add('hidden');
+  // The humidity matrix (matrixU, 7x6) is required for factory RH - guard against a
+  // truncated/old backend response so we never compile a build with no RH surface.
+  if (!Array.isArray(c.factoryMatrixU) || c.factoryMatrixU.length !== 42) {
+    factoryCal = null;
+    setFactoryCalStatus('The humidity matrix (matrixU) is missing in this calibration, so it cannot be used.', false);
+    ro.classList.add('hidden');
+    return;
+  }
+  factoryCal = d;
+  applyRpm411Factor(d.rpm411);
+  const bits = [];
+  if (d.mainboard) bits.push('Board ' + d.mainboard);
+  if (t.subtype || d.variant) bits.push(t.subtype || d.variant);
+  if (t.temp !== undefined && t.temp !== null) bits.push('last temperature ' + t.temp + ' °C');
+  if (t.humidity !== undefined && t.humidity !== null) bits.push('humidity ' + t.humidity + ' %');
+  // Everything here comes from SondeHub, where anyone can upload data, from a radio signal or from a file, so it is
+  // only ever inserted as text, never as HTML.
+  const name = document.createElement('b');
+  name.textContent = d.serial;
+  const lines = [
+    ['Loaded calibration for ', name, from ? ` (${from})` : ''],
+    ['Reference resistors ' + c.factoryRefResistorLow + ' / ' + c.factoryRefResistorHigh + ' Ω, ' +
+     'reference capacitors ' + c.factoryRefCapLow + ' / ' + c.factoryRefCapHigh + ' pF'],
+    ['calT ' + Number(c.factoryCalT).toPrecision(6) + ', calibU0 ' + Number(c.factoryCalibU0).toPrecision(6)],
+    ['Humidity matrix: ' + c.factoryMatrixU.length + ' coefficients'],
+  ];
+  if (d.rpm411) lines.push(['Pressure module ' + d.rpm411.module + ', factor ' + d.rpm411.factor]);
+  if (bits.length) lines.push([bits.join(', ')]);
+  ro.replaceChildren();
+  lines.forEach((parts, i) => {
+    if (i) ro.append(document.createElement('br'));
+    ro.append(...parts);
+  });
+  ro.classList.remove('hidden');
+  setFactoryCalStatus('The calibration is loaded and goes into the firmware.', true);
+  cfgChanged();
+}
+
+// The part of the page that reads the calibration from a sonde or a file (ui/factory.js)
+function openFactoryReader() {
+  const panel = document.getElementById('fac');
+  panel.open = true;
+  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+document.getElementById('fac').addEventListener('toggle', () => load('factory'), { once: true });
 
 async function fetchSondeCal() {
   if (!ensureVerified(setFactoryCalStatus)) return;
@@ -828,52 +879,21 @@ async function fetchSondeCal() {
   const old = btn.innerHTML;
   btn.innerHTML = '<span class="spinner"></span> Downloading';
   setFactoryCalStatus('Asking SondeHub for ' + serial, null);
+  document.getElementById('factory-help').classList.add('hidden');
   const { signal } = calDownload = new AbortController();
   try {
     const r = await fetch('/api/sonde_cal/' + encodeURIComponent(serial), { headers: authHeaders(), signal });
     if (r.status === 401) { authExpired(setFactoryCalStatus); return; }
     const d = await r.json();
-    if (!d.ok) { factoryCal = null; setFactoryCalStatus(d.error || 'The calibration could not be downloaded.', false); return; }
-    factoryCal = d;
-    const c = d.cal || {}, t = d.telemetry || {};
-    // The humidity matrix (matrixU, 7x6) is required for factory RH - guard against a
-    // truncated/old backend response so we never compile a build with no RH surface.
-    if (!Array.isArray(c.factoryMatrixU) || c.factoryMatrixU.length !== 42) {
+    if (!d.ok) {
+      const unknown = r.status === 404;            // SondeHub answered, but has nothing under this number
       factoryCal = null;
-      setFactoryCalStatus('The humidity matrix (matrixU) is missing in this calibration, so it cannot be used.', false);
-      const ro0 = document.getElementById('factory-cal-readout'); if (ro0) ro0.classList.add('hidden');
+      document.getElementById('factory-cal-readout').classList.add('hidden');
+      setFactoryCalStatus(unknown ? `SondeHub has no calibration for ${serial}.` : d.error || 'The calibration could not be downloaded.', false);
+      document.getElementById('factory-help').classList.toggle('hidden', !unknown);
       return;
     }
-    applyRpm411Factor(d.rpm411);
-    const bits = [];
-    if (d.mainboard) bits.push('Board ' + d.mainboard);
-    if (t.subtype)   bits.push(t.subtype);
-    if (t.temp !== undefined && t.temp !== null) bits.push('last temperature ' + t.temp + ' °C');
-    if (t.humidity !== undefined && t.humidity !== null) bits.push('humidity ' + t.humidity + ' %');
-    const ro = document.getElementById('factory-cal-readout');
-    if (ro) {
-      // Everything here comes from SondeHub, where anyone can upload data, so it is
-      // only ever inserted as text, never as HTML.
-      const name = document.createElement('b');
-      name.textContent = d.serial || serial;
-      const lines = [
-        ['Loaded calibration for ', name, d.cached ? ' (stored copy)' : ''],
-        ['Reference resistors ' + c.factoryRefResistorLow + ' / ' + c.factoryRefResistorHigh + ' Ω, ' +
-         'reference capacitors ' + c.factoryRefCapLow + ' / ' + c.factoryRefCapHigh + ' pF'],
-        ['calT ' + Number(c.factoryCalT).toPrecision(6) + ', calibU0 ' + Number(c.factoryCalibU0).toPrecision(6)],
-        ['Humidity matrix: ' + c.factoryMatrixU.length + ' coefficients'],
-      ];
-      if (d.rpm411) lines.push(['Pressure module ' + d.rpm411.module + ', factor ' + d.rpm411.factor]);
-      if (bits.length) lines.push([bits.join(', ')]);
-      ro.replaceChildren();
-      lines.forEach((parts, i) => {
-        if (i) ro.append(document.createElement('br'));
-        ro.append(...parts);
-      });
-      ro.classList.remove('hidden');
-    }
-    setFactoryCalStatus('The calibration is loaded and goes into the firmware.', true);
-    cfgChanged();
+    useFactoryCal(d, d.cached ? 'stored copy' : '');
   } catch(e) {
     if (signal.aborted) return;
     factoryCal = null;
@@ -1190,7 +1210,7 @@ function collectConfig() {
 let lentForm = null;
 let formVersion = null;          // of the firmware in the sonde while the form is lent
 const formPlace = document.createComment('');
-const FORM_NOTES = ['factory-cal-status', 'factory-cal-readout', 'profile-status', 'profile-status-text', 'settings-load-status'];
+const FORM_NOTES = ['factory-cal-status', 'factory-help', 'factory-cal-readout', 'profile-status', 'profile-status-text', 'settings-load-status'];
 
 function formState() {
   if (calDownload) {
@@ -1226,12 +1246,13 @@ function clearForm(version) {
   profileUndo = [];
   clearProfileMarks();
   document.getElementById('factory-serial').value = '';
-  for (const id of ['factory-cal-status', 'factory-cal-readout', 'profile-status', 'settings-load-status']) document.getElementById(id).classList.add('hidden');
+  for (const id of ['factory-cal-status', 'factory-help', 'factory-cal-readout', 'profile-status', 'settings-load-status']) document.getElementById(id).classList.add('hidden');
 }
 
 function lendForm(host) {
   const form = document.getElementById('app-fw');
   lentForm = formState();
+  emit('form-lent');
   form.replaceWith(formPlace);
   host.append(form);
   form.classList.add('in-sonde');
@@ -1243,6 +1264,7 @@ function lendForm(host) {
 function returnForm() {
   const form = document.getElementById('app-fw'), state = formState(), own = lentForm;
   lentForm = null;
+  emit('form-lent');
   formPlace.replaceWith(form);
   form.classList.remove('in-sonde', 'verify');
   form.classList.toggle('hidden', currentPage !== 'fw');
@@ -1297,7 +1319,7 @@ function formProblem() {
   // The factory calibration needs the coefficients of the sonde, unless the boom is off: then nothing is measured
   if (cfgOn('sensorBoomEnable') && cfgField('sensorCalibrationMode').value === '2' && !(factoryCal && factoryCal.cal)) {
     updateSensorCalVisibility();
-    setFactoryCalStatus('Download the calibration of your sonde first. Choose the NFW calibration only if SondeHub has no data for it.', false);
+    setFactoryCalStatus('Load the calibration of your sonde first: from SondeHub, from the sonde itself or from a file. Choose the NFW calibration only if none of them is possible.', false);
     document.getElementById('sensorcal-mode-wrap').scrollIntoView({behavior:'smooth', block:'center'});
     return true;
   }
@@ -1852,7 +1874,7 @@ function loadSettingsText(text, name) {
 
     applyConfigToForm(cfg);   // applies the board (setPlatform) and every field
     configDirty = true;
-    if (factory && !factoryCal) setFactoryCalStatus('Download the calibration of this sonde again before compiling.', null);
+    if (factory && !factoryCal) setFactoryCalStatus('Load the calibration of this sonde again before compiling.', null);
     if ('finderMessage' in cfg) document.getElementById('finder-message').value = cfg.finderMessage;
     setStat(`${n} settings loaded from ${name}.`
       + ('mainTemperatureCorrectionC' in cfg ? ' The NFW calibration works differently since v78, so its automatic calibrations are on.' : ''), true);

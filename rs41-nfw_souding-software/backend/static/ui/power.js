@@ -48,33 +48,43 @@ export function hours(mA, t = 20, used = 0) {
   return (1 - used) * capacity(t, mA) * sum;
 }
 
-// Follows the cells through a flight: counts what they gave, and looks at what their voltage says about it. The voltage
-// is almost the same until 85 % are used, so it counts for little at first and decides at the end.
+const inverse = cell => { const i = VOLTS.findIndex(v => v < cell); return i < 0 ? 1 : i === 0 ? 0 : USED[i - 1] + (USED[i] - USED[i - 1]) * (VOLTS[i - 1] - cell) / (VOLTS[i - 1] - VOLTS[i]); };
+const MIDDLE = USED.slice(1).map((u, i) => (u + USED[i]) / 2), slope = used => between(used, MIDDLE, MIDDLE.map((_, i) => (VOLTS[i] - VOLTS[i + 1]) / (USED[i + 1] - USED[i])));      // V for all of the charge, without steps
+
+// Follows the cells through a flight: counts what they gave, and looks at how their voltage changes. The contacts, the
+// voltmeter of the sonde and the cells themselves make up to 0.25 V per cell of difference from the curves, which is more
+// than the voltage falls until 85 % are used. The difference is therefore learnt in the first 90 minutes and hardly
+// changes afterwards. Only the steep fall at the end, or a voltage far too low for the curves, corrects the count.
 // started: when the sonde was switched on, in the time of add(). What it took before the first data is estimated from the first ten minutes
 export class Supply {
-  constructor() { this.charge = this.counted = this.before = 0; this.at = this.first = this.mean = this.volts = this.started = null; }
+  constructor() { this.charge = this.counted = this.before = 0; this.at = this.first = this.mean = this.now = this.cell = this.offset = this.started = null; }
   add(at, mA, volts, t) {                                    // s, mA at 3 V, V, °C near the cells
     const passed = this.at === null ? 0 : at - this.at;
     this.at = at; this.first ??= at;
     if (!(passed >= 0 && passed < 3600)) return;                 // without reception the sonde goes on as before
     const now = drawn(mA, Math.max(1.6, volts || 3)), ease = (before, x, s) => before === null ? x : before + (x - before) * (1 - Math.exp(-passed / s));
     this.mean = ease(this.mean, mA, 600);
-    if (volts > 1) this.volts = ease(this.volts, volts, 60);
+    this.now = ease(this.now, now, 60);
     if (Number.isFinite(t)) this.t = ease(this.t ?? null, t, 60);
     this.charge += now * passed / 3600; this.counted += now * passed / 3600 / capacity(this.t ?? 20, now);
     if (this.started !== null && (!this.before || at - this.first < 600)) this.before = Math.max(0, this.first - this.started) / 3600 * drawn(this.mean, Math.max(1.6, volts || 3));
+    if (!(volts > 1)) return;
+    this.cell = ease(this.cell, volts / 2 + drop(this.t ?? 20, this.now), 300);
+    const difference = this.cell - between(this.used(), USED, VOLTS), most = .003 * passed / 3600;
+    this.offset = at - this.first < 5400 ? difference : this.offset + Math.max(-most, Math.min(most, difference - this.offset));
+    this.offset = Math.max(-.25, Math.min(.05, this.offset));
   }
+  used() { return Math.min(1, this.counted + this.before / capacity(this.t ?? 20, this.mean)); }              // by the count alone
   // { charge: mAh, used: 0 to 1, hours }, or null
   state() {
     if (this.mean === null) return null;
-    const t = this.t ?? 20, counted = Math.min(1, this.counted + this.before / capacity(t, this.mean));
+    const counted = this.used();
     let used = counted;
-    if (this.volts) {
-      const cell = this.volts / 2 + drop(t, this.mean), i = Math.max(1, VOLTS.findIndex(v => v < cell)), at = cell <= .8 ? 1 : cell >= VOLTS[0] ? 0 : USED[i - 1] + (USED[i] - USED[i - 1]) * (VOLTS[i - 1] - cell) / (VOLTS[i - 1] - VOLTS[i]);
-      const slope = cell <= .8 ? 13 : (VOLTS[i - 1] - VOLTS[i]) / (USED[i] - USED[i - 1]), sure = 1 / (.1 + .25 * counted) ** 2, seen = 1 / (.03 / slope) ** 2;
+    if (this.cell !== null) {
+      const at = inverse(this.cell - this.offset), sure = 1 / (.1 + .25 * counted) ** 2, seen = 1 / (.03 / slope(at)) ** 2;
       used = (counted * sure + at * seen) / (sure + seen);
     }
-    return { charge: this.charge + this.before, used, hours: hours(this.mean, t, used) };
+    return { charge: this.charge + this.before, used, hours: hours(this.mean, this.t ?? 20, used) };
   }
 }
 const lasting = h => h >= 10 ? `about ${number(h)}${SPACE}h` : h >= 1 ? `about ${number(h, 1)}${SPACE}h` : h > .15 ? `about ${number(60 * h)}${SPACE}min` : 'ending soon';
@@ -90,4 +100,4 @@ export function drawBudget(el, power, supply, volts) {
     make('p', { className: 'gc-note', textContent: 'The operating time and the charge assume that the cells were new when the radiosonde was switched on.' }),
     ...(protocol ? [make('p', { className: 'gc-note', textContent: `The NFW Sounding Protocol transmits ${number(100 * MODES.sounding.seconds / protocol.period)}${SPACE}% of the time and takes ${TRANSMITTER[protocol.power] ?? 75}${SPACE}mA during a frame.${protocol.period > 1 ? '' : ' A lower transmit power extends the operating time.'}` })] : []));
 }
-export const ABOUT = 'The current is an estimate from bench measurements of the RSM4x4 at 3 V and from the present power of the heaters. The radiosonde does not measure it.\nThe operating time and the charge assume two Energizer L91 lithium cells that were new when the radiosonde was switched on. They are calculated from the consumption since then, the temperature and the discharge curves of the manufacturer, and corrected with the measured voltage.\nTwo new cells have about 3.6 V without a load. In the radiosonde they fall to about 3.0 to 3.1 V within minutes, with less than 1 % of the charge used, and then stay near this voltage for hours. The voltage therefore does not show whether the cells are new or a quarter used. It becomes accurate only towards the end. If you start with used cells, the real values are lower.';
+export const ABOUT = 'The current is an estimate from bench measurements of the RSM4x4 at 3 V and from the present power of the heaters. The radiosonde does not measure it.\nThe operating time and the charge assume two Energizer L91 lithium cells that were new when the radiosonde was switched on. For used cells and for other types, such as alkaline or rechargeable ones, both are wrong. They are calculated from the consumption since then, the temperature and the discharge curves of the manufacturer, and corrected when the measured voltage begins to fall as it does at the end.\nTwo new cells have about 3.6 V without a load. In the radiosonde they fall to between 2.6 and 3.1 V in the first hour, depending on the load, the temperature and the contacts, and then stay near this voltage for hours. The voltage therefore does not show whether the cells are new or a quarter used. It becomes accurate only towards the end. If you start with used cells, the real values are lower.';

@@ -179,7 +179,7 @@ constexpr float aprsFreqTable[] = {432.5};
 // lowAltitudeFastTxMode uses the first entry only.
 
 char aprsCall[]   = "N0CALL";       // Your amateur radio callsign - USE UPPERCASE LETTERS ONLY (lowercase may not be decoded correctly; the firmware does not convert case)
-constexpr char aprsComment[] = " NFWv78";   // Comment appended to every APRS packet
+constexpr char aprsComment[] = " NFWv79";   // Comment appended to every APRS packet
 
 constexpr char aprsSsid          = 11;       // Callsign SSID
 constexpr char aprsDigi[]        = "WIDE2";  // Digipeater callsign
@@ -820,6 +820,9 @@ constexpr char    rpm411FactorModule[] = "";   // serial number of the module th
 
    Reference area heating:
      Keeps the PCB cutout with the reference resistors at referenceAreaTargetTemperature.
+     The power is regulated twice a second, also during transmissions. The stronger resistors
+     are used only when the weaker ones are not enough. The heater is off while the sensor boom
+     is measured, because it uses the same switches.
      Improves temperature reading accuracy at the cost of additional current.
      Recommended for flights ≤18 h with 2×AA batteries.
      Disable with 1×AA batteries or when the sensor boom is not installed.

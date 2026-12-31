@@ -412,7 +412,7 @@ function draw() {
   $('set-again').hidden = !on || !!busy;
   $('set-dock').hidden = !rows;
   const say = $('set-say'), missing = lentForm && cfgOn('sensorBoomEnable') && cfgField('sensorCalibrationMode').value === '2' && !factoryCal;
-  say.textContent = busy ? busy + (part ? ` ${Math.round(part * 100)} %` : '') : notice ? notice[0] : missing ? 'The factory calibration is not downloaded yet, see section 15.' : !n ? 'No changes.'
+  say.textContent = busy ? busy + (part ? ` ${Math.round(part * 100)} %` : '') : notice ? notice[0] : missing ? 'The factory calibration is not loaded yet, see section 15.' : !n ? 'No changes.'
     : `${n > 1 ? `${n} changes` : '1 change'}${on ? '' : ', kept until the radiosonde is connected'}: ${told(list).slice(0, 4).map(([name]) => name).join(', ')}${n > 4 ? ' and more' : ''}`;
   say.className = notice && !busy ? notice[1] === true ? 'say good' : notice[1] === false ? 'say bad' : 'say' : '';
   $('set-bar').style.transform = `scaleX(${busy ? part || .04 : 0})`;

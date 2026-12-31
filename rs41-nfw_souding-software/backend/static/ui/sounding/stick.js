@@ -27,6 +27,8 @@ export class Stick {
   // Call it from a click. Returns false when no stick was chosen, throws with a text for the user
   async open(settings) {
     this.settings = { ...settings };
+    if (Stick.busy) throw new Error('The receiver is in use on another page of this site. Disconnect it there first.');
+    Stick.busy = true;
     try {
       if (!navigator.usb) throw new Error('This browser does not support the WebUSB API');
       const provider = new RTL2832U_Provider();
@@ -35,6 +37,7 @@ export class Stick {
     } catch (e) {
       const why = reason(e);
       await this.device?.close().catch(() => {});
+      Stick.busy = false;
       if (!why) return false;
       throw new Error(why);
     }
@@ -85,6 +88,7 @@ export class Stick {
     await this.radio?.enableBiasTee(false).catch(() => {});      // no voltage on the antenna socket of a stick that nobody uses
     await this.radio?.close().catch(() => {});
     this.radio = null;
+    Stick.busy = false;
     this.onState('closed');
   }
 

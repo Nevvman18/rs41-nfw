@@ -4,8 +4,22 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>RS41-NFW - Versatile Radiosonde Firmware</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%88%3C/text%3E%3C/svg%3E">
-<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%88%3C/text%3E%3C/svg%3E">
+<meta name="description" content="Firmware for the Vaisala RS41 radiosonde. Atmospheric soundings with the factory calibration, Horus Binary, APRS, RTTY and Morse. Configure, compile, flash and receive in the browser.">
+<!-- Search engines and link previews. The icons are files with a fixed address, because Google
+     does not show one that is written into the page. -->
+<link rel="canonical" href="https://nfw.flada.ovh/">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any">
+<link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="RS41-NFW">
+<meta property="og:title" content="RS41-NFW - Versatile Radiosonde Firmware">
+<meta property="og:description" content="Firmware, web builder, ground control and sounding receiver for the Vaisala RS41 radiosonde.">
+<meta property="og:url" content="https://nfw.flada.ovh/">
+<meta property="og:image" content="https://nfw.flada.ovh/icon-512.png">
+<meta name="twitter:card" content="summary">
+<script type="application/ld+json" nonce="__CSP_NONCE__">{"@context":"https://schema.org","@type":"WebSite","name":"RS41-NFW","url":"https://nfw.flada.ovh/"}</script>
 <!-- For every request the backend fills in the address of the static files, which contains
      their version, and the CSP nonce that allows a script to run. -->
 <link rel="stylesheet" href="__ASSETS__/vendor/fonts/fonts.css">
@@ -170,7 +184,7 @@ keepSonde();
       <ol class="h-steps">
         <li><h3>Pick your board</h3><p>Open the Firmware Builder and choose the model printed on the board.</p><button class="link-btn" data-on-click="openGuide('board')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z" /><circle cx="12" cy="12" r="10" /></svg>Show me</button></li>
         <li><h3>Enter your callsign</h3><p>Then choose the modes and frequencies. Horus V3 decodes the weakest signals, APRS has the densest network of receivers.</p><button class="link-btn" data-on-click="openGuide('slots')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z" /><circle cx="12" cy="12" r="10" /></svg>Show me</button></li>
-        <li><h3>Enter the serial number of the boom</h3><p>It is printed on the silver strip that holds the sensors. The builder downloads the factory calibration of that sonde from SondeHub.</p><button class="link-btn" data-on-click="openGuide('serial')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z" /><circle cx="12" cy="12" r="10" /></svg>Show me</button></li>
+        <li><h3>Enter the serial number of the boom</h3><p>It is printed on the silver strip that holds the sensors. The builder downloads the factory calibration of that sonde from SondeHub. If SondeHub does not have it, the builder can receive it from the sonde.</p><button class="link-btn" data-on-click="openGuide('serial')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z" /><circle cx="12" cy="12" r="10" /></svg>Show me</button></li>
         <li><h3>Compile and flash</h3><p>Connect an ST-Link and flash the sonde from the browser. The protection of the factory firmware is removed automatically.</p><button class="link-btn" data-on-click="openGuide('stlink')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z" /><circle cx="12" cy="12" r="10" /></svg>Show me</button></li>
         <li><h3>Fly</h3><p>Switch the sonde on outdoors, check the readings in Ground Control and launch when the LED is green.</p><button class="link-btn" data-on-click="openGuide('launch')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z" /><circle cx="12" cy="12" r="10" /></svg>Show me</button></li>
       </ol>
@@ -1000,7 +1014,7 @@ keepSonde();
       <p class="field-desc">Separated by commas. Use the 70 cm APRS frequency of your region; the radio of the sonde cannot transmit on the 2 m band. Low-altitude fast transmission uses the first one.</p></div>
     <div><label class="field-label">Callsign</label><input type="text" class="input-base font-mono" id="cfg-aprsCall" value="N0CALL" maxlength="6" data-on-input="aprsCallInput(this)" data-on-change="cfgChanged()"><p class="field-desc">Up to 6 letters and digits. The SSID goes into the next field.</p></div>
     <div><label class="field-label">SSID</label><input type="number" class="input-base" id="cfg-aprsSsid" value="11" min="0" max="15" data-on-change="cfgChanged()"><p class="field-desc">11 is usual for a balloon, 13 for a weather station.</p></div>
-    <div class="md:col-span-2"><label class="field-label">Comment</label><input type="text" class="input-base font-mono" id="cfg-aprsComment" value=" NFWv78" maxlength="64" data-on-change="cfgChanged()"><p class="field-desc">Text at the end of every packet, shown next to the station on the map.</p></div>
+    <div class="md:col-span-2"><label class="field-label">Comment</label><input type="text" class="input-base font-mono" id="cfg-aprsComment" value=" NFWv79" maxlength="64" data-on-change="cfgChanged()"><p class="field-desc">Text at the end of every packet, shown next to the station on the map.</p></div>
     <div class="flight-only"><label class="field-label">Map icon</label>
       <select class="input-base" id="aprs-symbol-preset" data-on-change="aprsSymbolPreset()">
         <option value="O">Balloon</option>
@@ -1569,13 +1583,13 @@ keepSonde();
       <div class="mode-head">Sensor calibration mode</div>
       <p class="field-desc mb-2">The calculation is the same in both modes. The difference is where the calibration values of your boom come from.</p>
       <div class="text-xs leading-relaxed space-y-1.5 mb-3">
-        <div><strong>Factory (recommended):</strong> the coefficients that Vaisala determined for this boom, downloaded from SondeHub by serial number. This is the most accurate mode.</div>
-        <div><strong>NFW:</strong> less accurate, only for a boom that SondeHub does not know. The curves of the sensors are the same in every RS41, and the sonde measures the three numbers that differ most at every start: it compares its thermometers with the temperature that you enter and heats the humidity sensor to find its zero.</div>
+        <div><strong>Factory (recommended):</strong> the coefficients that Vaisala determined for this boom, downloaded from SondeHub by serial number, or received from the sonde before you flash it. This is the most accurate mode.</div>
+        <div><strong>NFW:</strong> less accurate, only for a boom whose factory calibration is not available. The curves of the sensors are the same in every RS41, and the sonde measures the three numbers that differ most at every start: it compares its thermometers with the temperature that you enter and heats the humidity sensor to find its zero.</div>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div><label class="field-label">Calibration mode</label>
           <select class="input-base" id="cfg-sensorCalibrationMode" data-on-change="sensorCalModeChanged()">
-            <option value="2" selected>2 - Factory (Vaisala, from SondeHub) (default, recommended)</option>
+            <option value="2" selected>2 - Factory (Vaisala) (default, recommended)</option>
             <option value="1">1 - NFW calibration (only without factory data)</option>
           </select>
         </div>
@@ -1586,12 +1600,60 @@ keepSonde();
           <input type="text" class="input-base font-mono sm:flex-1" id="factory-serial" placeholder="X1234567" maxlength="12" data-on-input="factorySerialInput(this)">
           <button class="btn btn-blue whitespace-nowrap" type="button" id="btn-fetch-cal" data-on-click="fetchSondeCal()"><svg class="ico" aria-hidden="true"><use href="#i-cloud-download"/></svg>Download from SondeHub</button>
         </div>
-        <p class="field-desc mt-1">The number is printed on the silver strip. SondeHub must have received this sonde at least once.</p>
+        <p class="field-desc mt-1">The number is printed on the housing and along the silver strip of the boom: one letter and seven digits. SondeHub must have received this sonde at least once.</p>
         <div class="note mt-2">
           The calibration belongs to the boom together with its board: Vaisala measured both of them at once. If the boom comes from another sonde, enter the number of the boom. The measurements are then usually right, but the differences between the two boards are not corrected.
         </div>
         <div id="factory-cal-status" class="text-xs mt-2 hidden"></div>
+        <div id="factory-help" class="note bad mt-2 hidden">
+          <strong>What to check</strong>
+          <ol class="fac-steps">
+            <li>Compare every character with the number on the sonde. It has one letter and seven digits, for example X1234567.</li>
+            <li>Use the number from the housing or from the silver strip of the boom. The circuit board and the RPM411 pressure module have numbers of their own, and SondeHub does not know them.</li>
+            <li>If the number is right, no receiver of SondeHub has collected the calibration of this sonde. A sonde that still has its factory firmware can send it to you directly.</li>
+          </ol>
+          <button class="btn btn-slate" type="button" data-on-click="openFactoryReader()"><svg class="ico" aria-hidden="true"><use href="#i-radio"/></svg>Read it without SondeHub</button>
+        </div>
         <div id="factory-cal-readout" class="text-xs mt-2 hidden font-mono leading-relaxed"></div>
+
+        <details class="flash-details" id="fac"><summary>Calibration without SondeHub: from the sonde or a file</summary>
+          <div class="flash-details-body">
+            <div class="fw-sub">Receive it from the sonde</div>
+            <p>An RS41 with its factory firmware transmits its calibration in 51 parts, one every second. Receive it <strong>before you flash RS41-NFW</strong>, because the sonde no longer sends it afterwards. You need an RTL-SDR receiver. Everything is decoded in your browser.</p>
+            <ol class="fac-steps">
+              <li>Connect the receiver with its antenna to the computer.</li>
+              <li>Switch the sonde on and put it about a metre away from the antenna. It needs no view of the sky.</li>
+              <li>Leave the frequency empty and press the button. The search takes up to a minute, the reception about another minute.</li>
+              <li>Switch the sonde off when the calibration is complete. It transmits in the band of the weather services.</li>
+            </ol>
+            <div class="fac-row">
+              <div class="unit-wrap"><input type="text" inputmode="decimal" class="input-base" id="fac-frequency" placeholder="Search 400 to 406" maxlength="8" autocomplete="off" aria-label="Frequency in MHz, empty to search"><span class="unit-label">MHz</span></div>
+              <button class="btn btn-blue" type="button" id="fac-connect"><svg class="ico" aria-hidden="true"><use href="#i-usb"/></svg><span id="fac-connect-text">Connect receiver</span></button>
+              <button class="btn btn-slate" type="button" id="fac-search" hidden><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg>Search again</button>
+            </div>
+            <div id="fac-live" hidden>
+              <div id="fac-grid" role="progressbar" aria-label="Received parts of the calibration" aria-valuemin="0" aria-valuemax="51" aria-valuenow="0"></div>
+              <dl class="fac-facts">
+                <div><dt>Parts</dt><dd id="fac-count"></dd></div><div><dt>Serial number</dt><dd id="fac-serial"></dd></div><div><dt>Frequency</dt><dd id="fac-place"></dd></div>
+                <div><dt>Battery</dt><dd id="fac-battery"></dd></div><div><dt>Frame format</dt><dd id="fac-format"></dd></div>
+              </dl>
+            </div>
+            <div id="fac-say" class="hidden" role="status"></div>
+            <div class="fac-row">
+              <button class="btn btn-blue" type="button" id="fac-use" hidden></button>
+              <button class="btn btn-slate" type="button" id="fac-save" hidden><svg class="ico" aria-hidden="true"><use href="#i-file-down"/></svg>Save the calibration as a file</button>
+            </div>
+
+            <div class="fw-sub fac-next">Load it from a file</div>
+            <p>The file contains the calibration memory of the sonde, 816 bytes, as this page saves it. The same data can also be pasted as hexadecimal or Base64 text. The checksum is verified, and the file stays on your computer.</p>
+            <div class="fac-row">
+              <button class="btn btn-slate" type="button" id="fac-open"><svg class="ico" aria-hidden="true"><use href="#i-folder-open"/></svg>Open a file</button>
+              <input type="file" id="fac-file" accept=".bin,.txt,.hex,text/plain,application/octet-stream" hidden>
+            </div>
+            <textarea class="input-base font-mono" id="fac-text" rows="3" maxlength="12000" spellcheck="false" autocomplete="off" placeholder="Paste the calibration here" aria-label="Calibration as text"></textarea>
+            <div class="fac-row"><button class="btn btn-slate" type="button" id="fac-paste">Use the text</button></div>
+          </div>
+        </details>
 
         <div class="mt-3 pt-3 border-t">
           <div class="fw-sub">Checks after switching on</div>
@@ -1756,7 +1818,7 @@ keepSonde();
     <div class="flex items-start gap-3">
       <label class="toggle mt-1"><input type="checkbox" id="cfg-referenceHeating" checked data-on-change="heatingToggle('cfg-referenceHeating')"><span class="toggle-slider"></span></label>
       <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-referenceHeating')">Reference area heating</span>
-      <p class="field-desc">Keeps the reference resistors and the capacitor of the measuring circuit at a constant temperature. Recommended for flights up to 18 h on two AA cells; switch it off with one cell or without a boom.</p></div>
+      <p class="field-desc">Keeps the reference resistors and the capacitor of the measuring circuit at a constant temperature. The power is regulated twice a second, also during transmissions. Recommended for flights up to 18 h on two AA cells; switch it off with one cell or without a boom.</p></div>
     </div>
     <div><label class="field-label">Reference target temperature</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-referenceAreaTargetTemperature" value="18" min="-40" max="40" data-on-change="cfgChanged()"><span class="unit-label">°C</span></div>
       <ul class="help-list mt-1">

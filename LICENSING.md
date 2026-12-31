@@ -58,6 +58,7 @@ Sensor boom:
 Heating:
 
 - `selectReferencesHeater`
+- `referenceHeaterControl`
 - `flightHeatingHandler`
 - `humidityModuleHeaterPowerControl`
 - `extHeaterHandler`

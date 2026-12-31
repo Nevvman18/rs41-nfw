@@ -224,7 +224,7 @@ const GUIDES = {
       { title: 'On the sensor boom', text: 'The number is printed along the silver strip: a letter and seven digits.', eye: [4.4, 13, 14], look: [-.8, 12.2, 1.2], set: { ...CLOSED, stick: 1, lean: 0 } },
       { title: 'On the case', text: 'The label on the front shows the same number, as long as the boom and the case belong together.', eye: [5, -5.6, 21], look: [.4, -5, 1], set: CLOSED,
         warn: 'The calibration belongs to the sensors. If the numbers differ, use the one on the boom.' },
-      { title: 'Enter it in the builder', text: 'The builder downloads the calibration that receivers of SondeHub collected while the sonde flew with its factory firmware. If nobody received the sonde, there is no data.', eye: [26, 8, 58], look: [0, 3, 0], set: CLOSED },
+      { title: 'Enter it in the builder', text: 'The builder downloads the calibration that receivers of SondeHub collected while the sonde flew with its factory firmware. If nobody received the sonde, the builder can receive the calibration from it with an RTL-SDR, before you flash it.', eye: [26, 8, 58], look: [0, 3, 0], set: CLOSED },
     ],
   },
   rpm411: {

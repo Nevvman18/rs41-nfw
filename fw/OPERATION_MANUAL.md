@@ -30,6 +30,7 @@ This manual describes how an RS41-NFW sonde behaves and how each feature works.
 * [Sensors and calibration](#sensors-and-calibration)
   * [Sensor boom](#sensor-boom)
   * [Sensor calibration mode (Vaisala calibration data vs NFW calibrations)](#sensor-calibration-mode-vaisala-calibration-data-vs-nfw-calibrations)
+  * [Calibration without SondeHub](#calibration-without-sondehub)
   * [Measurement corrections](#measurement-corrections)
   * [Temperature calibration](#temperature-calibration)
   * [Humidity calibration](#humidity-calibration)
@@ -303,7 +304,7 @@ A mode for atmospheric soundings, off by default (Section 9b). Horus and APRS se
 
 **Power consumption.** The protocol needs more energy than any other mode, because it transmits 37 % of the time. At 100 mW the radio takes about 75 mA during a frame, which is 28 mA on average. The rest of the sonde takes another 100 to 150 mA. At 12 mW the radio takes 47 mA during a frame, which is 17 mA on average. Between these two measured levels the average is estimated: 23 mA at 50 mW and 20 mA at 25 mW. After the landing, with a frame every 10 s, it is less than 3 mA. The *Radiosonde* tab of the Sounding Protocol section and the *Power and heaters* tab of Ground Control show the estimated power budget and the operating time left on two Energizer L91 cells. The time is calculated from the consumption since the sonde was switched on and the discharge curves in the handbook of the manufacturer (form 12004-A), and corrected with the measured voltage and temperature. With the default settings and the protocol switched on, two new cells last about 18 h near room temperature by this estimate.
 
-**Voltage and charge of the cells.** Two new L91 cells have about 3.6 V without a load. In the sonde they fall to about 3.0 to 3.1 V within minutes, with less than 1 % of the charge used, and then stay near this voltage for hours. The voltage therefore does not show whether the cells are new or a quarter used. The estimate assumes new cells at the start. If you start with used cells, the real charge and the operating time are lower than shown.
+**Voltage and charge of the cells.** Two new L91 cells have about 3.6 V without a load. In the sonde they fall to between 2.6 and 3.1 V in the first hour, depending on the cells and the current, and then stay near this voltage for hours. The voltage therefore does not show whether the cells are new or a quarter used. The charge is calculated from the consumption. The difference between the measured voltage and the curve of the manufacturer is learned in the first 90 minutes. After that the voltage corrects the charge only when it falls as it does at the end of the discharge, or when it is very low. The estimate assumes new cells at the start. If you start with used cells, the real charge and the operating time are lower than shown until the voltage begins to fall. For other types, such as alkaline or rechargeable cells, the estimate is wrong.
 
 **Next to other modes.** The protocol has no time slots. Horus, APRS and the others keep theirs, and the frames are sent in between. A frame is not started shortly before another mode transmits, unless there has been no frame for 10 s. The frames also wait while the sensor boom is read and while a phone reads the sonde. When only the protocol is enabled, the sonde sends 60 frames per minute. Together with Horus V3 and APRS at their default intervals it sends 32 per minute on average. There is then a pause about every 14 s, which usually lasts 7.5 s and never lasted longer than 11.5 s (12 simulated flights, from launch to landing). For a complete profile use the protocol alone or give the other modes long intervals. The [data recorder](#data-recorder) and the [low-altitude fast-TX](#low-altitude-fast-tx) send a frame between their packets.
 
@@ -341,13 +342,26 @@ The firmware also reads the **MCU's own internal temperature sensor** (both boar
 
 A master switch, `sensorCalibrationMode` (Section 15b), chooses where the numbers that belong to your sonde come from. The calculation and the corrections are the same in both modes, and both work on all boards.
 
-**Use the factory calibration whenever SondeHub has the data for your boom.** It is more accurate, and nothing has to be measured at the start.
+**Use the factory calibration whenever you can get it.** It is more accurate, and nothing has to be measured at the start. If SondeHub does not have it, the sonde can send it to you, see [Calibration without SondeHub](#calibration-without-sondehub).
 
 * **`2` - Vaisala factory (default, recommended).** Reproduces the boom's **original Vaisala factory calibration**, using the per-boom coefficients (temperature polynomials, the full humidity `matrixU` surface and its dependence on air pressure) downloaded from SondeHub by serial number. **Expected accuracy is the same you get from a normally received factory sonde.** The factory data belongs to one specific boom, so coefficients are never interchangeable between serials.
-* **`1` - NFW calibration (fallback).** Only for a boom whose factory data was never received by SondeHub. It is less accurate: up to 16 km the uncertainty of the temperature is 0.6 °C instead of 0.3 °C, and it depends on the air temperature entered for the start. The curves of the sensors are the same in every RS41 (checked on 434 sondes made from 2016 to 2026). Sondes differ mainly in three numbers: the scale of each of the two temperature sensors and the capacitance of the dry humidity sensor. The firmware measures them at every start-up, see [Temperature calibration](#temperature-calibration) and [Humidity calibration](#humidity-calibration).
+* **`1` - NFW calibration (fallback).** Only for a boom whose factory data is not on SondeHub and cannot be received from the sonde any more. It is less accurate: up to 16 km the uncertainty of the temperature is 0.6 °C instead of 0.3 °C, and it depends on the air temperature entered for the start. The curves of the sensors are the same in every RS41 (checked on 434 sondes made from 2016 to 2026). Sondes differ mainly in three numbers: the scale of each of the two temperature sensors and the capacitance of the dry humidity sensor. The firmware measures them at every start-up, see [Temperature calibration](#temperature-calibration) and [Humidity calibration](#humidity-calibration).
 
 > [!NOTE]
 > Factory mode is set up in the Sounding Software's sensor-boom section: choose *Factory (Vaisala)* and enter the serial **engraved on the silver measurement boom** (the central part of its structure, not the mainboard). For best results use a matching boom + sonde pair that share the same serial (printed on the styrofoam packaging and on the boom). You may also pair the boom with any mainboard and enter only the boom serial, but because the factory data also captures the original mainboard's small imperfections, expect a deviation of readings with a mismatched board (from empirical home testing) - it may equally well read perfectly, this is just the worst case to be aware of.
+
+#### Calibration without SondeHub
+
+SondeHub has the calibration of a sonde only if its receivers collected all parts of it during a flight. If the download finds nothing, first check the number: it has one letter and seven digits, and it is printed on the housing and along the silver strip of the boom. The numbers on the circuit board and on the RPM411 are different ones, which SondeHub does not know.
+
+If the number is right, open *Calibration without SondeHub* below the serial number in the Firmware Builder. There are two ways:
+
+* **From the sonde.** As long as an RS41 has its factory firmware, it transmits its calibration all the time, in 51 parts, one part every second. The page receives them with an RTL-SDR, as in the [NFW Sounding Protocol section](#nfw-sounding-protocol-rsm4x4--rsm4x5). Do this **before you flash RS41-NFW**. Switch the sonde on, put it about a metre away from the antenna and press *Connect receiver*. Without a frequency the page searches from 400 to 406 MHz, which takes up to a minute. When all parts have arrived and the checksum is right, the calibration goes into the build. Save it as a file for the next time.
+  * Older and newer sondes differ in the format of the GNSS data. The page recognises both formats, also the frames of an RS41-SGM, in which the position is encrypted but the calibration is not.
+  * If the sonde sends another number than the one you have entered, the calibration is not used until you confirm it.
+* **From a file.** The file contains the calibration memory of the sonde: 816 bytes, or 800 without the part that changes during the flight. The same data can be pasted as hexadecimal or Base64 text.
+
+All of this runs in the browser. The checksum of the factory and the range of the values are verified, and only the coefficients are sent to the server, with the other settings of the build. The receiver works in Chrome and Edge, a file in every browser.
 
 In factory mode the NFW start-up calibrations (temperature, zero humidity, humidity range) are **not** run - the factory coefficients are absolute. Instead, two optional **self-checks** run on start-up. They never change a reading; they only raise a diagnostic flag:
 
@@ -446,8 +460,10 @@ The first column is the data sheet of the RS41-SGP (B212710EN-C). The other two 
 
 ### Heating
 
-Two independent heaters (Section 19), both PWM / PID controlled:
+Two independent heaters (Section 19), both regulated:
 * **Reference area heating** (`referenceHeating`): keeps the PCB cutout (where the reference resistors sit) near `referenceAreaTargetTemperature` to improve temperature accuracy. Guideline targets: 18 C with the original Vaisala styrofoam housing, 8 C with an improvised wind cover, 0 C for a bare PCB (very power-hungry). Recommended for flights up to about 18 h on 2xAA; disable on 1xAA or without the boom.
+  * *Regulation.* The heater has two groups of resistors, 75 Ohm and 33 Ohm, and therefore three levels: the weaker group, the stronger one, or both. Twice a second the firmware computes the power that is needed and switches between the two nearest levels, so that the mean is right. This continues during transmissions. In mild weather the stronger group is never used.
+  * *Measurements.* The heater uses the same switches as the measuring circuit, so it is off while the sensor boom is read. The regulation takes these pauses into account. With only the NFW Sounding Protocol enabled the boom is read almost all the time, and about a quarter of the time is left for heating. In the cold the area then stays below its target.
 * **Humidity module heating** (`humidityModuleHeating`): keeps the sensor `defrostingOffset` K (default 5 K) above air temperature, as the factory firmware does, preventing frost and condensation. More heating would only magnify the errors of the sensor. Activates below `humidityModuleHeatingTemperatureThreshold`. Recommended whenever the boom is installed. The PID constants live in Section 25; do not change them unless you know what you are doing.
 
 One shared power feature on top of them:
@@ -615,7 +631,7 @@ After its flight a sonde still has a very good thermometer and hygrometer and, w
 **Reports.** Every `stationReportInterval` (default 600 s) the station sends the averages of the last minute, on all frequencies of `aprsFreqTable`. Each interval is changed by a random time of up to `stationReportSpread` (default 30 s), so that two stations do not keep talking over each other. A report looks like this:
 
 ```
-!5213.78N/02100.73E_.../...g...t037h84b10148 U=2999mV  NFWv78
+!5213.78N/02100.73E_.../...g...t037h84b10148 U=2999mV  NFWv79
 ```
 
 It means 37 F (2.8 C), 84 %RH and 1014.8 hPa at sea level; the dots stand for the wind, which the sonde cannot measure. A value that is not known is left out. With `aprsEnable = false` the radio stays silent.
