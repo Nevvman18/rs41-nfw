@@ -75,7 +75,8 @@ export class Supply {
     this.offset = Math.max(-.25, Math.min(.05, this.offset));
   }
   used() { return Math.min(1, this.counted + this.before / capacity(this.t ?? 20, this.mean)); }              // by the count alone
-  // { charge: mAh, used: 0 to 1, hours }, or null
+  // { charge: mAh, used: 0 to 1, hours, low }, or null. low: { used, hours } if the cells were not new. It is there only when
+  // the voltage is so far below the curve that this is possible. The voltage alone cannot tell old cells from bad contacts
   state() {
     if (this.mean === null) return null;
     const counted = this.used();
@@ -84,7 +85,9 @@ export class Supply {
       const at = inverse(this.cell - this.offset), sure = 1 / (.1 + .25 * counted) ** 2, seen = 1 / (.03 / slope(at)) ** 2;
       used = (counted * sure + at * seen) / (sure + seen);
     }
-    return { charge: this.charge + this.before, used, hours: hours(this.mean, this.t ?? 20, used) };
+    const left = u => hours(this.mean, this.t ?? 20, u), worst = this.cell === null ? 0 : inverse(this.cell);
+    const low = this.at - this.first > 1200 && this.offset < -.08 && worst > used + .15 ? { used: worst, hours: left(worst) } : null;
+    return { charge: this.charge + this.before, used, hours: left(used), low };
   }
 }
 const lasting = h => h >= 10 ? `about ${number(h)}${SPACE}h` : h >= 1 ? `about ${number(h, 1)}${SPACE}h` : h > .15 ? `about ${number(60 * h)}${SPACE}min` : 'ending soon';
@@ -98,6 +101,7 @@ export function drawBudget(el, power, supply, volts) {
     make('div', { className: 'sd-power-bar', ariaHidden: 'true' }, ...power.parts.map(([name, mA, c]) => { const i = colour(c); i.title = `${name}: ${number(mA)} mA`; i.style.flexGrow = mA; return i; })),
     make('ul', { className: 'sd-power-list' }, ...power.parts.map(([name, mA, c]) => make('li', {}, colour(c), make('span', { textContent: name }), make('b', { textContent: `${number(mA)}${SPACE}mA` })))),
     make('p', { className: 'gc-note', textContent: 'The operating time and the charge assume that the cells were new when the radiosonde was switched on.' }),
+    ...(state?.low ? [make('p', { className: 'note bad mt-2', textContent: `The voltage is lower than expected for new cells. If they were already used, only ${number(100 * (1 - state.low.used))}${SPACE}% of the charge may be left${state.low.hours > .15 ? `, enough for ${lasting(state.low.hours)}` : ''}.` })] : []),
     ...(protocol ? [make('p', { className: 'gc-note', textContent: `The NFW Sounding Protocol transmits ${number(100 * MODES.sounding.seconds / protocol.period)}${SPACE}% of the time and takes ${TRANSMITTER[protocol.power] ?? 75}${SPACE}mA during a frame.${protocol.period > 1 ? '' : ' A lower transmit power extends the operating time.'}` })] : []));
 }
-export const ABOUT = 'The current is an estimate from bench measurements of the RSM4x4 at 3 V and from the present power of the heaters. The radiosonde does not measure it.\nThe operating time and the charge assume two Energizer L91 lithium cells that were new when the radiosonde was switched on. For used cells and for other types, such as alkaline or rechargeable ones, both are wrong. They are calculated from the consumption since then, the temperature and the discharge curves of the manufacturer, and corrected when the measured voltage begins to fall as it does at the end.\nTwo new cells have about 3.6 V without a load. In the radiosonde they fall to between 2.6 and 3.1 V in the first hour, depending on the load, the temperature and the contacts, and then stay near this voltage for hours. The voltage therefore does not show whether the cells are new or a quarter used. It becomes accurate only towards the end. If you start with used cells, the real values are lower.';
+export const ABOUT = 'The current is an estimate from bench measurements of the RSM4x4 at 3 V and from the present power of the heaters. The radiosonde does not measure it.\nThe operating time and the charge assume two Energizer L91 lithium cells that were new when the radiosonde was switched on. For used cells and for other types, such as alkaline or rechargeable ones, both are wrong. They are calculated from the consumption since then, the temperature and the discharge curves of the manufacturer, and corrected when the measured voltage begins to fall as it does at the end.\nTwo new cells have about 3.6 V without a load. In the radiosonde they fall to between 2.6 and 3.1 V in the first hour, depending on the load, the temperature and the contacts, and then stay near this voltage for hours. The voltage therefore does not show whether the cells are new or a quarter used. It becomes accurate only towards the end. If you start with used cells, the real values are lower. When the voltage is much lower than expected for new cells, the page also shows how little may be left.';
