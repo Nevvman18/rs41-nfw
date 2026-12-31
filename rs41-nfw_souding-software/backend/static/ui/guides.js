@@ -277,7 +277,7 @@ const GUIDES = {
     build: stage => bench(stage),
     steps: [
       { title: 'Switch it on', text: 'Press the button under the power symbol briefly, or hold a phone with NFC against the lower part of its back. The LED lights up red.', eye: [5, -6, 24], look: [0, -4.6, 1], set: { ...CLOSED, led: 'red' } },
-      { title: 'Blinking orange: calibration', text: 'The sonde cleans the humidity sensor at 140 °C and measures its zero.', eye: [15, 10, 40], look: [-.6, 4, 2], set: { ...CLOSED, led: 'wait', heat: 1 },
+      { title: 'Blinking orange: calibration', text: 'The sonde cleans the humidity sensor at 145 °C and measures its zero.', eye: [15, 10, 40], look: [-.6, 4, 2], set: { ...CLOSED, led: 'wait', heat: 1 },
         warn: 'Do not touch the sensors until a minute after the blinking has stopped.', labels: s => [[s.sonde.getObjectByName('humidity'), 'Very hot', 70, -20]] },
       { title: 'Five green blinks: ready', text: 'The start-up is finished and transmission begins.', eye: [5, -6, 24], look: [0, -4.6, 1], set: { ...CLOSED, led: 'five' } },
       { title: 'Orange: waiting for satellites', text: 'Fewer than five satellites are in use. Put the sonde outdoors with a free view of the sky.', eye: [5, -6, 24], look: [0, -4.6, 1], set: { ...CLOSED, led: 'orange' } },

@@ -127,7 +127,7 @@ LED meaning during **normal operation**:
 
 LED meaning during **start-up and calibration**:
 * **Solid red** - hardware initialisation right after power-on.
-* **Blinking orange** - a calibration is in progress (temperature / reconditioning / zero-humidity). During reconditioning and zero-humidity the module is hot (~140 C) - keep clear of the boom.
+* **Blinking orange** - a calibration is in progress (temperature / reconditioning / zero-humidity). During reconditioning and zero-humidity the module is hot (up to ~145 C) - keep clear of the boom.
 * **Red blinks** - an error during start-up or calibration (e.g. sensor-boom fault or calibration error). Check the log.
 * **5 quick green blinks** - boot complete, system started and entering normal operation.
 
@@ -366,7 +366,7 @@ All of this runs in the browser. The checksum of the factory and the range of th
 In factory mode the NFW start-up calibrations (temperature, zero humidity, humidity range) are **not** run - the factory coefficients are absolute. Instead, two optional **self-checks** run on start-up. They never change a reading; they only raise a diagnostic flag:
 
 * **Temperature check** (`factoryTemperatureCheck`, runs first): compares the main and heater temperature sensors and flags an error if they differ by more than 3 C. It auto-retries up to twice before flagging. Start-up only - it cannot be re-run from Ground Control, because by then the humidity check may have heated the boom.
-* **Humidity check** (`factoryHumidityCheck`): heats the sensor to ~138 C and keeps it there for 30 s (reconditioning, counted from the moment it passes 115 C), then holds ~135 C and verifies a bone-dry reading below 3 %RH (Vaisala calls it zero-humidity check). The whole check takes about a minute. It flags an error if the sensor does not exceed 115 C within a minute, or if the hot sensor does not read dry. This one **can** be re-run from Ground Control if needed.
+* **Humidity check** (`factoryHumidityCheck`): heats the sensor to ~145 C and keeps it there for 30 s (reconditioning, counted from the moment it passes 115 C), then lets it cool to ~140 C, holds that temperature and verifies a bone-dry reading below 4 %RH (Vaisala calls it zero-humidity check). The whole check takes about a minute. It flags an error if the sensor does not exceed 115 C within a minute, or if the hot sensor does not read dry. This one **can** be re-run from Ground Control if needed.
 
 Ground Control recognises the mode and offers the matching commands: the full set for the NFW calibration, or only the humidity check. *Is everything in order?* lists the state of the boom and of every check.
 
@@ -645,7 +645,7 @@ It means 37 F (2.8 C), 84 %RH and 1014.8 hPa at sea level; the dots stand for th
 4. *Calibration.* Use the factory calibration. With the NFW calibration, let the sonde calibrate itself once indoors, enter the measured `mainTemperatureScale`, `extHeaterTemperatureScale` and `drySensorCapacitance` in the settings and switch the automatic calibration off. Otherwise the station would calibrate again after every power cut and assume that the air has the temperature entered as `environmentStartupAirTemperature`.
 5. *Power.* On two AA cells a station lasts a day or two, so for a permanent one use a 3 V supply. It needs about 0.1 A, and up to 0.6 A for a minute while the sensor is cleaned. Bridge the pads of the button and leave `buttonMode = 0`, so that the station starts by itself after a power cut. When the cable port is off (`xdataPortMode = 0`), the station measures only during the two minutes before each report, which saves the battery.
 
-**Cleaning.** A humidity sensor left outdoors collects water and dirt and starts to read too high. The station heats it to about 138 C for 30 s, like the start-up check does, at least every `stationReconditioningHours` (default 24, `0` = never). It does so earlier when the sensor stays wet: after 30 minutes above 102 %RH or 3 hours above 97 %RH, and if that does not help, again after 2, 4 and then every 8 hours. The heat disturbs the readings, so the temperature is not reported for 3 minutes and the humidity for 5 minutes. Reports sent every 10 minutes are not affected.
+**Cleaning.** A humidity sensor left outdoors collects water and dirt and starts to read too high. The station heats it to about 145 C for 30 s, like the start-up check does, at least every `stationReconditioningHours` (default 24, `0` = never). It does so earlier when the sensor stays wet: after 30 minutes above 102 %RH or 3 hours above 97 %RH, and if that does not help, again after 2, 4 and then every 8 hours. The heat disturbs the readings, so the temperature is not reported for 3 minutes and the humidity for 5 minutes. Reports sent every 10 minutes are not affected.
 
 **Status LED.** A short flash every 30 s: green - all is well, orange - the position is not known yet, red - a fault (sensor boom, RPM411, start-up check or low battery). The LED is dark in between. While the humidity sensor is cleaned, it blinks orange for about a minute, also with `ledStatusEnable = false`.
 

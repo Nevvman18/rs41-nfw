@@ -312,7 +312,7 @@ constexpr int8_t   foxHuntRadioPower        = 7;     // TX power (see Pip sectio
               QNH), as weather networks expect it. 8 m of altitude error make 1 hPa, so for
               an exact pressure use gpsOperationMode 0 and take the altitude from a map.
    Humidity:  A sensor left outside collects water and dirt. The station cleans it like the
-              start-up check does, 30 s at 138 °C: every stationReconditioningHours, and
+              start-up check does, 30 s at 145 °C: every stationReconditioningHours, and
               earlier if it stays wet (30 minutes above 102 %RH or 3 hours above 97 %RH;
               if that does not help, again after 2, 4 and then every 8 hours). The heat disturbs the
               readings, so the temperature is left out for the next 3 minutes and the
@@ -661,8 +661,8 @@ const float factoryCorHt[12] = {-0.02246, 0.448416, -0.6039, 0.427445, -14.5324,
        temperature agree within 3 °C. A larger gap flags a temperature-check error.
 
    factoryHumidityCheck (runs after the temperature check):
-       Reconditions the humidity sensor (30 s at ~138 °C) and then reads it while holding
-       ~135 °C. So hot, it must read below 3 %RH; a higher reading, or failure to exceed
+       Reconditions the humidity sensor (30 s at ~145 °C) and then reads it while holding
+       ~140 °C. So hot, it must read below 4 %RH; a higher reading, or failure to exceed
        115 °C within one minute of heating, flags an error. */
 bool factoryTemperatureCheck = true;
 bool factoryHumidityCheck    = true;

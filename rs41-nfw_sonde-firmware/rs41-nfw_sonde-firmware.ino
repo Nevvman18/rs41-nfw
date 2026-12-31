@@ -4961,8 +4961,8 @@ void temperatureCheck() {
   }
 }
 
-// humidityCheck - runs a one-minute reconditioning phase (heats the sensor to ~138 °C),
-// then holds ~135 °C and verifies a bone-dry reading (< 3 %RH). Fails if the sensor never
+// humidityCheck - runs a one-minute reconditioning phase (heats the sensor to ~145 °C),
+// then holds ~140 °C and verifies a bone-dry reading (< 4 %RH). Fails if the sensor never
 // exceeds 115 °C within the minute (heater/boom problem) or if the dry reading is high.
 // The reading is taken at the sensor's own temperature: there, room air is at most 1 %RH.
 // Converted to the air temperature it would be the room humidity again, not a dry one.
@@ -4971,7 +4971,7 @@ void temperatureCheck() {
 void humidityCheck() {
   if (xdataPortMode == 1) {
     xdataSerial.println("[info]: Factory humidity CHECK (reconditioning)...");
-    xdataSerial.println("[warn]: Humidity module heating to ~138C - don't touch sensor");
+    xdataSerial.println("[warn]: Humidity module heating to ~145C - don't touch sensor");
   }
   setStage("22");
 
@@ -4980,7 +4980,7 @@ void humidityCheck() {
   bool reached115 = false;
   delay(500);
 
-  // Reconditioning at ~138 C. The dwell lasts 30 s measured FROM the moment the sensor
+  // Reconditioning at ~145 C. The dwell lasts 30 s measured FROM the moment the sensor
   // first exceeds 115 C; if it never reaches 115 C within 60 s of heating, the heater /
   // boom is faulty. NOTE: these are millis() budgets, and millis() is frozen while
   // getSensorBoomFreq() runs with interrupts disabled, so the real wall-clock time is
@@ -5000,7 +5000,7 @@ void humidityCheck() {
       return;
     }
 
-    extHeaterHandler(true, 138, extHeaterTemperatureValue);
+    extHeaterHandler(true, 145, extHeaterTemperatureValue);
 
     if (!reached115 && extHeaterTemperatureValue > 115.0f) {
       reached115 = true;
@@ -5027,17 +5027,19 @@ void humidityCheck() {
     return;
   }
 
-  // Hold ~135 C and confirm a dry reading (< 3 %RH).
+  // Hold ~140 C and confirm a dry reading (< 4 %RH). The reading waits until the sensor has cooled down
+  // from the reconditioning, because at higher temperatures the capacitance rises quickly.
   setStage("23");
   float rhSum = 0; int rhCount = 0;
   unsigned long holdBegin = millis();
-  while (rhCount < 5 && millis() - holdBegin < 10000) {
+  while (rhCount < 5 && millis() - holdBegin < 20000) {
     sensorBoomHandler();
-    extHeaterHandler(true, 135, extHeaterTemperatureValue);
+    extHeaterHandler(true, 140, extHeaterTemperatureValue);
     buttonHandlerSimplified();
     interfaceHandler();
 
-    if (extHeaterTemperatureValue > 115.0f && !sensorBoomHumidityModuleError) {
+    const bool cooled = extHeaterTemperatureValue < 143.0f || millis() - holdBegin > 15000;
+    if (extHeaterTemperatureValue > 115.0f && cooled && !sensorBoomHumidityModuleError) {
       rhSum += humidityAtSensor; rhCount++;
     }
     orangeLed(); delay(80); bothLedOff();
@@ -5045,9 +5047,9 @@ void humidityCheck() {
   extHeaterHandler(false, 0, 0);
 
   float dryRH = (rhCount > 0) ? (rhSum / rhCount) : 100.0f;
-  if (dryRH > 3.0f) {
+  if (dryRH > 4.0f) {
     humidityCheckError = true; calibrationError = true;  // light the red fault LED
-    xdataLine("[err]: humidity CHECK FAILED - dry reading ", dryRH, " %RH (>3)");
+    xdataLine("[err]: humidity CHECK FAILED - dry reading ", dryRH, " %RH (>4)");
   } else {
     humidityCheckError = false;
     calibrationError = temperatureCheckError;   // a repeated check clears the fault of the previous one

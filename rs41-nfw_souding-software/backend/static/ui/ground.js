@@ -379,7 +379,7 @@ const FAULTS = [
   { on: () => yes('sensorBoomMainTempError') && !yes('sensorBoomHumidityModuleError'), title: 'Air temperature sensor: no signal', hint: 'Switch the radiosonde off and check that the boom is fully seated in its connector.' },
   { on: () => yes('sensorBoomHumidityModuleError') && !yes('sensorBoomMainTempError'), title: 'Humidity sensor: no signal', hint: 'Switch the radiosonde off and check that the boom is fully seated in its connector.' },
   { on: () => yes('temperatureCheckError'), title: 'Temperature sensor check failed', hint: 'At start-up the two temperature sensors of the boom must agree within 3 °C. If the boom is still warm from heating, let it cool down and restart the radiosonde.' },
-  { on: () => yes('humidityCheckError'), title: 'Humidity sensor check failed', hint: 'The sensor must exceed 115 °C and then read below 3 %RH. Repeat the check sheltered from the wind. If it fails again, replace the boom.' },
+  { on: () => yes('humidityCheckError'), title: 'Humidity sensor check failed', hint: 'The sensor must exceed 115 °C and then read below 4 %RH. Repeat the check sheltered from the wind. If it fails again, replace the boom.' },
   { on: () => yes('calibrationError') && !yes('temperatureCheckError') && !yes('humidityCheckError'), title: 'Calibration failed', hint: 'The log shows the step that failed. Repeat the calibration or restart the radiosonde.' },
   { on: settings.damaged, title: 'Stored settings corrupted', hint: 'The radiosonde uses the settings of its firmware build instead. Open “Firmware settings” to view them and to store your changes again.' },
   { on: () => yes('rpm411Error'), title: 'Pressure sensor RPM411: no response', hint: 'Switch the radiosonde off and check the connector of the module.', guide: 'rpm411' },
@@ -425,8 +425,8 @@ function situation() {
     case '15': return say('wait', 3, 'Temperature sensor calibration', 'The temperature sensor of the humidity module is matched to the air temperature sensor. Keep the boom in still air.');
     case '20': return say('hot', 3, 'Humidity sensor reconditioning', `The sensor is heated far above 100 °C to remove contamination. ${warm}Do not touch the boom, and keep it away from flammable and heat-sensitive materials.`);
     case '21': return say('hot', 3, 'Zero humidity calibration', `Above 100 °C the sensor holds no moisture, and its capacitance is taken as 0 %RH. ${warm}Do not touch the boom. Perform indoors at 0 to 30 °C.`);
-    case '22': return say('hot', 3, 'Humidity sensor reconditioning', `The sensor is heated to 138 °C for 30 seconds to remove contamination. ${warm}Do not touch the boom, and keep it away from flammable and heat-sensitive materials.`);
-    case '23': return say('hot', 3, 'Humidity sensor check', `The heated sensor must read below 3 %RH. ${warm}Do not touch the boom.`);
+    case '22': return say('hot', 3, 'Humidity sensor reconditioning', `The sensor is heated to 145 °C for 30 seconds to remove contamination. ${warm}Do not touch the boom, and keep it away from flammable and heat-sensitive materials.`);
+    case '23': return say('hot', 3, 'Humidity sensor check', `The heated sensor must read below 4 %RH. ${warm}Do not touch the boom.`);
     case '25': return say('wait', 3, 'Humidity range calibration', 'Waiting for the sensor to cool below 40 °C.');
     case '26': return say('wait', 3, 'Humidity range calibration', 'Hold the boom in air at 100 %RH, for example above boiling water.');
     case '27': return say('good', 3, 'Humidity range calibration complete', 'The radiosonde switches off. Enter the value in the Firmware Builder for the next build.');

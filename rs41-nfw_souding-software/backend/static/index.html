@@ -1213,7 +1213,7 @@ keepSonde();
     <div class="station-only"><label class="field-label">Random part</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-stationReportSpread" value="30" min="0" max="32767" data-on-change="limitedChanged(this)"><span class="unit-label">s</span></div>
       <p class="field-desc">Each interval gets longer or shorter by a random time of up to this many seconds, so that two stations do not transmit at the same time again and again. At most half of the time between reports.</p></div>
     <div class="station-only"><label class="field-label">Clean the humidity sensor at least every</label><div class="unit-wrap"><input type="number" class="input-base" id="cfg-stationReconditioningHours" value="24" min="0" max="65535" data-on-change="limitedChanged(this)"><span class="unit-label">h</span></div>
-      <p class="field-desc">The station heats the sensor to about 138 °C for 30 s, which drives out water and dirt. It also does so when the sensor stays wet. 0 = never.</p></div>
+      <p class="field-desc">The station heats the sensor to about 145 °C for 30 s, which drives out water and dirt. It also does so when the sensor stays wet. 0 = never.</p></div>
     <div class="station-only md:col-span-2">
       <ul class="help-list">
         <li><strong>Mounting:</strong> outdoors in a ventilated radiation shield, out of the rain and the sun, with the boom hanging free. Keep the boom away from anything that burns: it gets hot when the sensor is cleaned.</li>
@@ -1257,7 +1257,7 @@ keepSonde();
         <li><strong>Green flash</strong>: position known, no faults.</li>
         <li><strong>Orange flash</strong>: the station does not know its position yet. The GNSS receiver needs about two minutes of good reception.</li>
         <li><strong>Red flash</strong>: fault of the sensor boom or the RPM411, failed calibration or low battery. Ground Control shows which one it is.</li>
-        <li><strong>Blinking orange for about a minute</strong>: the humidity sensor is being cleaned. It is heated to about 140 °C, do not touch the boom.</li>
+        <li><strong>Blinking orange for about a minute</strong>: the humidity sensor is being cleaned. It is heated to about 145 °C, do not touch the boom.</li>
         <li><strong>Dark all the time</strong>: the LEDs are switched off here. The blinking during a cleaning stays.</li>
       </ul>
     </div>
@@ -1265,7 +1265,7 @@ keepSonde();
       <div class="mode-head">After switching on</div>
       <ul class="help-list">
         <li><strong>Red</strong>: the sonde is starting.</li>
-        <li><strong>Blinking orange</strong>: calibration. The humidity sensor is heated to about 140 °C, do not touch the boom.</li>
+        <li><strong>Blinking orange</strong>: calibration. The humidity sensor is heated to about 145 °C, do not touch the boom.</li>
         <li><strong>Blinking red</strong>: fault of the sensor boom or failed calibration. The log on the cable port tells more.</li>
         <li><strong>5 quick green flashes</strong>: the start is finished.</li>
       </ul>
@@ -1665,7 +1665,7 @@ keepSonde();
           <div class="flex items-start gap-3">
             <label class="toggle mt-1"><input type="checkbox" id="cfg-factoryHumidityCheck" checked data-on-change="cfgChanged()"><span class="toggle-slider"></span></label>
             <div><span class="field-label cursor-pointer" data-on-click="toggleCheck('cfg-factoryHumidityCheck')">Humidity check</span>
-            <p class="field-desc">Heats the humidity sensor to 138 °C, which cleans it, and checks that it then reads less than 3 %. Takes about a minute.</p></div>
+            <p class="field-desc">Heats the humidity sensor to 145 °C, which cleans it, and checks that it then reads less than 4 %. Takes about a minute.</p></div>
           </div>
         </div>
       </div>
