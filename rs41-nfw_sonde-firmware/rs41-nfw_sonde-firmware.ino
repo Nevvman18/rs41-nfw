@@ -4962,7 +4962,7 @@ void temperatureCheck() {
 }
 
 // humidityCheck - runs a one-minute reconditioning phase (heats the sensor to ~145 °C),
-// then holds ~140 °C and verifies a bone-dry reading (< 4 %RH). Fails if the sensor never
+// then holds ~130 °C and verifies a bone-dry reading (< 4 %RH). Fails if the sensor never
 // exceeds 115 °C within the minute (heater/boom problem) or if the dry reading is high.
 // The reading is taken at the sensor's own temperature: there, room air is at most 1 %RH.
 // Converted to the air temperature it would be the room humidity again, not a dry one.
@@ -5027,18 +5027,19 @@ void humidityCheck() {
     return;
   }
 
-  // Hold ~140 C and confirm a dry reading (< 4 %RH). The reading waits until the sensor has cooled down
-  // from the reconditioning, because at higher temperatures the capacitance rises quickly.
+  // Hold ~130 C and confirm a dry reading (< 4 %RH). The reading waits until the sensor has cooled down from
+  // the reconditioning: between 115 and 135 C the dry capacitance hardly depends on the temperature, above that
+  // it rises quickly.
   setStage("23");
   float rhSum = 0; int rhCount = 0;
   unsigned long holdBegin = millis();
-  while (rhCount < 5 && millis() - holdBegin < 20000) {
+  while (rhCount < 5 && millis() - holdBegin < 40000) {
     sensorBoomHandler();
-    extHeaterHandler(true, 140, extHeaterTemperatureValue);
+    extHeaterHandler(true, 130, extHeaterTemperatureValue);
     buttonHandlerSimplified();
     interfaceHandler();
 
-    const bool cooled = extHeaterTemperatureValue < 143.0f || millis() - holdBegin > 15000;
+    const bool cooled = extHeaterTemperatureValue < 134.0f || millis() - holdBegin > 35000;
     if (extHeaterTemperatureValue > 115.0f && cooled && !sensorBoomHumidityModuleError) {
       rhSum += humidityAtSensor; rhCount++;
     }

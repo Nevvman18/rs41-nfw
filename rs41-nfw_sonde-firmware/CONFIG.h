@@ -662,7 +662,7 @@ const float factoryCorHt[12] = {-0.02246, 0.448416, -0.6039, 0.427445, -14.5324,
 
    factoryHumidityCheck (runs after the temperature check):
        Reconditions the humidity sensor (30 s at ~145 °C) and then reads it while holding
-       ~140 °C. So hot, it must read below 4 %RH; a higher reading, or failure to exceed
+       ~130 °C. So hot, it must read below 4 %RH; a higher reading, or failure to exceed
        115 °C within one minute of heating, flags an error. */
 bool factoryTemperatureCheck = true;
 bool factoryHumidityCheck    = true;
